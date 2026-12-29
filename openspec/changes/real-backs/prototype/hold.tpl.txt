@@ -1,0 +1,58 @@
+// holds each body by each part: swung about, then the hand dead still. node sim_X.js <body> 
+import { CELL, Fall, FLOOR } from "../../web/client/src/map3d/ragdoll";
+import { Rag, Room, dot, sub, cross, add, unit, type V } from "./RAG";
+import { readFileSync } from "node:fs";
+const RAW = JSON.parse(readFileSync("bodies.json", "utf8"));
+const EYE: V = [0, Math.cos((38 * Math.PI) / 180), Math.sin((38 * Math.PI) / 180)];
+const partsOf = (raw: any): any => {
+  const shape = (p: any) => ({ x: p.x, y: p.y, rows: Array.from({ length: p.h }, (_, r) => [...p.front[0].slice(r * p.w, (r + 1) * p.w)].map((c: any) => (c === "#" ? "." : "0")).join("")) });
+  return { scale: 2, joints: raw.joints, stand: raw.stand, pieces: Object.fromEntries(raw.pieces.filter((p: any) => p.kind === "part").map((p: any) => [p.name, shape(p)])),
+    garments: raw.pieces.filter((p: any) => p.kind === "skirt").map((p: any) => ({ ...shape(p), follow: "both", closed: true })) };
+};
+const id = process.argv[2];
+const spinOf = (r: any) => { // about the upright, radians a second
+  const g = r.middle(); let [s, i] = [0, 0];
+  for (const q of r.pts) { const [x, z] = [q.x - g[0], q.z - g[2]]; s += (z * q.vx - x * q.vz) / q.w; i += (x * x + z * z) / q.w; }
+  return s / Math.max(i, 1);
+};
+const wide = (r: any) => { // how square the picture of the chest is to the camera, 0 edge on
+  const f = r.frames().chest; const b = add(EYE, f.len, -dot(EYE, f.len)); return Math.hypot(...b) < 0.15 ? 1 : Math.abs(dot(f.face, unit(b)));
+};
+
+const PARTS = ["head", "torso", "left_lower_arm", "right_lower_arm", "left_upper_arm", "right_upper_arm", "left_lower_leg", "right_lower_leg", "left_upper_leg", "right_upper_leg"];
+const END: any = { lower_arm: "wrist", upper_arm: "elbow", lower_leg: "ankle", upper_leg: "knee" };
+const make = (seed: number, side: number, x: number, z: number) => {
+  const fall = new Fall(partsOf(RAW[id]), 128, [side, "normal", seed, [0, 0], true, [3, 3, 3, 3]] as any).at(Infinity);
+  const tops = new Float64Array(192); tops[5 * 16 + 9] = Infinity; tops[6 * 16 + 5] = 0.5 * CELL; tops[7 * 16 + 9] = 0.8 * CELL;
+  return new Rag(fall, [x * CELL, z * CELL + fall.carry - FLOOR], new Room(CELL, 16, 12, tops)) as any;
+};
+const grab = (r: any, part: string) => { const k = part === "head" ? "top" : part.replace(/(lower|upper)_(arm|leg)/, (m) => END[m]); const q = r.p[k]; r.take(part, part === "torso" ? r.middle() : [q.x, q.y, q.z]); r.lifting = true; };
+const yaw = (r: any) => { const a = r.p.left_shoulder, b = r.p.right_shoulder; return Math.atan2(b.z - a.z, b.x - a.x); };
+const worst: any = { stillSpin: 0, stillFlips: 0, stillThin: 0, turnedBy: 0, where: "" };
+let n = 0;
+// lifted, the cursor dead still from the start, or after one jerk
+for (const [k, part] of PARTS.entries()) for (const jerk of [0, 1]) {
+  const r = make(5 + k * 3, k % 2 ? 1 : -1, 7.4 + (k % 3) * 0.3, 6.2); grab(r, part); n++;
+  if (jerk) r.goal = [r.goal[0] + (k % 2 ? 2.2 : -2.2) * CELL, r.goal[1] - 0.4 * CELL];
+  let [was, y, by, thin, flips, spin] = [0, 0, 0, 0, 0, 0];
+  for (let i = 0; i < 480 * 5; i++) {
+    r.step(); if (i < 480 * 1.7) { was = r.sideOf("torso"); y = yaw(r); continue; }
+    const now = yaw(r); by += Math.atan2(Math.sin(now - y), Math.cos(now - y)); y = now;
+    if (wide(r) < 0.7) thin++; if (r.sideOf("torso") !== was) { flips++; was = r.sideOf("torso"); } spin = Math.max(spin, Math.abs(spinOf(r)));
+  }
+  if (spin > worst.stillSpin) [worst.stillSpin, worst.where] = [spin, part + (jerk ? " jerked" : "")];
+  worst.stillFlips += flips; worst.stillThin = Math.max(worst.stillThin, thin / 480); worst.turnedBy = Math.max(worst.turnedBy, Math.abs(by) * 57.3);
+}
+console.log(id.slice(0, 5), `${n} holds, cursor still:`, JSON.stringify(worst));
+// f, in the air and on the floor
+if (Rag.prototype.flip) for (const part of ["", "torso", "head", "left_lower_arm", "right_lower_leg"]) {
+  const r = make(11, 1, 7.4, 6.2); if (part) grab(r, part); else r.wake();
+  for (let i = 0; i < 480 * 2; i++) r.step();
+  const res = [];
+  for (let turn = 0; turn < 3; turn++) {
+    const was = r.sideOf("torso"); r.flip(); let [changes, side, t, thin, fast, back, wasW] = [0, was, 0, 0, 0, 0, 9];
+    for (let i = 0; i < 480 * 2; i++) { r.step(); if (r.over) t++; if (wide(r) < 0.5) thin++; if (r.sideOf("torso") !== side) { side = r.sideOf("torso"); changes++; } if (i > 160) fast = Math.max(fast, ...r.pts.map((q: any) => Math.hypot(q.vx, q.vy, q.vz) / CELL)); }
+    res.push(`${was}>${side} changes ${changes} in ${(t / 480).toFixed(2)}s edge ${(thin / 480).toFixed(2)}s after ${fast.toFixed(1)} cells/s ${r.awake ? "" : "asleep"}`);
+  }
+  console.log(id.slice(0, 5), "f", (part || "floor").padEnd(16), res.join(" | "));
+}

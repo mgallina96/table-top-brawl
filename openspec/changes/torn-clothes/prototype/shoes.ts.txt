@@ -1,0 +1,77 @@
+// Shoes that come off: what the foot goes through works them loose, and once off they are things of their own. Its own seed,
+// never the fight's dice.
+import type { Room } from "./rag";
+export const FEET = ["left", "right"] as const;
+/** How firmly each fighter's shoes sit: a laced boot, a slip-on. */
+export const FIT: Record<string, number> = { DaisyMurray: 1.8, MarieClaireGirardot: 1 };
+const JOLT = 70; // cells a second, a second: a foot jerked harder than this works out of its shoe
+const EACH = 0.045; // so much of the way for each of those over it, a second
+const PULL = 0.5; // ... and for a hand that has it by the shoe, for each cell a second it moves
+const KNOCK = 0.012; // a hit's chance, for a point of damage; on the foot or the shin KNOCK_LEG
+const KNOCK_LEG = 0.06;
+
+const chance = (seed: number): number => {
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+
+/** The two shoes on a body's feet: how loose each is, 1 when it is off. */
+export class Fit {
+  loose = [0, 0];
+  private was: ([number, number, number] | null)[] = [null, null];
+  private readonly holds: number[];
+  constructor(fit: number, seed: number) {
+    this.holds = [0, 1].map((i) => fit * (0.7 + 0.6 * chance(seed * 31 + i)));
+  }
+
+  /** `dt` seconds of a foot going at `v`, cells a second; `pulled`: the hand's speed, if it has it by the shoe. Whether the
+   * shoe comes off. */
+  feel(i: number, v: [number, number, number], dt: number, ease: number, pulled = 0): boolean {
+    const w = this.was[i];
+    if (this.loose[i] >= 1) return false;
+    if (!w) return (this.was[i] = [...v]), false;
+    // its speed smoothed: what lasts a hundredth of a second doesn't take a shoe off
+    const k = dt / 0.04;
+    const by = v.map((q, n) => (q - w[n]) * k);
+    by.forEach((q, n) => (w[n] += q));
+    const jolt = Math.hypot(...by) / dt;
+    this.loose[i] += ((Math.max(0, jolt - JOLT) * EACH + pulled * PULL) * dt * ease) / this.holds[i];
+    return this.loose[i] >= 1;
+  }
+
+  hit(i: number, damage: number, leg: boolean, seed: number, ease: number): boolean {
+    if (this.loose[i] >= 1) return false;
+    if (chance(seed * 17 + i) >= (damage * (leg ? KNOCK_LEG : KNOCK) * ease) / this.holds[i]) return false;
+    this.loose[i] = 1;
+    return true;
+  }
+}
+
+/** A shoe by itself, in cells: it flies, bounces off what stands, slides and lies still. */
+export class Loose {
+  still = false;
+  constructor(public at: [number, number, number], public v: [number, number, number], public turn: number, public spin: number) {}
+
+  step(room: Room, dt: number): void {
+    if (this.still) return;
+    const top = (x: number, z: number) => room.at(x * room.cell, z * room.cell) / room.cell;
+    const { at, v } = this;
+    v[1] -= 22 * dt;
+    for (const n of [0, 2]) {
+      const to = [...at];
+      to[n] += v[n] * dt;
+      if (top(to[0], to[2]) > at[1] + 0.02) v[n] *= -0.35;
+      else at[n] = to[n];
+    }
+    at[1] += v[1] * dt;
+    this.turn += this.spin * dt;
+    const under = top(at[0], at[2]);
+    if (at[1] > under) return;
+    at[1] = under;
+    v[1] = v[1] < -1.2 ? -v[1] * 0.3 : 0;
+    const k = Math.exp(-7 * dt);
+    [v[0], v[2], this.spin] = [v[0] * k, v[2] * k, this.spin * k];
+    this.still = !v[1] && Math.hypot(v[0], v[2]) < 0.05;
+  }
+}

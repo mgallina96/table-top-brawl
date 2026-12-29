@@ -1,0 +1,397 @@
+// What hits do to the clothes. Every place is a pixel of the T-pose's picture (front's coordinates on both sides), so the
+// lying body, its skirt and the standing card all read the same tears. No clock, no Math.random: a hit has its seed, and
+// the same hits in the same order give the same clothes, whatever `rate` was while they were dealt.
+export type Kind = "slash" | "stab" | "blunt" | "burn" | "acid";
+export interface Hit { kind: Kind; damage: number; seed: number; at: [number, number]; side: 0 | 1; bare?: [boolean, boolean] }
+export interface RawPiece { name: string; kind: "part" | "skirt" | "tail"; x: number; y: number; w: number; h: number; front: string[]; back: string[]; covers: string[] }
+export interface Raw {
+  layers: number; size: [number, number]; palette: string[]; pieces: RawPiece[];
+  joints: Record<string, [number, number]>; stand: Record<string, number>;
+  pose: { w: number; h: number; ink: string[]; joints: Record<string, [number, number]>; shoes: [number, number][][]; skirt?: [number, number][] | null; face: [number, number][] };
+  shoe: number; // the T-pose's row the shoes start at
+  face: [number, number][];
+}
+export const HOLE = -2; // a hole in what hangs: what is behind it shows
+export const MOST = 0.4; // no garment loses more than this share of a side, however much it is hit
+/** How many pixels a point of damage tears at rate 1, and each kind's share of that. */
+const EACH = 34;
+const SHARE: Record<Kind, number> = { slash: 1, stab: 0.4, blunt: 0.3, burn: 1.5, acid: 1.25 };
+const DEEPER = 0.4; // the middle of a hit, this share of it, goes through the next garment too
+const [BLOOD, CHAR, SINGE, ACID, SCUFF] = [1, 2, 3, 4, 5];
+const EXTRA = ["#4d0a0e", "#74121a", "#9a2024", "#17120f", "#2b201a", "#93a52c", "#6d8020"];
+
+const rng = (seed: number) => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+const decode = (s: string) => Int8Array.from(s, (c) => (c === "~" ? 56 : c.charCodeAt(0) - 36));
+const hex = (c: string) => parseInt(c.slice(1), 16);
+const light = (c: number) => (0.3 * (c >> 16) + 0.59 * ((c >> 8) & 255) + 0.11 * (c & 255)) / 255;
+
+export interface Worn { raw: RawPiece; ink: [Int8Array[], Int8Array[]]; cover: Uint8Array[]; shown: [Int8Array, Int8Array] }
+
+export class Clothes {
+  readonly W: number;
+  readonly H: number;
+  readonly pieces: Worn[];
+  readonly inks: number[];
+  readonly darker: number[];
+  private readonly edge: number[]; // a torn edge's ink on each ink
+  private readonly blood: number[];
+  readonly torn: [Uint8Array[], Uint8Array[]]; // by side and garment
+  private readonly mark: [Uint8Array, Uint8Array];
+  readonly hits: Hit[] = [];
+  private readonly has: Uint8Array[]; // which garment is where
+  private readonly body: Uint8Array;
+  private readonly most: number[];
+  private readonly lost: [number[], number[]];
+  rate = 2;
+  /** The left and the right shoe: off. */
+  readonly barefoot: [boolean, boolean] = [false, false];
+  private readonly head: Uint8Array;
+  private readonly foot: Uint8Array; // what a shoe covers: 1 the left's, 2 the right's
+  private readonly hose: boolean[]; // the garments that are on the foot too, inside the shoe
+  private readonly shoeMark: [Uint8Array, Uint8Array]; // what hits left on the shoes: it goes with them
+  private readonly poseAt: Int32Array;
+  private readonly poseSkirt: Uint8Array;
+
+  constructor(readonly raw: Raw, darkerOf: (inks: number[]) => number[]) {
+    [this.W, this.H] = raw.size;
+    const base = raw.palette.map(hex);
+    const n = base.length;
+    this.inks = [...base, ...EXTRA.map(hex)];
+    const dark = darkerOf(base);
+    this.darker = [...dark, ...EXTRA.map((_, i) => n + i)];
+    const sorted = base.map((c, i) => [light(c), i]).sort((a, b) => a[0] - b[0]);
+    const grey = (c: number) => Math.max(c >> 16, (c >> 8) & 255, c & 255) - Math.min(c >> 16, (c >> 8) & 255, c & 255) < 26;
+    this.edge = this.inks.map((c, i) => {
+      if (i >= n) return i;
+      // dark cloth frays lighter, pale cloth has a shadow
+      if (light(c) < 0.3) return (sorted.find(([l, k]) => l > light(c) + 0.16 && grey(base[k])) ?? [0, i])[1];
+      const want = light(c) * 0.66;
+      return sorted.filter(([, k]) => grey(base[k])).reduce((a, b) => (Math.abs(b[0] - want) < Math.abs(a[0] - want) ? b : a))[1];
+    });
+    this.blood = this.inks.map((c) => n + (light(c) < 0.3 ? 0 : light(c) < 0.72 ? 1 : 2));
+    const size = this.W * this.H;
+    this.has = Array.from({ length: raw.layers }, () => new Uint8Array(size));
+    this.body = new Uint8Array(size);
+    this.head = new Uint8Array(size);
+    this.pieces = raw.pieces.map((p) => {
+      const cover = p.covers.map((s) => Uint8Array.from(s, (c) => Number(c)));
+      const ink: [Int8Array[], Int8Array[]] = [p.front.map(decode), p.back.map(decode)];
+      for (let i = 0; i < p.w * p.h; i++) {
+        const g = (p.y + Math.floor(i / p.w)) * this.W + p.x + (i % p.w);
+        cover.forEach((c, l) => c[i] && (this.has[l][g] = 1));
+        if (p.kind === "part" && ink[0][0][i] >= 0) (this.body[g] = 1), p.name === "head" && (this.head[g] = 1);
+      }
+      return { raw: p, ink, cover, shown: [new Int8Array(p.w * p.h), new Int8Array(p.w * p.h)] };
+    });
+    this.foot = new Uint8Array(size);
+    this.shoeMark = [new Uint8Array(size), new Uint8Array(size)];
+    const legs = this.pieces.filter((p) => p.raw.name.endsWith("lower_leg"));
+    const mean = (l: number) => {
+      const inks = legs.flatMap((p) => [...p.ink[0][l]].filter((v, i) => v >= 0 && p.raw.y + Math.floor(i / p.raw.w) >= raw.shoe));
+      return [16, 8, 0].map((b) => inks.reduce((t, v) => t + ((base[v] >> b) & 255), 0) / inks.length);
+    };
+    const skin = mean(raw.layers - 1);
+    this.hose = this.has.map((_, l) => l > 0 && l < raw.layers - 1 && Math.hypot(...mean(l).map((v, i) => v - skin[i])) > 40);
+    for (const { raw: p, ink } of legs)
+      for (let i = 0; i < p.w * p.h; i++) {
+        const y = p.y + Math.floor(i / p.w);
+        if (y >= raw.shoe && ink.some((k) => k.some((l) => l[i] >= 0))) this.foot[y * this.W + p.x + (i % p.w)] = p.name.startsWith("left") ? 1 : 2;
+      }
+    const sides = () => Array.from({ length: raw.layers }, () => new Uint8Array(size));
+    this.torn = [sides(), sides()];
+    this.mark = [new Uint8Array(size), new Uint8Array(size)];
+    this.most = this.has.map((h) => h.reduce((s, v) => s + v, 0) * MOST);
+    this.lost = [this.has.map(() => 0), this.has.map(() => 0)];
+    [this.poseAt, this.poseSkirt] = this.placed();
+    this.compose();
+  }
+
+  /** A hit somewhere: on the trunk oftenest, on either side. */
+  random(kind: Kind, damage: number, seed: number): Hit {
+    const r = rng(seed);
+    const J = this.raw.joints;
+    const side = r() < 0.65 ? 0 : 1;
+    if (r() < 0.15) {
+      const [xs, ys] = [0, 1].map((n) => this.raw.face.map((q) => q[n]));
+      const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+      return { kind, damage, seed, at: [x0 + (x1 - x0) * r(), y0 + (y1 - y0) * r()], side };
+    }
+    const pick = r();
+    const [a, b]: [string, string] = pick < 0.46 ? ["neck", "pelvis"] : pick < 0.56 ? ["left_shoulder", "left_elbow"] : pick < 0.66 ? ["right_shoulder", "right_elbow"] : pick < 0.83 ? ["left_hip", "left_knee"] : ["right_hip", "right_knee"];
+    const [t, wide] = [r() * (a === "neck" ? 1.15 : 1.95), a === "neck" ? 26 : 10]; // a limb: to the hand, to the foot
+    const at: [number, number] = [J[a][0] + (J[b][0] - J[a][0]) * t + (r() - 0.5) * wide, J[a][1] + (J[b][1] - J[a][1]) * t + (r() - 0.5) * 8];
+    return { kind, damage, seed, at, side };
+  }
+
+  hit(h: Hit): void {
+    h = { ...h, bare: [...this.barefoot] };
+    this.hits.push(h);
+    this.deal(h);
+    this.compose();
+  }
+
+  /** Every hit dealt again: after the rate changed, or some were taken back. */
+  again(): void {
+    for (const s of [0, 1] as const) {
+      for (const t of this.torn[s]) t.fill(0);
+      this.mark[s].fill(0);
+      this.shoeMark[s].fill(0);
+      this.lost[s].fill(0);
+    }
+    for (const h of this.hits) this.deal(h);
+    this.compose();
+  }
+
+  private deal(h: Hit): void {
+    this.rip(h, h.side, 1);
+    if (h.kind === "stab" && h.damage >= 5) this.rip({ ...h, seed: h.seed + 1 }, h.side ? 0 : 1, 0.4); // out of the other side
+  }
+
+  /** How soon each place about a hit gives, the first the least. */
+  private field({ kind, seed, at: [cx, cy], damage }: Hit): (x: number, y: number) => number {
+    const r = rng(seed * 7 + 3);
+    const salt = Math.floor(r() * 1e6);
+    const cellNoise = (x: number, y: number) => ((Math.imul(x * 374761 + y * 668265 + salt, 1274126177) >>> 8) & 1023) / 1023;
+    const noise = (x: number, y: number, s: number) => {
+      const [fx, fy] = [x / s, y / s];
+      const [ix, iy] = [Math.floor(fx), Math.floor(fy)];
+      const [u, v] = [fx - ix, fy - iy];
+      const mix = (a: number, b: number, t: number) => a + (b - a) * t * t * (3 - 2 * t);
+      return mix(mix(cellNoise(ix, iy), cellNoise(ix + 1, iy), u), mix(cellNoise(ix, iy + 1), cellNoise(ix + 1, iy + 1), u), v);
+    };
+    if (kind === "slash" || kind === "blunt") {
+      const cuts = Array.from({ length: kind === "slash" ? 1 + (damage >= 8 ? 1 : 0) : 2 }, (_, i) => {
+        const a = kind === "slash" ? (r() < 0.5 ? 1 : -1) * (0.35 + r() * 0.8) : r() * Math.PI;
+        const half = kind === "slash" ? 11 + Math.min(16, damage * 1.6) : 5 + damage * 0.4;
+        const [x, y] = kind === "slash" ? [cx + i * 7, cy + i * 8] : [cx + (r() - 0.5) * 16, cy + (r() - 0.5) * 16];
+        return { x, y, c: Math.cos(a), s: Math.sin(a), half };
+      });
+      return (x, y) => Math.min(...cuts.map((k) => {
+        const along = ((x - k.x) * k.c + (y - k.y) * k.s) / k.half;
+        if (Math.abs(along) >= 1) return Infinity;
+        const off = -(x - k.x) * k.s + (y - k.y) * k.c + (noise(x, y, 4) - 0.5) * 2.4;
+        return Math.abs(off) / (1.02 - along * along);
+      }));
+    }
+    if (kind === "stab") return (x, y) => Math.hypot((x - cx) * 1.5, y - cy) + noise(x, y, 2) * 2;
+    if (kind === "burn") return (x, y) => Math.hypot(x - cx, (y - cy) * 0.85) + noise(x, y, 6) * 13 + noise(x, y, 2) * 3;
+    const drops = Array.from({ length: 5 }, () => [cx + (r() - 0.5) * 26, cy + (r() - 0.4) * 24, 0.7 + r() * 0.8]);
+    return (x, y) => Math.min(...drops.map(([a, b, k]) => Math.hypot(x - a, y > b ? (y - b) * 0.45 : y - b) / k)) + noise(x, y, 3) * 3;
+  }
+
+  private rip(h: Hit, side: 0 | 1, part: number): void {
+    const { W, H, has, body } = this;
+    const [torn, mark, lost] = [this.torn[side], this.mark[side], this.lost[side]];
+    const f = this.field(h);
+    const n = Math.round(h.damage * EACH * SHARE[h.kind] * part * this.rate);
+    const near: [number, number][] = [];
+    const reach = 70;
+    for (let y = Math.max(0, Math.floor(h.at[1]) - reach); y < Math.min(H, h.at[1] + reach); y++)
+      for (let x = Math.max(0, Math.floor(h.at[0]) - reach); x < Math.min(W, h.at[0] + reach); x++) {
+        const g = y * W + x;
+        if (!body[g] && !has[0][g] && !this.foot[g]) continue;
+        const v = f(x, y);
+        if (v < Infinity) near.push([v, g]);
+      }
+    near.sort((a, b) => a[0] - b[0]);
+    const last = has.length - 1; // the innermost never tears
+    const shod = (g: number) => this.foot[g] > 0 && !h.bare?.[this.foot[g] - 1];
+    const soil = (g: number, what: number) => ((shod(g) ? this.shoeMark[side] : mark)[g] = what);
+    const tear = (g: number) => {
+      if (shod(g)) return; // shoes don't
+      for (let l = 0; l < last; l++) {
+        if (!(has[l][g] || (this.foot[g] && this.hose[l])) || torn[l][g]) continue;
+        if (lost[l] < this.most[l]) [torn[l][g], lost[l]] = [1, lost[l] + 1];
+        return;
+      }
+    };
+    near.slice(0, n).forEach(([, g]) => tear(g));
+    near.slice(0, n * DEEPER).forEach(([, g]) => tear(g));
+    // what it leaves about the hole: as much whatever the rate
+    const d = h.damage * EACH * SHARE[h.kind] * part;
+    const over = (from: number, to: number, what: number) => near.slice(from, to).forEach(([, g]) => soil(g, what));
+    if (h.kind === "slash" || h.kind === "stab") {
+      const r = rng(h.seed + 9);
+      const wet = this.head[near[0]?.[1]] ? d * 0.2 : d * 0.45; // a face is small
+      over(0, wet, BLOOD);
+      near.slice(Math.round(wet), Math.round(d * 1.1)).forEach(([, g]) => r() < 0.28 && soil(g, BLOOD));
+      // runs down
+      for (let i = 0; i < 2 + h.damage / 3; i++) {
+        let g = near[Math.floor(r() * Math.min(near.length, d * 0.4))]?.[1];
+        for (let k = 4 + r() * h.damage * 2.4; g !== undefined && k > 0 && g + W < W * H; k--) {
+          if (body[g] || has[0][g]) soil(g, BLOOD);
+          g += W + (r() < 0.12 ? 1 : r() < 0.12 ? -1 : 0);
+        }
+      }
+    } else if (h.kind === "burn") {
+      const hole = Math.max(n, d * 0.4);
+      over(Math.round(hole * 1.35), Math.round(hole * 1.35 + d * 0.6), SINGE);
+      over(Math.round(hole * 0.92), Math.round(hole * 1.35), CHAR);
+    } else if (h.kind === "acid") over(Math.round(n * 0.9), Math.round(Math.max(n, d * 0.4) * 1.35), ACID);
+    else {
+      over(0, Math.round(d * 4), SCUFF);
+      if (h.damage >= 3 && this.head[near[0]?.[1]]) over(0, Math.round(d * 0.35), BLOOD); // a fist in the face draws blood
+    }
+  }
+
+  /** The ink of a place whose garments' inks are `ink`; the first intact one shows. */
+  private at(side: 0 | 1, g: number, ink: (layer: number) => number, cover: (layer: number) => number, hangs: boolean, marks = this.mark[side]): number {
+    const torn = this.torn[side];
+    const last = torn.length - 1;
+    const n = this.raw.palette.length;
+    let l = 0;
+    while (l < last && (!cover(l) || torn[l][g])) l++;
+    if (hangs && l > 0) return HOLE;
+    let v = ink(l);
+    for (let k = l; v < 0 && k < last; ) v = ink(++k);
+    if (v < 0) return -1;
+    const { W } = this;
+    const cloth = l < last && !!cover(l);
+    const m = marks[g];
+    if (cloth && (torn[l][g - 1] || torn[l][g + 1] || torn[l][g - W] || torn[l][g + W])) v = this.edge[v];
+    if (m === BLOOD) return this.blood[v];
+    if (m === CHAR) return cloth ? n + 3 + (g % 3 === 0 ? 1 : 0) : (g * 7) % 5 < 2 ? n + 4 : this.darker[this.darker[v]];
+    if (m === SINGE) return (g * 13) % 7 < 3 ? this.edge[v] : this.darker[v];
+    if (m === ACID) return (g * 5 + (g >> 7)) % 4 ? n + 5 + (g % 2) : v;
+    if (m === SCUFF) return (g * 11 + (g >> 6)) % 3 ? this.darker[v] : v;
+    return v;
+  }
+
+  compose(): void {
+    for (const p of this.pieces) {
+      const { x, y, w, h, kind } = p.raw;
+      for (const s of [0, 1] as const)
+        for (let i = 0; i < w * h; i++) {
+          const g = (y + Math.floor(i / w)) * this.W + x + (i % w);
+          const outer = p.ink[s][0][i];
+          if (kind === "tail") p.shown[s][i] = outer;
+          else if (p.raw.name === "head") p.shown[s][i] = this.at(s, g, () => outer, () => 0, false);
+          else if (p.raw.name.endsWith("lower_leg") && g >= this.raw.shoe * this.W) {
+            const off = this.barefoot[p.raw.name.startsWith("left") ? 0 : 1];
+            if (!off) p.shown[s][i] = this.at(s, g, () => outer, () => 0, false, this.shoeMark[s]);
+            else p.shown[s][i] = p.ink[s][1][i] < 0 ? -1 : this.at(s, g, (l) => p.ink[s][Math.max(1, l)][i], (l) => (this.hose[l] ? 1 : 0), false);
+          }
+          else if (kind === "skirt") p.shown[s][i] = outer < 0 ? -1 : this.at(s, g, () => outer, (l) => (l === 0 ? 1 : 0), true);
+          else p.shown[s][i] = this.at(s, g, (l) => p.ink[s][l][i], (l) => p.cover[l][i], false);
+        }
+    }
+  }
+
+  /** The share of garment `l` that is torn on a side. */
+  gone(l: number): number {
+    const all = this.has[l].reduce((s, v) => s + v, 0);
+    return all ? (this.lost[0][l] + this.lost[1][l]) / (2 * all) : 0;
+  }
+
+  // ------------------------------------------------------------ the standing card
+
+  /** Where on the T-pose each of the standing picture's pixels is (-1: the head, or nowhere), and which are the skirt's. */
+  private placed(): [Int32Array, Uint8Array] {
+    const { w, h, joints: P, skirt, ink } = this.raw.pose;
+    const J = { ...this.raw.joints } as Record<string, [number, number]>;
+    const end = this.W / 2;
+    Object.assign(J, { left_wrist: [6, J.left_elbow[1]], right_wrist: [2 * end - 6, J.right_elbow[1]], left_ankle: [J.left_knee[0], 238], right_ankle: [J.right_knee[0], 238] });
+    const bones: [string, string, number][] = [["neck", "pelvis", 1.9]];
+    for (const k of ["left", "right"]) bones.push([`${k}_shoulder`, `${k}_elbow`, 1], [`${k}_elbow`, `${k}_wrist`, 1], [`${k}_hip`, `${k}_knee`, 1.25], [`${k}_knee`, `${k}_ankle`, 1]);
+    const at = new Int32Array(w * h).fill(-1);
+    const hung = new Uint8Array(w * h);
+    const outer = decode(ink[0]);
+    const inside = (x: number, y: number) => {
+      let on = false;
+      for (let i = 0, j = skirt!.length - 1; i < skirt!.length; j = i++) {
+        const [[ax, ay], [bx, by]] = [skirt![i], skirt![j]];
+        if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) on = !on;
+      }
+      return on;
+    };
+    const cloth = this.pieces.find((p) => p.raw.kind === "skirt")?.raw;
+    for (let y = 0; y < h; y++) {
+      const row = skirt ? Array.from({ length: w }, (_, x) => x).filter((x) => outer[y * w + x] >= 0 && inside((x + 0.5) / w, (y + 0.5) / h)) : [];
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        if (y / h < P.neck[1]) {
+          // the head, by its face
+          const box = (o: [number, number][]) => [0, 1].flatMap((n) => [Math.min(...o.map((q) => q[n])), Math.max(...o.map((q) => q[n]))]);
+          const [a, b] = [box(this.raw.pose.face), box(this.raw.face)];
+          const gx = Math.round(b[0] + ((x / w - a[0]) / (a[1] - a[0])) * (b[1] - b[0]));
+          const gy = Math.round(b[2] + ((y / h - a[2]) / (a[3] - a[2])) * (b[3] - b[2]));
+          if (gx > 0 && gy > 0 && gx < this.W - 1 && gy < J.neck[1]) at[i] = gy * this.W + gx;
+          continue;
+        }
+        let gx: number, gy: number;
+        if (cloth && row.includes(x)) {
+          const ys = skirt!.map((q) => q[1] * h);
+          const v = (y - Math.min(...ys)) / (Math.max(...ys) - Math.min(...ys));
+          const ry = Math.min(cloth.h - 1, Math.floor(v * cloth.h));
+          const line = decode(cloth.front[0].slice(ry * cloth.w, (ry + 1) * cloth.w));
+          const xs = [...line].flatMap((c, k) => (c >= 0 ? [k] : []));
+          const u = (x - row[0]) / Math.max(1, row[row.length - 1] - row[0]);
+          [gx, gy] = [cloth.x + xs[0] + u * (xs[xs.length - 1] - xs[0]), cloth.y + ry];
+          hung[i] = 1;
+        } else {
+          let far = Infinity;
+          [gx, gy] = [0, 0];
+          for (const [a, b, thick] of bones) {
+            const [ax, ay, bx, by] = [P[a][0] * w, P[a][1] * h, P[b][0] * w, P[b][1] * h];
+            const l = Math.hypot(bx - ax, by - ay);
+            const [c, s] = [(bx - ax) / l, (by - ay) / l];
+            const along = (x - ax) * c + (y - ay) * s;
+            const off = -(x - ax) * s + (y - ay) * c;
+            const d = Math.hypot(off, Math.max(0, -along, along - l)) / thick;
+            if (d >= far) continue;
+            far = d;
+            const [tx, ty] = [J[b][0] - J[a][0], J[b][1] - J[a][1]];
+            const tl = Math.hypot(tx, ty);
+            const t = (along / l) * tl;
+            [gx, gy] = [J[a][0] + (tx / tl) * t - (ty / tl) * off * 2, J[a][1] + (ty / tl) * t + (tx / tl) * off * 2];
+          }
+        }
+        const [ix, iy] = [Math.round(gx), Math.round(gy)];
+        if (ix > 0 && iy > 0 && ix < this.W - 1 && iy < this.H - 1) at[i] = iy * this.W + ix;
+      }
+    }
+    return [at, hung];
+  }
+
+  /** The standing card as it is now: 0xRRGGBB + 1 by pixel, 0 for nothing. */
+  standing(): Int32Array {
+    const { w, h, ink, joints: P } = this.raw.pose;
+    const all = ink.map(decode);
+    const out = new Int32Array(w * h);
+    for (let i = 0; i < w * h; i++) {
+      const g = this.poseAt[i];
+      let v = all[0][i];
+      const [x, y] = [(i % w) / w, Math.floor(i / w) / h];
+      if (y < P.neck[1]) {
+        if (g >= 0 && v >= 0) {
+          const place = [g, g + 1, g + this.W, g + this.W + 1].find((q) => this.mark[0][q]) ?? g;
+          v = this.at(0, place, () => all[0][i], () => 0, false);
+        }
+      } else if (this.raw.pose.shoes.some((o) => x >= o[0][0] && x <= o[1][0] && y >= o[0][1] - 2 / h && y <= o[2][1])) { // and the shoe's top edge
+        const far = (k: string) => Math.hypot((x - P[k][0]) * w, (y - P[k][1]) * h);
+        if (this.barefoot[far("left_ankle") < far("right_ankle") ? 0 : 1]) {
+          v = all[1][i];
+          if (g >= 0 && v >= 0) {
+            const place = [g, g + 1, g + this.W, g + this.W + 1].find((q) => this.torn[0].some((t) => t[q])) ?? g;
+            v = this.at(0, place, (l) => all[Math.max(1, l)][i], (l) => (this.hose[l] ? 1 : 0), false);
+          }
+        }
+      } else if (g >= 0 && v >= 0) {
+        const hung = this.poseSkirt[i];
+        // two of the T-pose's pixels a side to one here
+        const place = [g, g + 1, g + this.W, g + this.W + 1].find((q) => (hung || this.has[0][q]) && this.torn[0][0][q]) ?? g;
+        // where the first garment isn't, on the T-pose, it may be a pixel off here: it stays unless the next one is torn
+        const bare = !hung && !this.has[0][place] && !!this.has[1]?.[place] && !!this.torn[0][1][place];
+        v = this.at(0, place, (l) => all[l][i], (l) => (l === 0 ? (bare ? 0 : 1) : this.has[l][place]), false);
+        if (v < 0) v = this.edge[all[0][i]]; // through the skirt: its inside
+      }
+      if (v >= 0) out[i] = this.inks[v] + 1;
+    }
+    return out;
+  }
+}

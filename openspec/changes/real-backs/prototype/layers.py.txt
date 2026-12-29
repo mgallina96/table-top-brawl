@@ -1,0 +1,179 @@
+"""Throwaway: the layered front and back pictures of a fighter -> one data file for the prototype.
+
+Every picture of a set shares the first layer's box and grid, so a pixel is the same place on every layer; the back is
+mirrored onto the front. For each piece: its place, and its ink on each layer and side; which garment covers each pixel.
+"""
+import json, math, sys
+from pathlib import Path
+import numpy as np
+from PIL import Image, ImageDraw
+from scipy import ndimage as ndi
+from fights import portraitmaker as PM, portraitparts as PP
+from fights.engine.portraits import PIECES
+
+ROOT = Path(__file__).resolve().parents[2]
+TALL = 256
+COLOURS = 72
+
+def box(rgb):
+    m = PM.cut_out(rgb); ys, xs = np.flatnonzero(m.any(1)), np.flatnonzero(m.any(0))
+    return m, (ys[0], ys[-1] + 1, xs[0], xs[-1] + 1)
+
+def figure(rgb, mask, b, tall=PM.WORK_H, wide=1.0):
+    """portraitmaker.figure_of() in a box given; `wide`: the width's own scale."""
+    y0, y1, x0, x1 = b
+    mask, rgb = mask[y0:y1, x0:x1], rgb[y0:y1, x0:x1]
+    h, w = mask.shape; size = (max(1, round(w * tall / h * wide)), tall)
+    deep = 2 * max(1, round(PM.FRINGE * h / PM.TUNED_H)) + 1
+    inner = ndi.minimum_filter(mask, deep, mode="constant", cval=False)
+    lab = PM.to_lab(PM._resized(rgb, size))
+    core = (PM._resized(inner.astype(np.uint8) * 255, size)[..., None] / 255 > 0.99) * 1.0
+    out, known = lab * core, core.copy()
+    for r in PM.FILL:
+        c, k = PM._blur(lab * core, r), PM._blur(core, r)
+        need = (known[..., 0] == 0) & (k[..., 0] > 0.01)
+        out[need] = (c / np.maximum(k, 1e-6))[need]; known[need] = 1
+    left = known[..., 0] == 0; out[left] = lab[left]
+    return PM.Figure(out, PM._resized(mask.astype(np.uint8) * 255, size) / 255)
+
+def poly(outlines, shape):
+    m = Image.new("L", (shape[1], shape[0]))
+    for o in outlines: ImageDraw.Draw(m).polygon([(x * shape[1], y * shape[0]) for x, y in o], fill=1)
+    return np.asarray(m) > 0
+
+def mosaic(fig, face, cloth, tall):
+    """The figure in tones: skin on skin's ramp but where `cloth` (outlines) says otherwise."""
+    shape = fig.cover.shape
+    area = poly([face], shape) & (fig.cover > .5) if face else None
+    colours = PM._outlined(fig, ~poly(cloth, shape), area)
+    return PM.reduce(PM.Figure(colours, fig.cover), None, area, None, tall)
+
+R = lambda x0, y0, x1, y1: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+SPEC = json.loads((Path(__file__).parent / "spec.json").read_text())
+
+def shifted(a, dy, dx, fill):
+    out = np.full_like(a, fill); h, w = a.shape[:2]
+    ys, xs = slice(max(0, dy), min(h, h + dy)), slice(max(0, dx), min(w, w + dx))
+    out[ys, xs] = a[max(0, -dy):h - max(0, dy), max(0, -dx):w - max(0, dx)]; return out
+
+def make(who):
+    s = SPEC[who]; n = s["layers"]
+    old = json.loads((ROOT / f"data/settings/modern-city/portraits/{s['portrait']}.json").read_text())["source"]["t_pose"]
+    load = lambda k, i: PM.open_picture(ROOT / f"image_sets/{who}_{k}_L{i}.png")
+    sets = {}
+    for kind in ("TPose_Front", "TPose_Back", "Pose"):
+        ims = [load(kind, i + 1) for i in range(n)]
+        cuts = [box(im) for im in ims]; b = cuts[0][1]
+        # the whole set in one box: the first layer's, wide enough for all
+        b = (b[0], b[1], min(c[1][2] for c in cuts), max(c[1][3] for c in cuts))
+        wide = 1.0
+        if kind == "TPose_Back":
+            f = sets["TPose_Front"]["box"]; wide = ((f[3] - f[2]) / (f[1] - f[0])) / ((b[3] - b[2]) / (b[1] - b[0]))
+        tall = 128 if kind == "Pose" else TALL
+        out = []
+        for i, im in enumerate(ims):
+            fig = figure(im, cuts[i][0], b, wide=wide)
+            if kind == "TPose_Back": fig = PM.Figure(fig.lab[:, ::-1], fig.cover[:, ::-1])
+            face = {"TPose_Front": s["face"], "Pose": s["pose_face"]}.get(kind)
+            out.append(mosaic(fig, face, s["cloth"][kind][i], tall))
+        w = min(m.on.shape[1] for m in out)
+        sets[kind] = {"box": b, "v": [m.v[:, :w] for m in out], "on": [m.on[:, :w] for m in out], "face": [m.face[:, :w] for m in out]}
+        print(who, kind, "grid", out[0].on.shape, "wide", round(wide, 3))
+    # one palette for all of it
+    allv = np.concatenate([v[o & ~f] for k in sets for v, o, f in zip(sets[k]["v"], sets[k]["on"], sets[k]["face"])])
+    faces = np.concatenate([v[o & f] for k in ("TPose_Front", "Pose") for v, o, f in zip(sets[k]["v"], sets[k]["on"], sets[k]["face"])])
+    rng = np.random.default_rng(1)
+    own = PM._palette(faces, 10); rest = PM._palette(rng.permutation(allv)[:20000], COLOURS - len(own))
+    lab = np.concatenate([own, rest]); isface = np.arange(len(lab)) < len(own)
+    def ink(v, on, face):
+        far = (((v[..., None, :] - lab) * PM.APART) ** 2).sum(-1); far = np.where(face[..., None] != isface, np.inf, far)
+        return np.where(on, far.argmin(-1), -1)
+    for k in sets: sets[k]["ink"] = [ink(*z) for z in zip(sets[k]["v"], sets[k]["on"], sets[k]["face"])]
+    F, B = sets["TPose_Front"], sets["TPose_Back"]
+    shape = (min(F["ink"][0].shape[0], B["ink"][0].shape[0]), max(F["ink"][0].shape[1], B["ink"][0].shape[1]))
+    def to(a):
+        out = np.full(shape, -1); h, w = min(shape[0], a.shape[0]), min(shape[1], a.shape[1]); out[:h, :w] = a[:h, :w]; return out
+    F["ink"], B["ink"] = [[to(a) for a in S["ink"]] for S in (F, B)]
+    unit = np.array([F["on"][0].shape[1], TALL])
+    px = lambda pts: [tuple(np.array(p) * unit) for p in pts]
+    def inside(o):
+        m = Image.new("L", (shape[1], shape[0])); ImageDraw.Draw(m).polygon(px(o), fill=1); return np.asarray(m) > 0
+    outlines = {**old["outlines"], **s["outlines"]}; joints = {**old["joints"], **s["joints"]}
+    masks = {p: inside(outlines[p]) for p in PIECES}
+    # the back's pieces moved onto the front's, each by its own few pixels, by the inner layer: the body's own outline
+    moves = {}
+    for p in PIECES:
+        big = ndi.binary_dilation(masks[p], iterations=8)
+        f = (F["ink"][-1] >= 0) & masks[p]; best = (-1, 0, 0)
+        for dy in range(-7, 8):
+            for dx in range(-7, 8):
+                q = shifted(B["ink"][-1], dy, dx, -1) >= 0; q = q & masks[p]
+                score = (f & q).sum() / (f | q).sum() - .0005 * math.hypot(dx, dy)
+                if score > best[0]: best = (score, dy, dx)
+        moves[p] = best
+    print({k: (round(float(v[0]), 3), *v[1:]) for k, v in moves.items()})
+    back = {p: [shifted(a, moves[p][1], moves[p][2], -1) for a in B["ink"]] for p in PIECES}
+    hair = None
+    if "tail" in s:  # the hair that hangs over the back: a piece of its own, and what it hid filled in from beside it
+        dy, dx = moves["torso"][1:]
+        light = shifted(B["v"][-1][:shape[0], :shape[1]], 0, 0, 0)[..., 0]; light = np.pad(light, ((0, shape[0] - light.shape[0]), (0, shape[1] - light.shape[1])))
+        dark = (light < .45) & (B["ink"][-1] >= 0) & inside(s["tail"])
+        lab_, _n = ndi.label(ndi.binary_closing(dark, iterations=2)); hair = lab_ == 1 + np.argmax(np.bincount(lab_.ravel())[1:])
+        hair = shifted(hair, dy, dx, False)
+        tail = [np.where(hair, shifted(a, dy, dx, -1), -1) for a in B["ink"]]
+        wide = ndi.binary_dilation(hair, iterations=3)
+        for i, a in enumerate(back["torso"]):
+            out = a.copy(); seen = (a >= 0) & ~wide & masks["torso"]
+            for y in np.flatnonzero((wide & masks["torso"]).any(1)):
+                xs = np.flatnonzero(seen[y])
+                if not len(xs): continue
+                for x in np.flatnonzero(wide[y] & masks["torso"][y]):
+                    # mirrored about the edge of what is seen, so the shade goes on
+                    k = np.abs(xs - x).argmin(); e = xs[k]; m = 2 * e - x; out[y, x] = a[y, m] if 0 <= m < shape[1] and seen[y, m] else a[y, e]
+            back["torso"][i] = out
+    garment = inside(s["skirt"]) & (F["ink"][0] >= 0) if "skirt" in s else np.zeros(shape, bool)
+    covers = [[inside(o) for o in c] for c in s["covers"]]
+    covers = [np.any(c, 0) for c in covers]
+    shoes = np.zeros(shape, bool); shoes[int(s["shoes"] * TALL):] = True
+    data = {"pieces": [], "layers": n}
+    def crop(mask): ys, xs = np.flatnonzero(mask.any(1)), np.flatnonzero(mask.any(0)); return ys[0], ys[-1] + 1, xs[0], xs[-1] + 1
+    code = lambda a: "".join(chr(35 + int(v) + 1) if v + 36 != 92 else "~" for v in a.ravel())
+    def piece(name, mask, fronts, backs, cov, kind="part"):
+        y0, y1, x0, x1 = crop(mask); c = np.s_[y0:y1, x0:x1]
+        data["pieces"].append({"name": name, "kind": kind, "x": int(x0), "y": int(y0), "w": int(x1 - x0), "h": int(y1 - y0),
+            "front": [code(np.where(mask, a, -1)[c]) for a in fronts], "back": [code(np.where(mask, a, -1)[c]) for a in backs],
+            "covers": ["".join("1" if v else "0" for v in (k & mask)[c].ravel()) for k in cov]})
+    for p in PIECES:
+        fr, bk = [a.copy() for a in F["ink"]], [a.copy() for a in back[p]]
+        for S in (fr, bk):
+            if garment.any() and p in ("torso", "left_upper_leg", "right_upper_leg", "left_lower_leg", "right_lower_leg"):
+                under = inside(s["under"]); S[0][under] = S[1][under]  # what the skirt hides is the next layer
+        m = masks[p]
+        if p == "head":
+            for S in (fr, bk):
+                for i in range(1, n): S[i] = S[0]
+        any_ = np.any([a >= 0 for a in fr + bk], 0) & m
+        lb, _k = ndi.label(any_, np.ones((3, 3))); any_ = lb == 1 + np.argmax(np.bincount(lb.ravel())[1:])
+        cov = [k & ~shoes for k in covers]
+        if p == "head": cov = [np.zeros_like(k) for k in cov]
+        if garment.any() and p != "head": cov[0] = cov[0] & ~inside(s["under"])
+        piece(p, any_, fr, bk, cov)
+    if garment.any():
+        dy, dx = moves["torso"][1:]; g2 = shifted(B["ink"][0], s.get("skirt_dy", dy), dx, -1); m = inside(s["skirt"]) & ((F["ink"][0] >= 0))
+        # the back's hem is a hair apart: what is missing of it is the nearest
+        miss = m & (g2 < 0); ys, xs = ndi.distance_transform_edt(~((g2 >= 0) & m), return_distances=False, return_indices=True); g2 = np.where(miss, g2[ys, xs], g2)
+        piece("", m, [F["ink"][0]] * n, [g2] * n, [m] + [np.zeros_like(m)] * (n - 1), "skirt")
+    if hair is not None:
+        piece("tail", hair, [np.full(shape, -1)] * n, tail, [np.zeros(shape, bool)] * n, "tail")
+    P = sets["Pose"]; b = P["box"]
+    data["pose"] = {"w": P["ink"][0].shape[1], "h": P["ink"][0].shape[0], "ink": [code(a) for a in P["ink"]], "joints": s["pose_joints"], "shoes": s["pose_shoes"], "skirt": s.get("pose_skirt"), "arms": s["pose_arms"], "face": s["pose_face"]}
+    data["shoe"] = int(s["shoes"] * TALL); data["face"] = [[round(float(q), 1) for q in np.array(v) * unit] for v in s["face"]]
+    data["joints"] = {k: [round(float(q), 1) for q in np.array(v) * unit] for k, v in joints.items()}
+    data["stand"] = old["stand"]; data["size"] = [shape[1], shape[0]]
+    data["palette"] = ["#%02x%02x%02x" % tuple(c) for c in PM.to_rgb(lab)] if hasattr(PM, "to_rgb") else [None]
+    return data
+
+if __name__ == "__main__":
+    from concurrent.futures import ProcessPoolExecutor
+    with ProcessPoolExecutor(2) as e: got = list(e.map(make, SPEC))
+    out = dict(zip(SPEC, got)); p = Path(__file__).parent / "bodies.json"; p.write_text(json.dumps(out, separators=(",", ":"))); print(p.stat().st_size)

@@ -1,0 +1,202 @@
+// dragpicture.ts with two sides: each part shows the ink of the side it turns to the camera, the arms go behind a trunk seen
+// from its back, the hair that hangs down the back is over it (or behind the body), and holes in a skirt show what it hides.
+import { mosaic, pixelsOf, type Cut, type Drawn, type Facet, type Piece } from "../../web/client/src/map3d/bodies";
+import { CELLS, inSpace, onMosaic } from "../../web/client/src/map3d/dragpicture";
+import { NET } from "../../web/client/src/map3d/garments";
+import { FLOOR } from "../../web/client/src/map3d/ragdoll";
+import { BLEND, dot, smooth, sub, WAIST, type Frame, type Rag, type V } from "./rag";
+import { HOLE, type Clothes } from "./tears";
+
+const TILT = (38 * Math.PI) / 180;
+const [C, S] = [Math.cos(TILT), Math.sin(TILT)];
+const STRIPS = 10;
+const SPAN = 236;
+const [HID, HIDDEN] = [0.6, 2 / 3]; // what a skirt hides of a thigh for sure (bodies.ts)
+const HAIR = 14; // the hair goes from the head's to the chest's over this much, in the fall's units
+export { CELLS, inSpace, onMosaic };
+export interface Seen extends Drawn { near: Float32Array; pixels: Int32Array }
+
+const LEGS = ["left_lower_leg", "left_upper_leg", "right_lower_leg", "right_upper_leg"];
+const ARMS = ["left_lower_arm", "left_upper_arm", "right_lower_arm", "right_upper_arm"];
+const eye = ([x, y, z]: V): V => [x, z * C - y * S, y * C + z * S];
+
+export function cutFor(c: Clothes, tall: number): Cut {
+  const size = tall / FLOOR;
+  const pieces = c.pieces.map(({ raw, shown }): Piece => ({
+    name: raw.kind === "tail" ? "head" : raw.name, garment: raw.kind === "skirt" ? 0 : -1, arm: raw.name.endsWith("arm"),
+    layer: raw.kind === "skirt" ? "garment" : LEGS.includes(raw.name) ? "leg" : "body", x: raw.x, y: raw.y, w: raw.w, h: raw.h, px: shown[0],
+  }));
+  const span = Math.ceil((SPAN * size) / CELLS) * CELLS;
+  return { pieces, scale: 2, size, w: span, h: span, ox: 0, oy: 0, inks: c.inks, darker: c.darker, falls: new Map(), bled: new Map() } as unknown as Cut;
+}
+
+export class Painter {
+  private readonly under: Record<string, boolean> = {}; // the arms that are behind a trunk seen from its back
+  constructor(readonly cut: Cut, readonly clothes: Clothes) {}
+
+  private order(rag: Rag): number[] {
+    const kinds = this.clothes.pieces.map((p) => (p.raw.kind === "part" ? p.raw.name : p.raw.kind));
+    const at = (names: string[]) => names.flatMap((n) => (kinds.includes(n) ? [kinds.indexOf(n)] : []));
+    if (rag.sideOf("torso") > 0) return at(["tail", ...LEGS, "torso", "skirt", ...ARMS, "head"]);
+    const [, , face] = rag.axesNow();
+    const place = (k: string): V => [rag.p[k].x, rag.p[k].y, rag.p[k].z];
+    for (const side of ["left", "right"]) {
+      const [e, w] = [place(`${side}_elbow`), place(`${side}_wrist`)];
+      const before = dot(sub([(e[0] + w[0]) / 2, (e[1] + w[1]) / 2, (e[2] + w[2]) / 2], place("neck")), face); // to the front of the body
+      const was = this.under[side] ?? true;
+      this.under[side] = was ? before > -9 : before > -4;
+    }
+    const [low, high] = [true, false].map((u) => ARMS.filter((n) => this.under[n.split("_")[0]] === u));
+    return at([...low, ...LEGS, "torso", "skirt", ...high, "head", "tail"]);
+  }
+
+  picture(rag: Rag): Seen {
+    const { cut, clothes } = this;
+    const { scale, pieces, w, h } = cut;
+    const [W, H] = [w * scale, h * scale];
+    const k = cut.size * scale;
+    const middle = eye(rag.middle());
+    cut.ox = Math.round(w / 2 - middle[0] * cut.size);
+    cut.oy = Math.round(h / 2 - middle[1] * cut.size);
+    const digit = new Int8Array(W * H).fill(-1);
+    const on = new Int16Array(W * H).fill(-1);
+    const deep = new Float32Array(W * H);
+    const veil = new Uint8Array(W * H); // what the skirt hides, unless it is seen through a hole
+    const facets: Facet[] = [];
+    const all = [W, H, 0, 0];
+    const skirt = clothes.pieces.find((p) => p.raw.kind === "skirt")?.raw;
+    const hem = skirt ? skirt.y + skirt.h : 0;
+    const grid = (p: V): V => {
+      const [x, y, near] = eye(p);
+      return [cut.ox * scale + x * k, cut.oy * scale + y * k, near];
+    };
+    let px: Int8Array;
+    let other: Int8Array;
+    let hides = 0; // rows of the piece under the skirt: from `hidesFrom` to this
+    let hidesFrom = 0;
+    const patch = (i: number, [o, a, b]: [V, V, V], [u0, v0, du, dv]: [number, number, number, number], half: boolean) => {
+      const [ax, ay, bx, by] = [a[0] - o[0], a[1] - o[1], b[0] - o[0], b[1] - o[1]];
+      const area = ax * by - ay * bx;
+      if (Math.abs(area) < 1e-3) return;
+      const xs = [o[0], a[0], b[0], ...(half ? [] : [a[0] + bx])];
+      const ys = [o[1], a[1], b[1], ...(half ? [] : [a[1] + by])];
+      const [x0, x1] = [Math.max(0, Math.floor(Math.min(...xs))), Math.min(W, Math.ceil(Math.max(...xs)))];
+      const [y0, y1] = [Math.max(0, Math.floor(Math.min(...ys))), Math.min(H, Math.ceil(Math.max(...ys)))];
+      [all[0], all[1], all[2], all[3]] = [Math.min(all[0], x0), Math.min(all[1], y0), Math.max(all[2], x1), Math.max(all[3], y1)];
+      const p = pieces[i];
+      const e = 1e-6;
+      for (let Y = y0; Y < y1; Y++)
+        for (let X = x0; X < x1; X++) {
+          const [x, y] = [X + 0.5 - o[0], Y + 0.5 - o[1]];
+          const s = (x * by - y * bx) / area;
+          const t = (y * ax - x * ay) / area;
+          if (s < -e || t < -e || (half ? s + t > 1 + e : s > 1 || t > 1)) continue;
+          const u = Math.min(p.w - 1, Math.max(0, Math.floor(u0 + s * du)));
+          const v = Math.min(p.h - 1, Math.max(0, Math.floor(v0 + t * dv)));
+          let ink = px[v * p.w + u];
+          const q = Y * W + X;
+          if (ink === HOLE) {
+            veil[q] = 0;
+            if (digit[q] >= 0) continue;
+            ink = other[v * p.w + u]; // the far side of the skirt, from inside
+            if (ink < 0) continue;
+            ink = cut.darker[cut.darker[cut.darker[ink]]];
+          }
+          if (ink < 0) continue;
+          digit[q] = ink;
+          on[q] = facets.length;
+          veil[q] = v >= hidesFrom && v < hides ? 1 : 0;
+          deep[q] = o[2] + s * (a[2] - o[2]) + t * (b[2] - o[2]);
+        }
+      const [m, n] = [du / area, dv / area];
+      facets.push({ piece: i, back: [m * by, -m * bx, u0 - m * (by * o[0] - bx * o[1]), -n * ay, n * ax, v0 + n * (ay * o[0] - ax * o[1])] });
+    };
+    const bent = (i: number, [o, a, b, c]: [V, V, V, V], [u, v, du, dv]: [number, number, number, number]) => {
+      patch(i, [o, a, b], [u, v, du, dv], true);
+      patch(i, [c, b, a], [u + du, v + dv, -du, -dv], true);
+    };
+    const frames = rag.frames();
+    for (const i of this.order(rag)) {
+      const p = pieces[i];
+      const { raw, shown } = clothes.pieces[i];
+      const side = rag.sideOf(raw.kind === "part" ? raw.name : "torso") > 0 ? 0 : 1;
+      [px, other] = [shown[side], shown[1 - side]];
+      [hidesFrom, hides] = [0, 0];
+      if (skirt && raw.name.endsWith("upper_leg")) hides = Math.round(raw.h * Math.min(HID, ((hem - raw.y) / raw.h) * HIDDEN));
+      if (skirt && raw.name === "torso") [hidesFrom, hides] = [skirt.y + 10 - raw.y, raw.h];
+      if (raw.kind === "skirt") {
+        const net = rag.nets[0];
+        const at = net.points.map((q) => grid([q.x, q.y, q.z]));
+        const n = NET + 1;
+        const [du, dv] = [p.w / NET, p.h / NET];
+        for (let r = 0; r < NET; r++)
+          for (let c = 0; c < NET; c++) {
+            const q = r * n + c;
+            bent(i, [at[q], at[q + 1], at[q + n], at[q + n + 1]], [c * du, r * dv, du, dv]);
+          }
+        for (let q = 0; q < veil.length; q++) if (veil[q]) digit[q] = on[q] = -1;
+        continue;
+      }
+      const put = (f: Frame, u: number, v: number): V => {
+        const [a, b] = [(p.x + u) / k - f.rx, (p.y + v) / k - f.ry];
+        return [f.o[0] + f.ex[0] * a + f.ey[0] * b, f.o[1] + f.ex[1] * a + f.ey[1] * b, f.o[2] + f.ex[2] * a + f.ey[2] * b];
+      };
+      const { chest, hips } = frames;
+      // two frames bent into one another: the chest into the hips at the waist, the hair from the head onto the back
+      const strips = (upper: Frame, lower: Frame, middleAt: number, over: number) => {
+        const at = Array.from({ length: STRIPS + 1 }, (_, r) => {
+          const v = (p.h * r) / STRIPS;
+          const e = smooth(Math.min(1, Math.max(0, ((p.y + v) / k - middleAt) / over + 0.5)));
+          return [0, p.w].map((u) => {
+            const [a, b] = [put(upper, u, v), put(lower, u, v)];
+            return grid([a[0] * (1 - e) + b[0] * e, a[1] * (1 - e) + b[1] * e, a[2] * (1 - e) + b[2] * e]);
+          });
+        });
+        for (let r = 0; r < STRIPS; r++) bent(i, [at[r][0], at[r][1], at[r + 1][0], at[r + 1][1]], [0, (p.h * r) / STRIPS, p.w, p.h / STRIPS]);
+      };
+      if (raw.kind === "tail") strips(frames.head, chest, chest.ry + HAIR / 2, HAIR);
+      else if (raw.name === "torso") strips(chest, hips, hips.ry + WAIST * (chest.ry - hips.ry), BLEND);
+      else {
+        const place = (u: number, v: number) => grid(put(frames[raw.name], u, v));
+        patch(i, [place(0, 0), place(p.w, 0), place(0, p.h)], [0, 0, p.w, p.h], false);
+      }
+    }
+    const made = mosaic(cut, digit, on, facets, all, rag.nets.length > 0);
+    return { ...made, pixels: pixelsOf(cut, made), near: nearness(cut, on, deep, middle[2]) };
+  }
+}
+
+/** How near each of the net's points is: its samples' middle, and off the body its neighbours'. */
+function nearness({ w, h, scale }: Cut, on: Int16Array, deep: Float32Array, middle: number): Float32Array {
+  const W = w * scale;
+  const [n, m] = [w / CELLS + 1, h / CELLS + 1];
+  let near = new Float32Array(n * m).fill(NaN);
+  const far = (CELLS / 2) * scale;
+  for (let j = 0; j < m; j++)
+    for (let i = 0; i < n; i++) {
+      let [sum, count] = [0, 0];
+      const [cx, cy] = [i * CELLS * scale, j * CELLS * scale];
+      for (let y = Math.max(0, cy - far); y < Math.min(h * scale, cy + far); y += 2)
+        for (let x = Math.max(0, cx - far); x < Math.min(W, cx + far); x += 2)
+          if (on[y * W + x] >= 0) [sum, count] = [sum + deep[y * W + x], count + 1];
+      if (count) near[j * n + i] = sum / count;
+    }
+  for (let ring = 0; ring < 3; ring++) {
+    const next = near.slice();
+    for (let j = 0; j < m; j++)
+      for (let i = 0; i < n; i++) {
+        if (!Number.isNaN(near[j * n + i])) continue;
+        let [sum, count] = [0, 0];
+        for (let b = Math.max(0, j - 1); b <= Math.min(m - 1, j + 1); b++)
+          for (let a = Math.max(0, i - 1); a <= Math.min(n - 1, i + 1); a++) {
+            const v = near[b * n + a];
+            if (!Number.isNaN(v)) [sum, count] = [sum + v, count + 1];
+          }
+        if (count) next[j * n + i] = sum / count;
+      }
+    near = next;
+  }
+  return near.map((v) => (Number.isNaN(v) ? middle : v));
+}
+
+

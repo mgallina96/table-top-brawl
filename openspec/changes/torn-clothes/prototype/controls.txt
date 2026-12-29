@@ -1,0 +1,109 @@
+// ---- the hits
+const KINDS: [Kind, string][] = [["slash", "Blade"], ["stab", "Stab"], ["blunt", "Fist"], ["burn", "Fire"], ["acid", "Acid"]];
+const GARMENTS: Record<string, string[]> = { Daisy: ["Hoodie and shorts"], "Marie-Claire": ["Dress", "Tights"] };
+let kind: Kind = "slash";
+let damage = 4;
+let aimed = "Daisy";
+const targets = (): Shown[] => bodies.filter((b) => aimed === "Both" || b.name === aimed);
+
+function strike(who: Shown[], place?: [number, number], side: 0 | 1 = 0): void {
+  for (const b of who) {
+    const s = ++seed;
+    const hit: Hit = place ? { kind, damage, seed: s, at: place, side } : b.clothes.random(kind, damage, s);
+    b.clothes.hit(hit);
+    FEET.forEach((k, i) => {
+      const knee = b.clothes.raw.joints[`${k}_knee`];
+      const leg = hit.at[1] > knee[1] && Math.abs(hit.at[0] - knee[0]) < 11;
+      if (b.fit.hit(i, damage, leg, s, ease)) shed(b, i);
+    });
+  }
+  redraw(who);
+}
+function redraw(who: Shown[]): void {
+  for (const b of who) paint(b);
+  cards();
+}
+/** The last one taken, or aimed at, turned over. */
+function over180(): void {
+  const b = held ?? targets()[0];
+  if (!b) return;
+  b.rag.flip();
+}
+function target(name: string): void {
+  if (aimed !== "Both") aimed = name;
+  pressed();
+}
+function kindIs(k: Kind): void {
+  kind = k;
+  pressed();
+}
+function pressed(): void {
+  for (const el of document.querySelectorAll<HTMLElement>("[data-kind]")) el.setAttribute("aria-pressed", String(el.dataset.kind === kind));
+  for (const el of document.querySelectorAll<HTMLElement>("[data-who]")) el.setAttribute("aria-pressed", String(el.dataset.who === aimed));
+  $("backs").setAttribute("aria-pressed", String(backs));
+}
+/** The standing cards, and how much of each garment is gone. */
+function cards(): void {
+  for (const b of bodies) {
+    const { w, h } = b.clothes.raw.pose;
+    const c = $<HTMLCanvasElement>(`card-${b.name}`);
+    const px = 2;
+    [c.width, c.height] = [(w + 2) * px, (h + 2) * px];
+    const g = c.getContext("2d")!;
+    const ink = b.clothes.standing();
+    g.fillStyle = "#000";
+    ink.forEach((v, i) => v && g.fillRect((i % w) * px, Math.floor(i / w) * px, 3 * px, 3 * px));
+    ink.forEach((v, i) => {
+      if (!v) return;
+      g.fillStyle = `#${(v - 1).toString(16).padStart(6, "0")}`;
+      g.fillRect(((i % w) + 1) * px, (Math.floor(i / w) + 1) * px, px, px);
+    });
+    $(`gone-${b.name}`).textContent = GARMENTS[b.name].map((n, l) => `${n}: ${Math.round(100 * b.clothes.gone(l))}% torn`).join("\n");
+  }
+}
+function controls(): void {
+  $("kinds").replaceChildren(...KINDS.map(([k, name], i) => Object.assign(document.createElement("button"), { textContent: `${name} (${i + 1})`, onclick: () => kindIs(k) })));
+  KINDS.forEach(([k], i) => (($("kinds").children[i] as HTMLElement).dataset.kind = k));
+  $("whom").replaceChildren(...["Daisy", "Marie-Claire", "Both"].map((n) => Object.assign(document.createElement("button"), { textContent: n, onclick: () => ((aimed = n), pressed()) })));
+  ["Daisy", "Marie-Claire", "Both"].forEach((n, i) => (($("whom").children[i] as HTMLElement).dataset.who = n));
+  const slide = (id: string, show: (v: number) => string, set: (v: number) => void) => {
+    const el = $<HTMLInputElement>(id);
+    const now = () => (($(`${id}-out`).textContent = show(Number(el.value))), set(Number(el.value)));
+    el.oninput = now;
+    now();
+  };
+  // the hits already dealt are dealt again at the new rate: the same tears, larger or smaller
+  slide("rate", (v) => (v ? `x ${v.toFixed(1)}` : "none"), (v) => {
+    for (const b of bodies) {
+      b.clothes.rate = v;
+      b.clothes.again();
+    }
+    redraw(bodies);
+  });
+  slide("ease", (v) => (v ? `x ${v.toFixed(1)}` : "never"), (v) => (ease = v));
+  slide("damage", (v) => `${v} HP`, (v) => (damage = v));
+  $("hit").onclick = () => strike(targets());
+  $("hits").onclick = () => { for (let i = 0; i < 5; i++) strike(targets()); };
+  $("mend").onclick = () => {
+    for (const b of targets()) {
+      b.clothes.hits.length = 0;
+      shoesOn(b);
+      b.clothes.again();
+    }
+    redraw(bodies);
+  };
+  $("over").onclick = over180;
+  $("backs").onclick = () => {
+    backs = !backs;
+    for (const b of bodies) {
+      b.rag.backed = backs;
+      b.rag.over = null;
+      b.rag.wake();
+    }
+    pressed();
+  };
+  $("lift").onclick = () => ((liftKept = !liftKept), cursor());
+  $("reset").onclick = () => (drop(), put(), cards());
+  pressed();
+}
+

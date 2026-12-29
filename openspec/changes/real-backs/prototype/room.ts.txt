@@ -1,0 +1,21 @@
+import { CELL } from "../../web/client/src/map3d/ragdoll";
+import { Room } from "./rag";
+// # wall 1.15, C counter 0.62, T table 0.5, K crate 0.3, P pillar 1.3, . floor
+const MAP = [
+  "################",
+  "#......#.......#",
+  "#......#...TT..#",
+  "#..CC..........#",
+  "#..CC..#.......#",
+  "#......#....K..#",
+  "#..............#",
+  "#...K....P.....#",
+  "#..............#",
+  "################",
+];
+const TOPS: Record<string, number> = { "#": 1.15, C: 0.62, T: 0.5, K: 0.3, P: 1.3, ".": 0 };
+export const KIND = MAP;
+export function room() {
+  const tops = MAP.map((r) => [...r].map((c) => TOPS[c]));
+  return { room: { cols: 16, rows: 10, tops, at: (x: number, z: number) => { const h = tops[Math.floor(z / CELL)]?.[Math.floor(x / CELL)] ?? Infinity; return h > 1 ? Infinity : h * CELL; } }, solid: new Room(CELL, 16, 10, Float64Array.from(tops.flat().map((h) => (h > 1 ? Infinity : h * CELL)))) };
+}

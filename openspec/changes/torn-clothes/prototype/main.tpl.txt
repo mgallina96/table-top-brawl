@@ -1,0 +1,400 @@
+import * as THREE from "three";
+import { darkerOf, type Cut } from "../../web/client/src/map3d/bodies";
+import { cutFor, inSpace, Painter, type Seen } from "./pic";
+import { Clothes, type Hit, type Kind, type Raw } from "./tears";
+import { FEET, FIT, Fit, Loose } from "./shoes";
+import { FOV, TILT } from "../../web/client/src/map3d/morph";
+import { CELL, Fall, FLOOR, type FallEntry } from "../../web/client/src/map3d/ragdoll";
+import { KIND, room as makeRoom } from "./room";
+import { Rag, dot, sub, type V } from "./rag";
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const canvas = $<HTMLCanvasElement>("view");
+const { room, solid } = makeRoom();
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+const scene = new THREE.Scene();
+scene.background = new THREE.Color("#0b0d0f");
+const camera = new THREE.PerspectiveCamera(FOV, 1, 0.5, 200);
+const RAD = Math.PI / 180;
+
+// ---- the room
+function floorTexture(): THREE.Texture {
+  const c = document.createElement("canvas");
+  [c.width, c.height] = [room.cols * 64, room.rows * 64];
+  const g = c.getContext("2d")!;
+  for (let y = 0; y < room.rows; y++)
+    for (let x = 0; x < room.cols; x++) {
+      g.fillStyle = (x + y) % 2 ? "#3a332c" : "#40382f";
+      g.fillRect(x * 64, y * 64, 64, 64);
+      g.fillStyle = "#0002";
+      for (let k = 0; k < 4; k++) g.fillRect(x * 64, y * 64 + k * 16, 64, 1);
+    }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(room.cols, room.rows).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: floorTexture() }));
+floor.position.set(room.cols / 2, 0, room.rows / 2);
+scene.add(floor);
+const INKS: Record<string, string> = { "#": "#6d6a70", C: "#8a5a34", T: "#7a6048", K: "#94743f", P: "#7d7a80" };
+KIND.forEach((row, r) =>
+  [...row].forEach((k, c) => {
+    if (k === ".") return;
+    // a wall with floor to the north of it is cut low, as in the game
+    const cut = k === "#" && r > 0 && KIND[r - 1][c] !== "#";
+    const h = cut ? 0.28 : room.tops[r][c];
+    const side = (s: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(INKS[k]).multiplyScalar(s) });
+    const box = new THREE.Mesh(new THREE.BoxGeometry(1, h, 1), [side(0.4), side(0.4), side(0.95), side(0.3), side(0.6), side(0.3)]);
+    box.position.set(c + 0.5, h / 2, r + 0.5);
+    scene.add(box);
+  }),
+);
+
+// ---- the bodies
+interface Shown { fit: Fit; name: string; rag: Rag; cut: Cut; clothes: Clothes; painter: Painter; mesh: THREE.Mesh; canvas: HTMLCanvasElement; tex: THREE.CanvasTexture; shadow: THREE.Mesh; image: ImageData; order: number; drawnAwake: boolean; last: Seen | null }
+const RAW = (window as any).BODIES as Record<string, Raw>;
+const ROWS = 128;
+const WORN = Object.fromEntries(Object.entries(RAW).map(([k, raw]) => [k, new Clothes(raw, darkerOf)]));
+const PLACES: [string, string, [number, number], number][] = [["Daisy", "DaisyMurray", [5.6, 6.1], 1], ["Marie-Claire", "MarieClaireGirardot", [10.6, 5.9], -1]];
+let seed = Math.floor(Math.random() * 1e6);
+let ease = 1; // how easily shoes come off
+let bodies: Shown[] = [];
+let top = 0;
+let backs = true;
+
+/** The parts as the fall wants them. */
+function partsOf(raw: Raw): any {
+  const shape = (p: Raw["pieces"][0]) => ({ x: p.x, y: p.y, rows: Array.from({ length: p.h }, (_, r) => [...p.front[0].slice(r * p.w, (r + 1) * p.w)].map((c) => (c === "#" ? "." : "0")).join("")) });
+  return {
+    scale: 2, joints: raw.joints, stand: raw.stand, pieces: Object.fromEntries(raw.pieces.filter((p) => p.kind === "part").map((p) => [p.name, shape(p)])),
+    garments: raw.pieces.filter((p) => p.kind === "skirt").map((p) => ({ ...shape(p), follow: "both", closed: true })),
+  };
+}
+
+function put(): void {
+  for (const b of bodies) {
+    scene.remove(b.mesh, b.shadow);
+    b.tex.dispose();
+  }
+  for (const s of loose.splice(0)) scene.remove(s.mesh);
+  bodies = PLACES.map(([name, id, cell, side], i) => {
+    const clothes = WORN[id];
+    clothes.barefoot.fill(false);
+    clothes.compose();
+    const cut = cutFor(clothes, ROWS);
+    const span = cut.w;
+    const c = document.createElement("canvas");
+    c.width = c.height = span * 2;
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    [tex.magFilter, tex.minFilter, tex.generateMipmaps] = [THREE.NearestFilter, THREE.LinearMipmapLinearFilter, true];
+    const n = span / 6;
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, n, n), new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }));
+    mesh.frustumCulled = false;
+    const shadow = new THREE.Mesh(new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0, depthWrite: false }));
+    scene.add(mesh, shadow);
+    const entry: FallEntry = [side as 1, "normal", 11 + i * 7, [0, 0], true, [3, 3, 3, 3]];
+    const fall = new Fall(partsOf(RAW[id]), ROWS, entry).at(Infinity);
+    const rag = new Rag(fall, [cell[0] * CELL, (cell[1] + 0.3) * CELL + fall.carry - FLOOR], solid);
+    rag.backed = backs;
+    const b: Shown = { fit: new Fit(FIT[id], ++seed), name, rag, cut, clothes, painter: new Painter(cut, clothes), mesh, canvas: c, tex, shadow, image: new ImageData(span * 2, span * 2), order: i, drawnAwake: true, last: null };
+    paint(b);
+    return b;
+  });
+  top = bodies.length;
+}
+
+// ---- the shoes that came off
+const loose: { shoe: Loose; mesh: THREE.Mesh; of: string }[] = [];
+/** A shoe off the foot, as it was on it: what is on it stays. */
+function shed(b: Shown, i: number): void {
+  const { clothes, rag, cut } = b;
+  const p = clothes.pieces.find((q) => q.raw.name === `${FEET[i]}_lower_leg`)!;
+  const first = Math.max(0, clothes.raw.shoe - p.raw.y);
+  const [w, h] = [p.raw.w, p.raw.h - first];
+  const c = document.createElement("canvas");
+  const rim = 2;
+  [c.width, c.height] = [w + 2 * rim, h + 2 * rim];
+  const g = c.getContext("2d")!;
+  const each = (f: (x: number, y: number, v: number) => void) => { for (let k = 0; k < w * h; k++) { const v = p.shown[0][first * w + k]; if (v >= 0) f(k % w, Math.floor(k / w), v); } };
+  g.fillStyle = "#000";
+  each((x, y) => g.fillRect(x, y, 1 + 2 * rim, 1 + 2 * rim));
+  each((x, y, v) => { g.fillStyle = `#${clothes.inks[v].toString(16).padStart(6, "0")}`; g.fillRect(x + rim, y + rim, 1, 1); });
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  [tex.magFilter, tex.minFilter] = [THREE.NearestFilter, THREE.LinearFilter];
+  const unit = cut.size * cut.scale * CELL;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(c.width / unit, c.height / unit).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.5 }));
+  mesh.renderOrder = 2;
+  scene.add(mesh);
+  const q = rag.p[`${FEET[i]}_ankle`];
+  const slow = 0.7 / CELL;
+  // off the way the foot points, clear of it
+  const knee = rag.p[`${FEET[i]}_knee`];
+  const [ox, oz] = [q.x - knee.x, q.z - knee.z];
+  const out = 2.6 / Math.max(8, Math.hypot(ox, oz));
+  loose.push({ shoe: new Loose([q.x / CELL, q.y / CELL, q.z / CELL], [q.vx * slow + ox * out, Math.max(2, q.vy * slow), q.vz * slow + oz * out], seed + i * 2, 5 + (seed % 7)), mesh, of: b.name });
+  b.fit.loose[i] = 1;
+  clothes.barefoot[i] = true;
+  clothes.compose();
+  paint(b);
+  cards();
+}
+function shoesOn(b: Shown): void {
+  for (let i = loose.length - 1; i >= 0; i--) if (loose[i].of === b.name) scene.remove(loose.splice(i, 1)[0].mesh);
+  b.fit = new Fit(FIT[PLACES.find(([n]) => n === b.name)![1]], ++seed);
+  b.clothes.barefoot.fill(false);
+}
+/** One step of every foot in its shoe, and of the shoes that are off. */
+function shoes(dt: number): void {
+  for (const b of bodies) {
+    if (!b.rag.awake || b.rag.over) continue;
+    FEET.forEach((k, i) => {
+      const q = b.rag.p[`${k}_ankle`];
+      const pulled = held === b && by === i ? Math.min(6, Math.hypot(q.vx, q.vz) / CELL) : 0;
+      if (b.fit.feel(i, [q.vx / CELL, q.vy / CELL, q.vz / CELL], dt, ease, pulled)) shed(b, i);
+    });
+  }
+  for (const { shoe } of loose) shoe.step(solid, dt);
+}
+
+/** 0xRRGGBB + 1 (0: nothing) as an image's bytes. */
+const colour = (c: number): number => (c ? (0xff000000 | (((c - 1) & 255) << 16) | ((c - 1) & 0xff00) | ((c - 1) >> 16)) >>> 0 : 0);
+
+/** The body as the camera sees it, on a net of points that lie where its parts are: it bends over what it lies on. */
+function paint(b: Shown): void {
+  const { rag, cut, mesh } = b;
+  const seen = (b.last = b.painter.picture(rag));
+  const data = new Uint32Array(b.image.data.buffer);
+  for (let i = 0; i < data.length; i++) data[i] = colour(seen.pixels[i]);
+  b.canvas.getContext("2d")!.putImageData(b.image, 0, 0);
+  b.tex.needsUpdate = true;
+  const rank = Math.max(0, [...bodies].sort((p, q) => p.order - q.order).indexOf(b));
+  const at = mesh.geometry.getAttribute("position") as THREE.BufferAttribute;
+  const n = cut.w / 6;
+  for (let j = 0; j <= n; j++)
+    for (let i = 0; i <= n; i++) {
+      const [x, y, z] = inSpace(cut, i * 6, j * 6, seen.near[j * (n + 1) + i] + 1.6 + rank * 0.25);
+      at.setXYZ(j * (n + 1) + i, x / CELL, y / CELL, z / CELL);
+    }
+  at.needsUpdate = true;
+  mesh.geometry.computeBoundingSphere();
+  mesh.renderOrder = 3 + rank;
+  const [mx, my, mz] = rag.middle();
+  const top = room.at(mx, mz);
+  const under = top === Infinity ? 0 : top;
+  const high = Math.max(0, (my - under - 4) / CELL);
+  b.shadow.position.set(mx / CELL, under / CELL + 0.012, mz / CELL);
+  b.shadow.scale.set(0.42 + high * 0.06, 1, 0.26 + high * 0.04);
+  (b.shadow.material as THREE.MeshBasicMaterial).opacity = 0.45 * Math.min(1, high / 0.4);
+}
+
+// ---- the camera: the whole room, and the middle button moves it
+const look = { x: room.cols / 2, z: room.rows / 2 + 0.2, r: 20 };
+function aim(): void {
+  const [w, h] = [innerWidth, innerHeight];
+  renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  const t = TILT * RAD;
+  camera.position.set(look.x, look.r * Math.cos(t), look.z + look.r * Math.sin(t));
+  camera.lookAt(look.x, 0, look.z);
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
+}
+function fit(): void {
+  const half = Math.tan((FOV / 2) * RAD);
+  const free = innerWidth > 900 ? innerWidth - 290 : innerWidth; // the room beside the panel
+  look.r = Math.max((room.rows * 0.84) / 2 / half, (room.cols * 1.0) / 2 / half / (free / innerHeight));
+  look.r *= 0.55; // near the two of them
+  look.z = 6.3;
+  look.x = 8.1 + ((innerWidth - free) / 2 / innerHeight) * 2 * half * look.r;
+  aim();
+}
+addEventListener("resize", fit);
+
+canvas.addEventListener("wheel", (ev) => {
+  ev.preventDefault();
+  cast(ev);
+  const was = over(0);
+  look.r = Math.min(45, Math.max(6, look.r * Math.exp(ev.deltaY * 0.001)));
+  aim();
+  cast(ev);
+  const now = over(0);
+  if (was && now) [look.x, look.z] = [look.x + was.x - now.x, look.z + was.z - now.z];
+  aim();
+}, { passive: false });
+
+// ---- the mouse
+const ray = new THREE.Raycaster();
+function cast(ev: { clientX: number; clientY: number }): void {
+  ray.setFromCamera(new THREE.Vector2((ev.clientX / innerWidth) * 2 - 1, 1 - (ev.clientY / innerHeight) * 2), camera);
+}
+/** The point of the map under the mouse at height `h` (cells). */
+function over(h: number): THREE.Vector3 | null {
+  return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -h), new THREE.Vector3());
+}
+/** The body under the mouse: the place on it, in the world, and the part there. A click finds it behind furniture too. */
+function pick(ev: { clientX: number; clientY: number }): { b: Shown; at: V; part: string; place: [number, number]; side: 0 | 1 } | null {
+  cast(ev);
+  for (const b of [...bodies].sort((p, q) => q.order - p.order)) {
+    const hit = ray.intersectObject(b.mesh, false)[0];
+    if (!hit?.uv || !b.last) continue;
+    const { cut } = b;
+    const W = cut.w * cut.scale;
+    const [u, v] = [hit.uv.x * W, (1 - hit.uv.y) * W];
+    let best = -1;
+    let sample = 0;
+    let far = 6; // a miss by this many of its pixels still takes it
+    for (let y = Math.floor(v) - 6; y <= v + 6; y++)
+      for (let x = Math.floor(u) - 6; x <= u + 6; x++) {
+        const o = x >= 0 && y >= 0 && x < W && y < W ? b.last.on[y * W + x] : -1;
+        const d = Math.hypot(x - u, y - v);
+        if (o >= 0 && d < far) [far, best, sample] = [d, o, y * W + x];
+      }
+    if (best < 0) continue;
+    const at = hit.point.toArray().map((q) => q * CELL) as V;
+    const { piece, back } = b.last.facets[best];
+    const p = cut.pieces[piece];
+    const [X, Y] = [(sample % W) + 0.5, Math.floor(sample / W) + 0.5];
+    const place: [number, number] = [p.x + back[0] * X + back[1] * Y + back[2], p.y + back[3] * X + back[4] * Y + back[5]];
+    return { b, at, part: p.name || nearest(b.rag, at), place, side: b.rag.sideOf(p.name || "torso") > 0 ? 0 : 1 };
+  }
+  return null;
+}
+/** A garment's place: the part under it. */
+function nearest(rag: Rag, at: V): string {
+  let [best, far] = ["torso", Infinity];
+  for (const name of ["torso", "left_upper_leg", "right_upper_leg"]) {
+    const { joint, end } = rag.fall.bone[name];
+    const [a, b] = [joint, end].map((k) => [rag.p[k].x, rag.p[k].y, rag.p[k].z] as V);
+    const [ab, ap] = [sub(b, a), sub(at, a)];
+    const t = Math.min(1, Math.max(0, dot(ap, ab) / dot(ab, ab)));
+    const d = Math.hypot(...sub(ap, ab.map((q) => q * t) as V));
+    if (d < far) [best, far] = [name, d];
+  }
+  return best;
+}
+
+let on = true; // the mode
+let liftKept = false; // the button, for a screen with no Shift
+let shift = false;
+let held: Shown | null = null;
+let by = -1; // the foot whose shoe the hand has
+let hot: Shown | null = null;
+let off: [number, number] = [0, 0]; // from the mouse's point to the held one
+let at = { clientX: 0, clientY: 0 };
+let pan: THREE.Vector3 | null = null;
+
+function follow(): void {
+  if (!held) return;
+  held.rag.lifting = shift || liftKept;
+  cast(at);
+  const p = over(held.rag.hand[1] / CELL);
+  if (p) held.rag.goal = [Math.min(room.cols - 1.1, Math.max(1.1, p.x + off[0])) * CELL, Math.min(room.rows - 1.1, Math.max(1.1, p.z + off[1])) * CELL];
+}
+function drop(): void {
+  held?.rag.release();
+  held = null;
+  cursor();
+}
+function cursor(): void {
+  canvas.style.cursor = held ? "grabbing" : on && hot ? "grab" : "default";
+  $("say").innerHTML = "<b>Left button</b>: drag a body; hold <b>Shift</b> to lift it. <b>Right button</b>: hit it there. <b>f</b> turns it over; held up, it keeps its side. Middle button moves the view, the wheel zooms.";
+  $("lift").setAttribute("aria-pressed", String(liftKept));
+}
+canvas.addEventListener("pointerdown", (ev) => {
+  at = ev;
+  shift = ev.shiftKey;
+  if (ev.button === 1) {
+    ev.preventDefault();
+    cast(ev);
+    pan = over(0);
+    canvas.setPointerCapture(ev.pointerId);
+    return;
+  }
+  const hit = pick(ev);
+  if (!hit) return;
+  if (ev.button === 2) {
+    target(hit.b.name);
+    return strike([hit.b], hit.place, hit.side);
+  }
+  if (ev.button || !on) return;
+  canvas.setPointerCapture(ev.pointerId);
+  held = hit.b;
+  held.order = ++top;
+  held.rag.take(hit.part, hit.at);
+  by = hit.part.endsWith("lower_leg") && hit.place[1] >= held.clothes.raw.shoe - 4 ? (hit.part.startsWith("left") ? 0 : 1) : -1;
+  target(held.name);
+  const p = over(held.rag.hand[1] / CELL)!;
+  off = [held.rag.hand[0] / CELL - p.x, held.rag.hand[2] / CELL - p.z];
+  follow();
+  cursor();
+});
+canvas.addEventListener("pointermove", (ev) => {
+  at = ev;
+  shift = ev.shiftKey;
+  if (pan) {
+    cast(ev);
+    const p = over(0);
+    if (p) [look.x, look.z] = [look.x + pan.x - p.x, look.z + pan.z - p.z];
+    aim();
+    return;
+  }
+  if (held) return;
+  const now = on ? (pick(ev)?.b ?? null) : null;
+  if (now !== hot) {
+    hot = now;
+    cursor();
+  }
+});
+for (const k of ["pointerup", "pointercancel"] as const)
+  canvas.addEventListener(k, (ev) => {
+    if (ev.button === 1) pan = null;
+    else if (held) drop();
+  });
+addEventListener("blur", () => ((shift = false), (pan = null), drop()));
+canvas.addEventListener("contextmenu", (ev) => ev.preventDefault());
+addEventListener("keydown", (ev) => {
+  if (ev.key === "Shift") shift = true;
+  if (ev.ctrlKey || ev.metaKey || ev.repeat) return;
+  if (ev.key.toLowerCase() === "f") over180();
+  const k = KINDS[Number(ev.key) - 1];
+  if (k) kindIs(k[0]);
+});
+addEventListener("keyup", (ev) => ev.key === "Shift" && (shift = false));
+
+__CONTROLS__
+let was = performance.now();
+let owed = 0;
+let cost = 0;
+function frame(now: number): void {
+  owed = Math.min(0.034, owed + (now - was) / 1000); // a late frame slows it down, it never jumps
+  was = now;
+  const t0 = performance.now();
+  for (; owed >= 1 / 480; owed -= 1 / 480) {
+    follow();
+    for (const b of bodies) b.rag.step();
+    shoes(1 / 480);
+  }
+  for (const b of bodies) {
+    if (b.rag.awake || b.drawnAwake) paint(b);
+    b.drawnAwake = b.rag.awake;
+  }
+  for (const { shoe, mesh } of loose) mesh.position.set(shoe.at[0], shoe.at[1] + 0.03, shoe.at[2]), (mesh.rotation.y = shoe.turn);
+  renderer.render(scene, camera);
+  if (held) cost = cost * 0.95 + (performance.now() - t0) * 0.05;
+  requestAnimationFrame(frame);
+}
+(window as any).proto = {
+  bodies: () => bodies, loose, shed, strike, over180, cost: () => cost,
+  look: (x: number, z: number, r: number) => (Object.assign(look, { x, z, r }), aim()),
+  screen: (b: Shown, key: string) => { const q = b.rag.p[key]; const v = new THREE.Vector3(q.x / CELL, q.y / CELL, q.z / CELL).project(camera); return [((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight]; },
+  spot: (x: number, y: number, z: number) => { const v = new THREE.Vector3(x, y, z).project(camera); return [((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight]; },
+};
+if (innerWidth <= 900) ($("panel") as HTMLDetailsElement).open = false;
+put();
+controls();
+fit();
+cursor();
+requestAnimationFrame(frame);

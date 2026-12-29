@@ -1,0 +1,41 @@
+// holds each body by each part: swung about, then the hand dead still. node sim_X.js <body> 
+import { CELL, Fall, FLOOR } from "../../web/client/src/map3d/ragdoll";
+import { Rag, Room, dot, sub, cross, add, unit, type V } from "./RAG";
+import { readFileSync } from "node:fs";
+const RAW = JSON.parse(readFileSync("bodies.json", "utf8"));
+const EYE: V = [0, Math.cos((38 * Math.PI) / 180), Math.sin((38 * Math.PI) / 180)];
+const partsOf = (raw: any): any => {
+  const shape = (p: any) => ({ x: p.x, y: p.y, rows: Array.from({ length: p.h }, (_, r) => [...p.front[0].slice(r * p.w, (r + 1) * p.w)].map((c: any) => (c === "#" ? "." : "0")).join("")) });
+  return { scale: 2, joints: raw.joints, stand: raw.stand, pieces: Object.fromEntries(raw.pieces.filter((p: any) => p.kind === "part").map((p: any) => [p.name, shape(p)])),
+    garments: raw.pieces.filter((p: any) => p.kind === "skirt").map((p: any) => ({ ...shape(p), follow: "both", closed: true })) };
+};
+const id = process.argv[2];
+const spinOf = (r: any) => { // about the upright, radians a second
+  const g = r.middle(); let [s, i] = [0, 0];
+  for (const q of r.pts) { const [x, z] = [q.x - g[0], q.z - g[2]]; s += (z * q.vx - x * q.vz) / q.w; i += (x * x + z * z) / q.w; }
+  return s / Math.max(i, 1);
+};
+const wide = (r: any) => { // how square the picture of the chest is to the camera, 0 edge on
+  const f = r.frames().chest; const b = add(EYE, f.len, -dot(EYE, f.len)); return Math.hypot(...b) < 0.15 ? 1 : Math.abs(dot(f.face, unit(b)));
+};
+for (const part of ["head", "torso", "left_lower_arm", "right_upper_arm", "left_lower_leg", "right_upper_leg"]) {
+  const fall = new Fall(partsOf(RAW[id]), 128, [1, "normal", 11, [0, 0], true, [3, 3, 3, 3]] as any).at(Infinity);
+  const room = new Room(CELL, 16, 12, new Float64Array(192));
+  const r: any = new Rag(fall, [8 * CELL, 6.3 * CELL + fall.carry - FLOOR], room);
+  const at = part === "torso" ? r.middle() : [r.p[part === "head" ? "top" : part.replace("lower_arm", "wrist").replace("upper_arm", "elbow").replace("lower_leg", "ankle").replace("upper_leg", "knee")]].map((q: any) => [q.x, q.y, q.z])[0];
+  r.take(part, at); r.lifting = true;
+  const out = { moving: { flips: 0, thin: 0, spin: 0 }, still: { flips: 0, thin: 0, spin: 0, late: 0 } } as any;
+  let was = 1; let n = 0;
+  for (let i = 0; i < 480 * 11; i++) {
+    const t = i / 480;
+    const phase = t < 5 ? out.moving : t > 6 ? out.still : null;
+    if (t < 5) r.goal = [(8 + 3 * Math.sin(t * 2.6)) * CELL, (6 + Math.sin(t * 1.7)) * CELL];
+    r.step();
+    if (!phase) { was = r.sideOf("torso"); continue; }
+    const s = Math.abs(spinOf(r)); phase.spin = Math.max(phase.spin, s); if (t > 10) out.still.late = Math.max(out.still.late, s);
+    if (wide(r) < 0.7) phase.thin++;
+    if (r.sideOf("torso") !== was) { phase.flips++; was = r.sideOf("torso"); }
+  }
+  const f = (o: any) => `flips ${o.flips}  narrow ${(o.thin / 480).toFixed(2)}s  spin ${o.spin.toFixed(1)}`;
+  console.log(id.slice(0, 5), part.padEnd(16), "| moving", f(out.moving), "| still 5s", f(out.still), "last second", out.still.late.toFixed(1));
+}
