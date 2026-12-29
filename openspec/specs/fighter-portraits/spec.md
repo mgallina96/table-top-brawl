@@ -15,7 +15,8 @@ portrait's pose, in degrees; one missing is 0) and `pieces`: exactly the head, t
 the upper and lower legs, each its place (`x`, `y`) and its `rows` in the portrait's palette. `parts` MAY hold
 `garments`, a list from the back to the front, each its place and `rows` as a piece's, `follow` (`left`, `right` or `both`: the
 thighs it hangs on), and maybe `behind` (true: behind the legs) and `closed` (true: a skirt, only with `both` and not
-`behind`). Anything else SHALL be an error naming the file and what is wrong.
+`behind`). `parts` MAY hold `back`, the same body from behind, mirrored into the front's places: `pieces` (the ten, each its place and rows), `garments` when
+the parts have them (as many, in the same order, each its place and rows) and maybe `hair` (a place and rows: what hangs from the head over the back). Anything else SHALL be an error naming the file and what is wrong.
 
 #### Scenario: A valid portrait
 - **WHEN** a fixture portrait of 2 x 2 has the palette `["#101010", "#e0b0a0"]` and the rows `[".0", "1."]`
@@ -56,6 +57,14 @@ thighs it hangs on), and maybe `behind` (true: behind the legs) and `closed` (tr
 #### Scenario: A bad garment
 - **WHEN** a garment has `follow` `"arm"`, or is `closed` and follows the left leg alone
 - **THEN** loading it is an error naming the file and the garment, counted from 1
+
+#### Scenario: A back
+- **WHEN** a fixture portrait's `parts` has a `back` with the ten pieces and `hair`
+- **THEN** `portraits.load()` returns them, and the same file without `back` loads with none
+
+#### Scenario: A back with a piece missing
+- **WHEN** a portrait's `back` has no left lower arm, or one garment where the parts have two
+- **THEN** loading it is an error naming the file, `back` and what is missing
 
 ### Requirement: Sheets can name a portrait
 A fighter's sheet MAY have `portrait`, the name of a portrait, and the lint SHALL report one the setting's chain has no
@@ -103,8 +112,9 @@ neither the portrait nor the sheet. A picture with no figure found, or a missing
 message saying so and write nothing. `--t-pose PICTURE` SHALL add `parts`, cut from a full-body picture of the same
 fighter with the arms held out level, in the portrait's palette, the figure 128 rows tall as the portrait's body; the hints' `t_pose` may give its face, its
 cloth, its skin, its joints, its outlines, its garments (Garments from the T-pose) and `stand`, and is kept in `source`. An import without `--t-pose` SHALL keep the
-parts the portrait has when its palette and its height come out the same, else drop them and say so. With `--t-pose` the preview SHALL
-show the parts and falls too.
+parts the portrait has, their back included, when its palette and its height come out the same, else drop them and say so. With `--t-pose` the preview SHALL
+show the parts and falls too. `--t-pose-back PICTURE` SHALL add their back (The back from a second T-pose), and without `--t-pose` SHALL end with a message saying it needs it. An import with
+`--t-pose` and no `--t-pose-back` SHALL give parts with no back, and say so when there was one.
 
 #### Scenario: A drawn figure
 - **WHEN** a test picture of a figure on a grey backdrop is imported for a fixture fighter
@@ -153,6 +163,14 @@ show the parts and falls too.
 #### Scenario: Parts of another size
 - **WHEN** a portrait of 96 rows with parts is imported again without `--t-pose`, and comes out 128 rows tall
 - **THEN** its parts are dropped and the command says so
+
+#### Scenario: A back with no front
+- **WHEN** the importer runs with `--t-pose-back` and without `--t-pose`
+- **THEN** the command fails saying it needs `--t-pose`, and writes nothing
+
+#### Scenario: Imported again without the back
+- **WHEN** a portrait with a back is imported again with `--t-pose` alone
+- **THEN** its parts have no back and the command says so
 
 ### Requirement: A face suggested, not drawn
 The importer SHALL draw the face, the portrait's and the head piece's, only in skin tones taken from the picture's own light and shade: each pixel is either
@@ -222,4 +240,31 @@ naming it, and nothing is written.
 #### Scenario: No hem
 - **WHEN** the hints give a garment and no `hem`
 - **THEN** the command fails naming `hem`, and writes nothing
+
+### Requirement: The back from a second T-pose
+
+With `--t-pose-back` the importer SHALL make `parts.back` from a picture of the same T-pose seen from behind: mirrored, as tall as the front's figure, in the portrait's palette, which SHALL then be chosen from all the
+pictures given. It SHALL be cut along the front's outlines and joints, each piece moved by the few pixels (at most 7 each way) that make it cover its front best. A piece that covers less than half of its front SHALL be an error naming it, and nothing is
+written. Skin and cloth SHALL be told apart by the hints' `t_pose.back` (`cloth`, `skin`, `own_skin`), and no face SHALL be looked for. With an outline `hair` in those hints, the hair inside it SHALL be a
+piece of its own, and what it covered of the torso SHALL be filled in from beside it.
+
+#### Scenario: Front and back
+
+- **WHEN** a drawn figure with a red front and a blue back is imported with both T-poses
+- **THEN** the parts are red, their back is blue, and each back piece lies within 7 pixels of its front
+
+#### Scenario: Mirrored
+
+- **WHEN** the figure wears one green glove, on its right hand
+- **THEN** the green is on the same lower arm in the front and in the back
+
+#### Scenario: A ponytail
+
+- **WHEN** the figure's black hair hangs down its back over a white shirt and the hints outline it
+- **THEN** `hair` holds the black, and the back's torso is white with no hole where it was
+
+#### Scenario: Another pose
+
+- **WHEN** the second picture has the arms hanging down
+- **THEN** the command fails naming an arm's piece, and writes nothing
 

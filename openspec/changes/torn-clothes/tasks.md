@@ -7,7 +7,7 @@
 
 ## 2. The layers
 
-- [ ] 2.1 `portraits.py`: `layers`, `shoes`, 62 colours, read, checked and sent; `cards.ts`'s `digitOf` for them
+- [ ] 2.1 `portraits.py`: `layers`, `shoes`, 62 colours, read, checked and sent; `cards.ts`'s `digitOf` for them; the same in `schemas/generate.py` (rerun it: real-backs forgot, and only the shipped portraits showed it)
 - [ ] 2.2 `portraitparts.py`, `portraiter.py`: `--layer`, the hints, what each garment covers, the pose's joints, from `prototype/layers.py.txt`
 - [ ] 2.3 Tests for "Portrait files" and "Layers from more pictures", on drawn figures
 
