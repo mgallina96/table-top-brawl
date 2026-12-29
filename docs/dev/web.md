@@ -902,7 +902,7 @@ remembered in the data root's `settings.json`). Its shape, and why:
 - **A body's side is a state, not worked out from its pose (real-backs).** With a back to show, the first version let a body turn
   freely: edge on it looked awkward, it seemed to reverse as it turned, and it spun in a still hand. So `Rag.shows` says which side it is on, the solver
   holds it there, and one thing alone changes it: a turn, by the key or by a hard pull along the floor.
-  Never let a pose past edge on or end on switch it by itself. The limbs' pictures follow the trunk's side, for the same reason.
+  Never let a pose past edge on or end on switch it by itself. The limbs' pictures follow the trunk's side, for the same reason. The pull to its side never ends for a body lying across the hand, so damping alone leaves it turning: a still hand also takes spin off at a fixed pace (`STILL`).
 - **A turn is moved, not pushed.** Torques threw the limbs about and took longer the harder the hand pulled. `rolls()` turns every
   point by the same angle, speeds left alone, quickest at edge on, and isn't over until the picture has passed edge on too. On the floor the
   body is raised as it goes, and the hand with it: a hand left low held the trunk down and the turn failed one time in four.

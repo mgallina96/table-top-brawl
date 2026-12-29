@@ -65,6 +65,9 @@ const FACE = 32; // it looks at the camera, or away (lying: up or down), to with
 const END_ON = 57; // off the floor its trunk's length is this near to square to the camera at the most (it hangs at 52)
 const TURN = { slow: 7, more: 15, late: 0.35, on: 14 }; // a turn over: radians a second at its ends, and more edge on; held back, it goes on for so long (s) this fast
 const HELD_SPIN = [2.5, 7] as const; // how fast it stops spinning in the hand, with no back and with one
+/** ... and what a still hand takes off that spin besides (radians a second, a second), less and less up to a hand this fast (cells a second):
+ * a body that lies across the hand is pushed to its side for ever, and went round like a needle. */
+const STILL = { spin: 8, hand: 1 };
 /** When the hand rolls a lying body over: it moves this fast (cells a second), and holds it this far off its side (degrees)
  * for so long (seconds); then not again for `rest`. */
 const URGE = { speed: 1.5, angle: 30, time: 0.2, rest: 1.2 };
@@ -865,7 +868,13 @@ export class Rag {
       spin += m * dot(cross(f, [q.vx, q.vy, q.vz]), axis);
       inertia += m * dot(f, f);
     }
-    const slow = (spin / Math.max(inertia, 1)) * HELD_SPIN[this.backed && this.grip && this.lifting ? 1 : 0] * H;
+    const hangs = this.backed && this.grip && this.lifting;
+    const rate = spin / Math.max(inertia, 1);
+    let slow = rate * HELD_SPIN[hangs ? 1 : 0] * H;
+    if (hangs && !this.over) {
+      const calm = Math.max(0, 1 - Math.hypot(this.hv[0], this.hv[2]) / this.room.cell / STILL.hand);
+      slow = clamp(slow + Math.sign(rate) * STILL.spin * calm * H, -Math.abs(rate), Math.abs(rate));
+    }
     for (const q of this.pts) {
       const w = (this.trunk.includes(q) ? push : 0) - slow;
       const v = cross(axis, sub(pos(q), g));

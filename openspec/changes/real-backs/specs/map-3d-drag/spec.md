@@ -26,6 +26,11 @@ Lifted, nothing but the key SHALL turn it. A piece that came off SHALL have two 
 - **WHEN** a body is lifted by each of ten parts, at once or after a jerk of two cells, and the mouse then keeps still
 - **THEN** from 1.7 s on it never changes side, its shoulders turn by less than 45 degrees in all, and its picture is never narrower than 0.7 of its width
 
+#### Scenario: Held across the middle
+
+- **WHEN** a body is lifted by its waist or its balance point, at once or after a jerk of two cells, and the mouse then keeps still
+- **THEN** from 2.5 s on, for 7.5 s, it never changes side and its shoulders turn by less than 45 degrees in all
+
 #### Scenario: Shaken
 
 - **WHEN** a lifted body is swung three cells to and fro for 5 s

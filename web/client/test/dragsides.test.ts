@@ -20,12 +20,12 @@ function backed(n: number, [x, z]: [number, number] = [7.4, 6.2], where = new Ro
   const fall = new Fall(parts, p.height - p.raised, [n % 2 ? 1 : -1, "normal", seed, [0, 0], true, [3, 3, 3, 3]]).at(Infinity);
   return new Rag(fall, [x * CELL, z * CELL + fall.carry - FLOOR], where);
 }
-/** Its part `name` taken, lifted or not: two thirds of the way to its end, the trunk by its chest (at its balance point it swings
- * slowly round, on its side: the change's design.md). */
-function take(b: Rag, name: string, lifting = true): void {
-  const { joint, end } = name === "torso" ? { joint: "neck", end: "waist" } : b.fall.bone[name];
+/** Its part `name` taken, lifted or not: two thirds of the way to its end, the trunk by its chest, or so far
+ * along to the pelvis (`at`). */
+function take(b: Rag, name: string, lifting = true, at = 0.145): void {
+  const { joint, end } = name === "torso" ? { joint: "neck", end: "pelvis" } : b.fall.bone[name];
   const [p, q] = [b.p[joint], b.p[end]];
-  const t = name === "torso" ? 0.25 : 2 / 3;
+  const t = name === "torso" ? at : 2 / 3;
   b.take(name, [p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t, p.z + (q.z - p.z) * t]);
   b.lifting = lifting;
 }
@@ -122,6 +122,27 @@ describe("the two sides of a body (map-3d-drag)", () => {
         });
         expect(Math.abs(turned) * DEG, `${part} ${jerk}`).toBeLessThan(45);
         expect(least, `${part} ${jerk}`).toBeGreaterThan(0.7);
+      }
+  });
+
+  it('Scenario "Held across the middle": held across its waist or its balance point it doesn\'t go round like a needle', () => {
+    for (const [k, at] of [0.4, 0.5, 0.58, 0.65, 0.75].entries())
+      for (const jerk of [0, 2]) {
+        const b = backed(k, [7.4, 6.2], undefined, 5 + k * 3);
+        take(b, "torso", true, at);
+        b.goal = [b.goal[0] + (k % 2 ? jerk : -jerk) * CELL, b.goal[1]];
+        run(b, 2.5);
+        const side = b.shows;
+        let [turned, was, least] = [0, yaw(b), 1];
+        run(b, 7.5, () => {
+          const now = yaw(b);
+          turned += Math.atan2(Math.sin(now - was), Math.cos(now - was));
+          was = now;
+          least = Math.min(least, wide(b));
+          expect(b.shows).toBe(side);
+        });
+        expect(Math.abs(turned) * DEG, `${at} ${jerk}`).toBeLessThan(45);
+        expect(least, `${at} ${jerk}`).toBeGreaterThan(0.7);
       }
   });
 
