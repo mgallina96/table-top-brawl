@@ -58,7 +58,7 @@ and its title also says which of these it answers, "Log (l · z q)":
   [3D or tactical](map.md#the-3d-view-and-the-tactical-view).
 
 `g` turns on the [grab mode](map.md#dragging-the-fallen) of the 3D map, from any panel: drag the bodies about with the mouse. While
-it is on, Esc turns it off before it does anything else.
+a body is in your hand `f` turns it over instead of going to the fighters. While the mode is on, Esc turns it off before it does anything else.
 
 Esc takes you back to the actions from any other panel (giving the room back, if it had it all) and from the one-line
 choices, which keep `t`, `o`, `c` and `h`, shown in the line. On the map it keeps its own meaning (drop the destination,
