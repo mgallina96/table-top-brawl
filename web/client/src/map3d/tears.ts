@@ -104,7 +104,8 @@ export class Wardrobe {
   readonly darker: number[]; // ... with the marks' inks after it
   readonly edge: number[];
   readonly has: [Uint8Array[], Uint8Array[]]; // by side and layer: where its garment is
-  readonly most: [number[], number[]]; // how many pixels of it may go
+  readonly sizes: [number[], number[]]; // how many pixels it is
+  readonly most: [number[], number[]]; // how many of them may go
   readonly region: Grids; // where there is anything at all
   readonly head: Uint8Array;
   readonly foot: Uint8Array; // what a shoe covers: 1 the left's, 2 the right's
@@ -169,7 +170,8 @@ export class Wardrobe {
         if (p.name === "head") this.head[g] = 1;
         if (p.name.endsWith("lower_leg") && p.y + Math.floor(i / p.w) >= this.shoeRow) this.foot[g] = p.name.startsWith("left") ? 1 : 2;
       }
-    this.most = [0, 1].map((s) => this.has[s].map((h) => Math.floor(h.reduce((n, v) => n + v, 0) * MOST))) as [number[], number[]];
+    this.sizes = this.has.map((of) => of.map((h) => h.reduce((n, v) => n + v, 0))) as [number[], number[]];
+    this.most = this.sizes.map((of) => of.map((n) => Math.floor(n * MOST))) as [number[], number[]];
     this.card = placed(this);
   }
 
@@ -392,10 +394,7 @@ export class Clothes {
 
   /** The share of each garment that is gone on a side. */
   gone(side: Side): number[] {
-    return this.own.has[side].slice(0, -1).map((h, l) => {
-      const all = h.reduce((n, v) => n + v, 0);
-      return all ? this.lost[side][l] / all : 0;
-    });
+    return this.own.sizes[side].slice(0, -1).map((all, l) => (all ? this.lost[side][l] / all : 0));
   }
 
   /** What shows at a place: the ink of the first garment that covers it and isn't torn there, else the innermost's, with its

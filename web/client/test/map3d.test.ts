@@ -448,6 +448,17 @@ describe("portraits (fighter-portraits)", () => {
     expect(count(b, "#ffffff", [0, 100, b.width, 1])).toBe(72 + 2 * BORDER_PX);
   });
 
+  it("A portrait's body isn't made again when its cell's colour or label changes (the cursor over it); one drawn from them is", () => {
+    const body = (colour: string, label: string, portraits: Record<string, string>) => {
+      const cells = [[[label, colour, "#000000", 0] as Cell]];
+      return cardsOf([], [[0, 0, "h", 1]] as unknown as LyingEntry[], [], cells, false, false, [], portraits)[0];
+    };
+    const [was, now] = [{ h: "halves" }, {}].map((p) => [body("#717273", "He", p), body("#727c83", "Zo", p)]);
+    expect(was[0].colour).not.toBe(was[1].colour);
+    expect(looksOf(was[0])).toEqual(looksOf(was[1]));
+    expect(looksOf(now[0])).not.toEqual(looksOf(now[1]));
+  });
+
   it("A name the node has no portrait for: drawn as without one", () => {
     const [plain] = cardsOf([fighter("h")], [], [], []);
     expect(same(cardCanvas(cardOf(), {}, make), cardCanvas(plain, {}, make))).toBe(true);

@@ -600,9 +600,10 @@
     canvas.coverStains = layered && goreOn ? coverStains(marks, roundNow) : new Map();
   }
 
-  /** Every cell painted again with the marks and the lying labels as they are now. */
+  /** Every cell painted again with the marks and the lying labels as they are now (under the 3D view nothing, not even
+   * the layers composed: a pan there made them anew at every cell it crossed). */
   function repaint(): void {
-    if (!canvas) return;
+    if (!canvas || canvas.paused) return;
     const now = performance.now();
     compose(now);
     tilt(now);
@@ -636,7 +637,7 @@
 
   /** The layers composed again at `now` and the cells of `boxes` painted again (the rest shows what it did). */
   function paintBoxes(now: number, boxes: Box[]): void {
-    if (!canvas) return;
+    if (!canvas || canvas.paused) return;
     compose(now);
     tilt(now);
     const cols = grid.rows.reduce((most, row) => Math.max(most, row.length), 0);

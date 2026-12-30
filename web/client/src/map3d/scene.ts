@@ -666,7 +666,7 @@ export class Scene3D implements Stage {
       this.standing = cards.map((card, i) => {
         const same = had.get(looks[i]);
         had.delete(looks[i]);
-        return same ? Object.assign(same, { card }) : this.stand(card, { icons, portraits, sideOverlay }, looks[i]);
+        return same ? this.recoloured(Object.assign(same, { card })) : this.stand(card, { icons, portraits, sideOverlay }, looks[i]);
       });
       const kept = new Set(this.standing);
       for (const s of was) if (!kept.has(s)) for (const o of [s.body, ...s.dragged.map((d) => d.group)]) this.drop(o);
@@ -849,6 +849,13 @@ export class Scene3D implements Stage {
     });
     this.scene.add(body);
     return { card, z: 0, clothes, fallen, border, pieces, dragged: [], shades: [], line: null, ghost: false, hidden: false, looks, body, mesh, picture, feet, marker, tag, topStand, top: topStand.clone(), litAt: `${cx},${cz}` };
+  }
+
+  /** `s` kept, its border in the colour its card has now (a body's looks leave it out: looksOf()). */
+  private recoloured(s: Standing): Standing {
+    const c = new THREE.Color().setStyle(s.card.colour, THREE.NoColorSpace);
+    for (const { border } of [s, ...s.pieces, ...s.dragged]) if (border) (border.material as THREE.ShaderMaterial).uniforms.sideInk.value.set(c.r, c.g, c.b, 1);
+    return s;
   }
 
   /** A picture as a card's plane, `box` on it (`px` cells a pixel), with its `outline` behind it. */

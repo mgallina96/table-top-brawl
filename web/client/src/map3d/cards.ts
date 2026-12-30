@@ -87,7 +87,9 @@ export type CellAt = (col: number, row: number) => Cell | null | undefined;
 
 /** What a card's picture depends on (of a rip, not the cell it names): a card with the same looks has the same picture (scene.ts's rebuild key). */
 export function looksOf(c: Card): unknown[] {
-  return [c.key, c.size, c.w, c.h, c.colour, c.label, c.icon, c.portrait, c.tag, c.stain ? [stainKey(c.stain), c.stain.cover] : "", c.fall, c.lost && [c.lost, c.look], c.torn && [{ ...c.torn, rips: c.torn.rips.map((r) => r.slice(0, -1)) }, c.look]];
+  // a portrait's body shows neither, and its cell's change with the cursor over it: each made the body and its fall again
+  const [colour, label] = c.portrait && !c.tag ? ["", ""] : [c.colour, c.label];
+  return [c.key, c.size, c.w, c.h, colour, label, c.icon, c.portrait, c.tag, c.stain ? [stainKey(c.stain), c.stain.cover] : "", c.fall, c.lost && [c.lost, c.look], c.torn && [{ ...c.torn, rips: c.torn.rips.map((r) => r.slice(0, -1)) }, c.look]];
 }
 
 /** The cards of a node's fighters: the living (standing, or lying when `lying` has them), then the bodies (in

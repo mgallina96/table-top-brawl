@@ -1029,6 +1029,10 @@ remembered in the data root's `settings.json`). Its shape, and why:
 - **The flat map idles.** While the 3D view draws, Map.svelte's canvas is a PausableCanvas (`map3d/idle.ts`) that paints nothing; its
   grid, player and ground still follow every patch. The flat effect layers get no effects, the light, the fog and
   the standing flames are given nothing, and the side overlay's canvas is cleared. Back to flat, it paints at once.
+  Nor are its layers composed: skipping the last draw alone left a pan in 3D baking the marks at every cell it crossed.
+- **What a card's looks name, makes it again.** looksOf() (`map3d/cards.ts`) is the rebuild key, and a body made again
+  works out its fall and its stains (a tenth of a second or more), so it names only what shows: a portrait's body leaves
+  out its cell's colour and label, which change with the cursor over it.
 - **The transition is the client's (map-3d-tactical-transition).** The page switches at once; the client
   morphs between the two nodes. Toward the tactical view Map.svelte keeps Map3D mounted on the last SceneData it had
   (it stops making one) and the flat map paints from the first frame under it; toward 3D a pre-effect (before the
