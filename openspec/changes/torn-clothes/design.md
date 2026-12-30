@@ -55,3 +55,18 @@ The numbers, approved by the user by eye (don't tune them without looking):
 - [A soaked fighter's tears can't be seen] → the soil covers half of the ink at most, and lies over what the hole shows.
 - [Heavy acid on the prototype covers a body in green] → that was the page's own marks; the game's marks stay a thin ring round the hole, and its acid is the soil's.
 - [An old save] → no `rips` reads as whole clothes.
+
+## What changed in practice
+
+- **The rips are fields of the map node of their own,** `rips` (by fighter id), `tearing` and `shoes_slip`, not more elements of the `living` and `lying` entries: those are lists read by
+  place, and a shoe may lie on a level its fighter isn't on. Only a fighter whose portrait has layers has an entry.
+- **The importer's check of a layer's pose lets the outline move by three of the T-pose's pixels** (one of the portrait's). The user's own pictures of Marie-Claire failed the plain nine tenths: a loose sleeve stands off the arm.
+- **The first layer's body under a skirt is the next layer's picture, in the file.** So the holes in a skirt need no second look at the layers.
+- **A slit grows from the middle of the smaller ones.** Its shape widens and lengthens with its HP, so the places of the smaller hits come first in its order; else a slit that grows would close some of its pixels.
+- **"Three times longer than wide" holds for a slit that is all on the body.** One that runs off the edge of the body is cut short there and tears as many pixels, so it comes out wider: with the
+  approved numbers, 16% to 23% of the seeds of a 6 HP cut on the torso of the two portraits. Fewer pixels would have changed the approved table, so it was left.
+- **The card has the 40% limit on its own pixels too.** It shows one part of a side, and at the limit of the model 47% of what showed was gone.
+- **The acid's ring is thinner than the prototype's,** 0.9 to 1.15 of the hole, as the risk above asks, and its ink the soil's.
+- **A foot without its shoe keeps the shoe's outline.** The border, the rim and the click stay those of the whole clothes, as the spec says, so there is a little more black round it.
+- **A shoe off a hit leaves slower when it would end beyond the next cell,** as one off a table did, so it always lies in or beside the rip's cell.
+- **5.1 waits for the user's eye:** the pictures were imported in a copy of the data and looked at there. The shipped portraits have no layers yet, so the manual has no picture of a torn fighter.
