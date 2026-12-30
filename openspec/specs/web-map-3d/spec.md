@@ -53,7 +53,8 @@ Panning (the keys, a middle-button drag), zoom and following the actor SHALL mov
 on the flat map, with no message. While the middle button drags, the floor's point pressed SHALL stay under the mouse, the camera
 following it with no glide and the window following cell by cell, both stopping where the window's middle cell would
 leave the map; the release SHALL settle the camera on the window. Every zoom step SHALL
-change the window's size; a zoom SHALL keep the middle of a view the player panned. A fight opened in 3D on a map its pane
+move the camera: it SHALL frame the pane's room at the zoom to the fraction of a cell, round the middle of the window's middle
+cell (of the window where it holds the whole map); a zoom SHALL keep the middle of a view the player panned. A fight opened in 3D on a map its pane
 holds whole at 100% SHALL open zoomed to fit. With nobody to look at (a fight that is over) it SHALL open on the map's middle.
 
 #### Scenario: Nobody to look at
@@ -80,9 +81,10 @@ holds whole at 100% SHALL open zoomed to fit. With nobody to look at (a fight th
 
 #### Scenario: Every zoom step
 
-- **WHEN** a fight opens in 3D on the arena, smaller than its pane, and the player zooms all the way out, pans, then
+- **WHEN** a fight opens in 3D on the arena, smaller than its pane, and the player presses ctrl+minus, pans, then
   zooms all the way in
-- **THEN** it opens zoomed to fit, the window is smaller at every step in, and the window's middle cell stays the same
+- **THEN** it opens zoomed to fit and ctrl+minus changes nothing, the camera is closer at every step in, the window's middle
+  cell stays the same, and a person there ends more than half as tall as the pane
 
 #### Scenario: A click off the window
 

@@ -12,9 +12,12 @@
 export type XY = [number, number];
 export type Rect = [number, number, number, number]; // first column, first row, columns, rows
 
-export const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 5, 6, 8, 10];
+// The zoom goes as one over the camera's distance from the map, so a step is a share of the distance there is now: each
+// feels the same, near or far.
+export const CLOSER = 0.8; // a zoom step in leaves this much of the distance (a step out undoes it)
+export const CLOSEST = 2; // the closest a zoom goes: this many cells across the pane's shorter side
 export const MARGIN = 2; // the cells kept between a cell shown and the window's edges
-export const FIT_MIN = 0.25; // a fit's zooms: from here to the last of ZOOMS, in steps of ...
+export const FIT_MIN = 0.25; // a fit's zooms: from here to the closest, in steps of ...
 export const FIT_STEP = 0.05;
 export const RULER_MIN: XY = [12, 8]; // the rulers are drawn on a window of this many cells or more
 
@@ -49,6 +52,7 @@ export interface ViewLayout {
   zoom: number;
   win: Rect;
   cam: Rect; // the loose window (the strict one while not loose)
+  look: Rect; // what the 3D camera frames: the pane's room at the zoom, not cut to whole cells
   tactical: XY;
   ruler: boolean;
 }
@@ -93,6 +97,7 @@ export class MapView {
   private cursorAt = 0; // the number of the last cursor taken
   private jumped: number | null = null;
   private before: { zoom: number; x: number; y: number } | null = null; // before the fit
+  private chosen = false; // the player moved the window since the last fit: this place is theirs
   private opening = true; // no zoom chosen yet: the node's `opens` still counts
   private grabbedAt: XY = [0, 0];
 
@@ -296,10 +301,18 @@ export class MapView {
     return cols - Number(ruler) >= w && rows - Number(ruler) >= h;
   }
 
+  /** The closest zoom: CLOSEST cells across the pane's shorter side. */
+  private closest(): number {
+    const p = this.pane;
+    const sides = p ? [p.autoW ? Infinity : half(p.chars), p.autoH ? Infinity : p.lines] : [];
+    const across = Math.min(...sides);
+    return Number.isFinite(across) ? Math.max(1, across / CLOSEST) : 1; // the map gives the room: nothing to fill
+  }
+
   /** The biggest zoom at which the window holds the whole level (FIT_MIN when none does). */
   private fitZoom(): number {
     let lo = Math.round(FIT_MIN / FIT_STEP);
-    let hi = Math.round(ZOOMS[ZOOMS.length - 1] / FIT_STEP);
+    let hi = Math.floor(this.closest() / FIT_STEP + 1e-6);
     const at = (k: number) => Math.round(k * FIT_STEP * 100) / 100;
     if (this.holdsAll(at(hi))) return at(hi);
     while (hi - lo > 1) {
@@ -399,6 +412,7 @@ export class MapView {
     [this.x, this.y] = [this.x + dx, this.y + dy];
     this.clampIn();
     this.follow = false;
+    this.chosen = true;
     this.hooks.changed();
   }
 
@@ -417,7 +431,7 @@ export class MapView {
     if (!this.dragging) return;
     [this.x, this.y] = [this.grabbedAt[0] - dx, this.grabbedAt[1] - dy];
     this.clampIn();
-    if (dx || dy) this.follow = false;
+    if (dx || dy) [this.follow, this.chosen] = [false, true];
     this.hooks.changed();
   }
 
@@ -429,18 +443,25 @@ export class MapView {
     this.hooks.changed();
   }
 
-  /** One of ZOOMS in (1) or out (-1); false: none that way, or the zoom is fixed. */
+  /** A step closer to the map (1) or farther (-1), from the distance it is at (a fit's too). The last step out is the
+   * fit, the last one in the closest zoom; a small map shown under its fit (it opened at 100%) goes back to 100%, no
+   * farther. False: it is at that end, or its zoom is fixed. */
   zoomStep(step: number): boolean {
     if (!this.f || this.f.fixed !== null) return false;
-    const off = ZOOMS.map((z) => Math.abs(z - this.zoom));
-    let i = off.indexOf(Math.min(...off));
-    if (this.fitted && (ZOOMS[i] - this.zoom) * step > 0) i -= step; // from a fit between two: the next that way
-    const j = clamp(i + step, 0, ZOOMS.length - 1);
-    if (j === i) return false;
-    const panned = !this.follow && !this.fitted; // the player chose this place: its middle stays
+    const whole = this.fitZoom();
+    const farthest = this.fitted || this.zoom >= whole ? whole : Math.min(1, whole);
+    const next = Math.round((this.zoom / CLOSER ** step) * 1e9) / 1e9; // rounded: in and out again is the same zoom
+    const end = step > 0 ? this.closest() : farthest;
+    const to = (end / next) ** step < CLOSER ** -0.5 ? end : next; // under half a step from the end: the end itself
+    if ((to - this.zoom) * step <= 0) return false;
+    if (to === whole && step < 0) {
+      this.toggleFit(); // the whole map, kept whole as the pane is resized
+      return true;
+    }
+    const panned = !this.follow && (!this.fitted || this.chosen); // the player chose this place: its middle stays
     const [mx, my] = this.middle();
     this.gesture();
-    this.zoom = ZOOMS[j];
+    this.zoom = to;
     this.fitted = this.opening = false;
     this.fit();
     const cell = this.cursor ?? this.f.home ?? this.f.actor;
@@ -461,10 +482,14 @@ export class MapView {
     this.fitted = !this.fitted;
     if (this.fitted) {
       this.before = { zoom: this.zoom, x: this.x, y: this.y };
+      this.chosen = false;
       this.fit();
+      const [w, h] = this.lv.size;
+      [this.x, this.y] = [half(w) - half(this.cols), half(h) - half(this.rows)]; // the whole map, wherever it was panned
+      this.clampIn();
     } else {
       const was = this.before;
-      this.zoom = was?.zoom ?? 1;
+      this.zoom = was?.zoom ?? Math.max(1, this.fitZoom()); // it opened whole: never farther than that
       this.before = null;
       this.fit();
       const cell = this.cursor ?? this.f.home ?? this.f.actor;
@@ -544,12 +569,27 @@ export class MapView {
     return this.f?.shade === "all" ? this.onLevel(cell) : this.shaded.has(cell.join());
   }
 
+  /** What the 3D camera frames: the pane's room at the zoom to the fraction of a cell, so every step moves it, round the
+   * middle cell's own middle (round the window's where that holds the whole map). `r`: the rulers' cell. */
+  private look(r: number): Rect {
+    const p = this.pane;
+    const side = (at: number, cells: number, full: number, room: number, auto: boolean): XY => {
+      const size = auto ? cells : Math.max(1, room / this.zoom - r);
+      const middle = cells >= full ? at + cells / 2 : at + half(cells) + 0.5;
+      return [middle - size / 2, size];
+    };
+    const [w, h] = this.lv.size;
+    const [x, cols] = side(this.x, this.cols, w, half(p?.chars ?? 0), p?.autoW ?? true);
+    const [y, rows] = side(this.y, this.rows, h, p?.lines ?? 0, p?.autoH ?? true);
+    return [x, y, cols, rows];
+  }
+
   layout(): ViewLayout {
     const { cols, rows, ruler } = this.room(this.zoom);
     const r = Number(ruler);
     const cam: Rect = [this.x, this.y, this.cols, this.rows];
     const win = this.loose ? this.strict() : cam;
-    return { zoom: this.zoom, win, cam, tactical: [cols - r - win[2] + 2 * r, half(rows - r - win[3]) + r], ruler };
+    return { zoom: this.zoom, win, cam, look: this.look(r), tactical: [cols - r - win[2] + 2 * r, half(rows - r - win[3]) + r], ruler };
   }
 
   /** The map cell at a point of the flat map (CSS pixels from its stage's corner; `cw`, `lh`: a character's at 100%). */

@@ -80,6 +80,8 @@ export type { CallEntry, SceneData };
 export const CARD_LEAST = 0.5; // a card is drawn at least this lit: a fighter in the dark can still be found
 const BORDER_BACK = 0.004; // a portrait's border is this far behind its picture, in cells (no two planes in one)
 export const FOOT_AHEAD = 0.3; // a standing card's foot is this much of their footprint south of its centre
+const WALL_ROOM = 1.2; // cells of height kept in view over the window's far edge, for its walls ...
+const WALL_SHARE = 0.1; // ... and at most this share of the window's rows, but for a level in view whole
 export const MARGIN = 0.92; // the window's share of the view (its edges kept clear of the pane's)
 const CALL_DROP = 0.25; // a callout this much lower than a name tag's middle (cells)
 export const CALLOUT_HEIGHT = 0.6; // a callout about a cell nobody is on (a trap): this high over it
@@ -159,6 +161,7 @@ interface Storey extends LevelData {
  * rows], the strict one the tactical view shows for it (inside the map), the map's zoom. */
 export interface Sight {
   cam: [number, number, number, number];
+  look?: [number, number, number, number]; // what the camera frames, to the fraction of a cell (none: `cam`)
   flat: [number, number, number, number];
   zoom: number;
 }
@@ -1388,13 +1391,16 @@ export class Scene3D implements Stage {
   private fit([c0, r0, cw, rh]: [number, number, number, number]): Eye {
     const cam = this.camera;
     const [cx, cz] = [c0 + cw / 2, r0 + rh / 2];
+    // the far walls' height, whole when the level's all in view; closer it shrinks with the view, so that a zoom step
+    // stays a share of the distance
+    const wall = rh >= this.level.rows ? WALL_ROOM : Math.min(WALL_ROOM, rh * WALL_SHARE);
     const points = [
       [c0, 0, r0],
       [c0 + cw, 0, r0],
       [c0, 0, r0 + rh],
       [c0 + cw, 0, r0 + rh],
-      [c0, 1.2, r0],
-      [c0 + cw, 1.2, r0],
+      [c0, wall, r0],
+      [c0 + cw, wall, r0],
     ].map(([x, y, z]) => new THREE.Vector3(x, y, z));
     const fits = (r: number) => {
       this.aim({ cx, cz, r });
@@ -1418,11 +1424,12 @@ export class Scene3D implements Stage {
   private steer(now: number): boolean {
     const target = this.sight?.cam ?? this.level.win;
     const [w, h] = this.size;
-    const key = `${target.join()}|${w},${h}`;
+    const look = this.sight?.look ?? target;
+    const key = `${[...target, ...look].join()}|${w},${h}`;
     if (key !== this.goalKey) {
       const resized = !this.goalKey || this.goalKey.split("|")[1] !== `${w},${h}`;
       this.goalKey = key;
-      this.goal = this.fit(target);
+      this.goal = this.fit(look);
       this.canvas.dataset.cam = target.map((v) => Math.round(v * 1000) / 1000).join(",");
       if (resized || !this.eye) this.eye = { ...this.goal };
     }

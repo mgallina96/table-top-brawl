@@ -1306,7 +1306,7 @@
   let lastSight: Sight | null = null;
   // what the camera looks at: the view's window, the last one kept while the scene is held toward the tactical view
   const sight = $derived.by(() => {
-    if (view3d) lastSight = { cam: lay.cam, flat: lay.win, zoom: lay.zoom };
+    if (view3d) lastSight = { cam: lay.cam, look: lay.look, flat: lay.win, zoom: lay.zoom };
     return lastSight;
   });
   let still: HTMLCanvasElement | null = null;

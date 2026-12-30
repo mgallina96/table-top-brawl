@@ -314,7 +314,46 @@ describe("the zoom", () => {
     expect([v.zoom, win(v)]).toEqual([1, before]);
   });
 
-  it("a zoom key from a fit goes to the next step that way and ends it", () => {
+  it('Scenario "Even steps": each leaves four fifths of the distance, and as many back are 100% again', () => {
+    const v = made();
+    const seen = [v.zoom];
+    while (v.zoomStep(1)) seen.push(v.zoom);
+    expect(v.zoom).toBe(5);
+    for (let i = 1; i < seen.length - 1; i++) expect(seen[i - 1] / seen[i]).toBeCloseTo(0.8, 6); // the last: what is left
+    const w = made();
+    for (let i = 0; i < 5; i++) w.zoomStep(1);
+    for (let i = 0; i < 5; i++) w.zoomStep(-1);
+    expect(w.zoom).toBe(1);
+  });
+
+  it('Scenario "The farthest is the fit": the whole map, kept whole; ctrl+0 goes back a step', () => {
+    const v = made({}, 40, 20); // fits at 40%
+    while (v.zoomStep(-1));
+    expect([v.zoom, v.fitted, win(v)]).toEqual([0.4, true, [0, 0, 50, 50]]);
+    v.resize(160, 40);
+    expect(v.zoom).toBe(0.8);
+    v.resize(80, 20);
+    v.act("fit");
+    expect([v.zoom, v.fitted]).toEqual([0.512, false]);
+  });
+
+  it("a small map opened at 100% steps back there, no farther", () => {
+    const v = made({ levels: one([10, 10]) }, 40, 20); // it would fit at 200%
+    expect(v.zoomStep(-1)).toBe(false);
+    v.zoomStep(1);
+    v.zoomStep(-1);
+    expect([v.zoom, v.zoomStep(-1)]).toEqual([1, false]);
+  });
+
+  it('Scenario "The closest": two cells across the pane\'s shorter side, whatever its size', () => {
+    for (const [cols, rows] of [[80, 35], [128, 56], [20, 60]]) {
+      const v = made({}, cols, rows);
+      while (v.zoomStep(1));
+      expect(Math.min(win(v)[2], win(v)[3])).toBe(2);
+    }
+  });
+
+  it("a zoom key from a fit steps from the fit's distance and ends it; out, there is nowhere to go", () => {
     const v = made({}, 40, 20); // fits at 40%
     v.act("fit");
     v.act("zoom(1)");
@@ -323,7 +362,7 @@ describe("the zoom", () => {
     w.act("fit");
     expect(w.zoom).toBe(1.3);
     w.act("zoom(-1)");
-    expect(w.zoom).toBe(1.25);
+    expect([w.zoom, w.fitted]).toEqual([1.3, true]);
   });
 
   it("the view a player panned keeps its middle", () => {
@@ -398,7 +437,7 @@ describe("the loose window (3D)", () => {
     expect(win(v)).toEqual([0, 0, 20, 10]);
   });
 
-  it('Scenario "Every zoom step": the size changes at each, the middle stays', () => {
+  it('Scenario "Every zoom step": what the camera frames shrinks at each, the middle stays', () => {
     const v = made({ levels: one([10, 10]), loose: true, opens: "grow", actor: [2, 2] }, 40, 20);
     expect(v.fitted).toBe(true);
     while (v.zoomStep(-1));
@@ -408,13 +447,15 @@ describe("the loose window (3D)", () => {
       return [x + Math.floor(c / 2), y + Math.floor(r / 2)];
     };
     const at = middle();
-    let cols = v.layout().cam[2];
+    let [zoom, cols] = [v.zoom, v.layout().look[2]];
     while (v.zoomStep(1)) {
-      expect(v.layout().cam[2]).toBeLessThan(cols);
-      cols = v.layout().cam[2];
+      expect(v.layout().look[2] / cols).toBeCloseTo(zoom / v.zoom, 6);
+      [zoom, cols] = [v.zoom, v.layout().look[2]];
       expect(middle()).toEqual(at);
     }
     expect(v.zoom).toBe(10);
+    const [x, y, c, r] = v.layout().look;
+    expect([x + c / 2, y + r / 2]).toEqual([at[0] + 0.5, at[1] + 0.5]); // the middle cell's own middle
   });
 
   it('Scenario "The tactical view\'s place": the padding and the rulers before the window', () => {

@@ -280,7 +280,11 @@ The client SHALL record its pace in `window.__fights`:
 
 ### Requirement: Zoom
 
-Ctrl+plus and ctrl+minus SHALL step a map's zoom through `ZOOMS` (from 50% to 1000%; plus: in) in the client, whatever key the layout puts
+Ctrl+plus and ctrl+minus SHALL step a map's zoom (plus: in) in the client by the camera's distance from the map, which goes
+as one over the zoom: a step in SHALL leave `CLOSER` (0.8) of the distance there is and a step out SHALL undo one. The
+farthest SHALL be the zoom to fit, the last step out being that fit itself (a map smaller than its pane that opened at 100%
+SHALL step back to 100%, no farther), and the closest SHALL show `CLOSEST` (2) cells across the pane's shorter side; a step that would stop less than half a step
+from either SHALL go to it. They SHALL work whatever key the layout puts
 plus and minus on (`=` and `_` on theirs, the numpad's), stopping the browser's page zoom, on every map that has no fixed
 zoom; the screen's one map SHALL take them without the focus. The client SHALL draw every character of the map that
 many times bigger and fit the window to the pane at that zoom (fewer, bigger cells in the same room). The wheel SHALL
@@ -293,8 +297,8 @@ A middle-button drag over a map SHALL move its window with the mouse, to the pix
 release, click or hover. The release SHALL settle the window on the nearest cell.
 
 Zoom to fit (ctrl+0 on the fight screen, the owner's `map.fit` key elsewhere) SHALL take the biggest zoom, in steps of 0.05
-from 0.25 to the last of `ZOOMS`, at which the window holds the whole level shown, kept as the pane is resized, the
-border saying "zoom fit" and the percentage. A zoom key from a fit SHALL step to the next of `ZOOMS` that way and end the
+from 0.25 to the closest, at which the window holds the whole level shown, centred, kept as the pane is resized, the
+border saying "zoom fit" and the percentage. A zoom key from a fit SHALL step from the fit's own distance and end the
 fit; the key again SHALL go back to the zoom and the window before it.
 
 #### Scenario: Zoom to fit
@@ -308,6 +312,21 @@ fit; the key again SHALL go back to the zoom and the window before it.
 - **WHEN** the user presses ctrl+plus on the fight
 - **THEN** the zoom is 125%, the window holds fewer cells, the map's box is as tall as before, the border says "zoom
   125%" and no message is sent
+
+#### Scenario: Even steps
+
+- **WHEN** the user presses ctrl+plus five times from 100%, then ctrl+minus as many times
+- **THEN** every step in left four fifths of the distance before it, and the zoom is 100% again
+
+#### Scenario: The farthest is the fit
+
+- **WHEN** the user presses ctrl+minus until it stops, on a map bigger than its pane
+- **THEN** the whole map shows, zoomed to fit, and ctrl+0 goes back to the zoom before the last step
+
+#### Scenario: The closest
+
+- **WHEN** the user presses ctrl+plus until it stops, in a pane of any size
+- **THEN** the window is 2 cells across the pane's shorter side
 
 #### Scenario: Zoom keys
 

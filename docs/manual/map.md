@@ -143,11 +143,13 @@ holds its place and counts the new lines ("↓ 2 new") until you scroll down aga
 ### Zoom
 
 ctrl+plus and ctrl+minus zoom the map (the numpad's too, on any keyboard layout; the browser's own
-page zoom is left alone), from 50% to 1000%: zoomed in, the cells are drawn bigger and the window holds fewer of them;
+page zoom is left alone), from the whole map to about two cells from top to bottom, where a fighter in 3D is over half
+as tall as the map's panel. Each press in takes you a fifth closer to the map than you are, and each
+press out undoes one, so a step feels the same near or far. Zoomed in, the cells are drawn bigger and the window holds fewer of them;
 zoomed out, more of the map fits. The wheel does nothing over a map. The line under the map says the zoom
 when it isn't 100%. ctrl+0 zooms to fit: the whole map (the level shown) in the pane, as big as it can be, and kept
-fitted when the window is resized ("zoom fit" under the map); ctrl+0 again goes back to the zoom and the place you had, and ctrl+plus or
-ctrl+minus step on from the fit. Each map keeps its zoom and its place until you close it. Hold the middle button (the wheel) and drag to pan: the map follows the mouse
+fitted when the window is resized ("zoom fit" under the map); ctrl+0 again goes back to the zoom and the place you had, and ctrl+plus
+steps in from the fit. Each map keeps its zoom and its place until you close it. Hold the middle button (the wheel) and drag to pan: the map follows the mouse
 while the button is held, and settles on the nearest cell when you let go.
 
 ## Overlays

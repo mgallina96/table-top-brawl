@@ -32,7 +32,7 @@ TILT = 38  # the camera's tilt from straight down (scene.ts: TILT)
 FOOT_AHEAD = 0.3  # a card's foot south of its cell's centre (scene.ts: FOOT_AHEAD)
 CANVAS = "document.querySelector('canvas.map3d')"
 MODE = f"{CANVAS}?.dataset.mode"
-ZOOM_STEPS = 12  # the zooms there are (web/client/src/view.ts: ZOOMS)
+CLOSEST = 2  # the rows the closest zoom shows (web/client/src/view.ts: CLOSEST)
 # a point of the scene (x, y, z in cells) on the page: the canvas's projection x view matrix (its `view` hook)
 PROJECT_JS = """([x, y, z]) => {
   const c = document.querySelector('canvas.map3d');
@@ -242,17 +242,17 @@ def test_a_drag_holds_the_floor_in_chromium(chromium, tmp_path, monkeypatch):
 @pytest.mark.web
 def test_every_zoom_step_in_chromium(chromium, tmp_path, monkeypatch):
     """Scenarios "Every zoom step", "Past the map's edge" and web-mapview's "The same room at every zoom", in 3D: a
-    fight opens on a small room fitted; zoomed all the way out, panned, then all the way in, the window is smaller at
-    every step and its middle stays, the map's box as tall all along. Then far up and left: the window's middle on the
-    map's first cell, the window starting off the map; `v`: the tactical view's window inside it."""
+    fight opens on a small room fitted, and no step goes farther; panned, then all the way in, the window shrinks and
+    its middle stays, the map's box as tall all along, and a person at the end is over half of it. Then far up and
+    left: the window's middle on the map's first cell, the window starting off the map; `v`: the tactical view's
+    window inside it."""
     with opened(chromium, plain_room(tmp_path, monkeypatch)) as (page, srv, errors):
         scene(page)
-        (_, _, cols, rows), zoom = window_of(page)
+        (_x, _y, cols, rows), zoom = window_of(page)
         assert zoom > 1 and cols >= 16 and rows >= 10  # noqa: PLR2004  fitted: the whole room and as big as it goes
         tall = lambda: page.evaluate("document.querySelector('.map-stage').getBoundingClientRect().height")  # noqa: E731  read again at each zoom
         height, middle = tall(), lambda w: (w[0] + w[2] // 2, w[1] + w[3] // 2)
-        while (now := (key_window(page, "Control+Minus"), window_of(page)[1]))[1] != zoom:
-            zoom = now[1]
+        assert (key_window(page, "Control+Minus"), window_of(page)[1]) == ([_x, _y, cols, rows], zoom)
         page.keyboard.press("m")
         poll(page, lambda: srv.presenter.focused == "map")
         frames(page, 2)
@@ -264,7 +264,12 @@ def test_every_zoom_step_in_chromium(chromium, tmp_path, monkeypatch):
                 break
             zoom = window_of(page)[1]
             assert tall() == height
-        assert len(seen) == ZOOM_STEPS and all(a[2] > b[2] and a[3] > b[3] for a, b in itertools.pairwise(seen)), seen
+        assert all(a[2] >= b[2] and a[3] >= b[3] for a, b in itertools.pairwise(seen)) and seen[-1][3] == CLOSEST, seen
+        resting(page)
+        x, y = (v + 0.5 for v in middle(seen[-1]))
+        up, back = PERSON_CELLS * math.cos(math.radians(CARD_LEAN)), PERSON_CELLS * math.sin(math.radians(CARD_LEAN))
+        head, foot = project_many(page, [(x, up, y + FOOT_AHEAD - back), (x, 0, y + FOOT_AHEAD)])
+        assert foot[1] - head[1] > page.locator("canvas.map3d").bounding_box()["height"] / 2
         assert all(max(abs(p - q) for p, q in zip(middle(w), middle(seen[0]), strict=True)) <= 1 for w in seen), seen
         for _ in range(6):
             page.keyboard.press("Control+ArrowLeft")

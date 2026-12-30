@@ -751,7 +751,8 @@ remembered in the data root's `settings.json`). Its shape, and why:
   glides to the view's window, so a pan builds nothing again. A scene of the window alone was rebuilt at every pan,
   jumped, and had nothing beyond its edges (the first version did that). In 3D the window is loose (`view.ts`): the
   pane's cells at the zoom, not cut to the map, its middle cell on it. Cut to the map, a border fighter couldn't be
-  centred and zoom steps past the map's size gave the same camera. A drag works on the floor's points under the mouse,
+  centred and zoom steps past the map's size gave the same camera. The camera frames `ViewLayout.look`, the pane's room
+  to the fraction of a cell: framing the window's whole cells made close steps uneven or none. A drag works on the floor's points under the mouse,
   in cells (`grab.ts`): the camera follows the mouse itself (`Scene3D.hold()`), the window behind it. Counting cells by a
   size in pixels read off the gliding camera fed back on itself: dragging down, every pan made the next one bigger.
   Where the client can't draw 3D its view is strict and flat, on the same node; the host isn't told.
