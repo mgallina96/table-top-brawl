@@ -600,6 +600,11 @@ ROOT_FIELDS = {  # data/settings.json, which no model describes (settings.py rea
         "number",
         "With gore: how much the face on a 3D card is spared by the stains, 0 (not at all) to 1 (default 0.6).",
     ),
+    "tearing": (
+        "number",
+        "How much a hit tears clothes in the 3D view, on a portrait with layers: 0 (never) to 3 (default 2).",
+    ),
+    "shoes_slip": ("number", "How easily their shoes come off in the 3D view: 0 (never) to 3 (default 1)."),
     "map_3d": ("boolean", "Whether fights open with the map in 3D (the fight screen's 3 key writes it; default true)."),
     "narrator_model": ("string", "The model the prose narrator asks. $FIGHTS_NARRATOR_MODEL wins over it."),
 }
@@ -735,7 +740,7 @@ def settings_file() -> dict:
     return document("Settings of the data folder", {"type": "object", "properties": fields}, {})
 
 
-ROW = "[.0-9a-vA-V]+"  # a row of a portrait or of its parts: portraits.py's DIGITS and EMPTY
+ROW = "[.0-9a-zA-Z]+"  # a row of a portrait or of its parts: portraits.py's DIGITS and EMPTY
 
 
 def portrait_parts() -> dict:
@@ -762,6 +767,27 @@ def portrait_parts() -> dict:
         garments=listing(piece) | {"description": "Each of the parts' garments from behind, in the same order."},
         hair=piece | {"description": "What hangs from the head over the back."},
     )
+    rows = listing(pattern(ROW), some=True) | {"description": "Its rows, as the portrait's."}
+    own = keyed(PT.PIECES, rows)
+    covered = listing(pattern(f"[{PT.EMPTY}{PT.COVERED}]+"), some=True) | {"description": "Its rows: 1 where it is."}
+    covers = record(
+        ["rows", "pieces"],
+        rows=covered | {"description": "Where the garment is on the portrait: rows of 1, and . elsewhere."},
+        pieces=keyed(PT.PIECES, covered) | {"description": "Where it is on each of the ten parts."},
+    )
+    layer = record(
+        [],
+        name={"type": "string", "description": "What its garment is called."},
+        rows=rows | {"description": "The portrait with this layer outermost (the first: the portrait's own)."},
+        pieces=own | {"description": "The ten parts with this layer outermost, each in its piece's place."},
+        back=own | {"description": "The same from behind, each in its back piece's place."},
+        covers=covers | {"description": "What its garment covers: what a tear in it shows the next layer through."},
+    )
+    shoes = record(
+        ["from"],
+        **{"from": place | {"description": "The parts' row the shoes start at: they are the first layer's below it."}},
+        fit={"type": "number", "exclusiveMinimum": 0, "description": "How firmly they sit (default 1; boots 1.8)."},
+    )
     return record(
         ["scale", "joints", "pieces"],
         scale={"const": PT.SCALE, "description": "The parts' pixels to one of the portrait's."},
@@ -774,6 +800,16 @@ def portrait_parts() -> dict:
         garments=listing(garment)
         | {"description": "What hangs over the legs (a skirt, a coat's panels), from the back to the front."},
         back=back | {"description": "The same body from behind (fights-portrait --t-pose-back makes it)."},
+        layers=listing(layer)
+        | {
+            "minItems": PT.LAYERS[0],
+            "maxItems": PT.LAYERS[-1],
+            "description": "The same body with one garment less each, from the outermost in, for the clothes hits tear "
+            "(fights-portrait --layer makes them); the innermost never tears.",
+        },
+        shoes=shoes | {"description": "The first layer's shoes, which come off instead of tearing."},
+        pose=record(list(PT.POSE_JOINTS), **dict.fromkeys(PT.POSE_JOINTS, point))
+        | {"description": "Where the portrait's own joints are, [x, y] in its pixels; the layers need it."},
     ) | {"description": "The body in parts, for a death in the 3D view (fights-portrait --t-pose makes them)."}
 
 
@@ -789,7 +825,10 @@ def portrait_file() -> dict:
         palette=listing(pattern(PT.COLOUR.pattern), some=True)
         | {"maxItems": PT.MAX_COLOURS, "description": "Its colours, #rrggbb each."},
         rows=listing(pattern(ROW), some=True)
-        | {"description": "Its rows from the top: per pixel a colour of the palette, 0-9 then a-v, or . for nothing."},
+        | {
+            "description": "Its rows from the top: per pixel a colour of the palette, 0-9 then a-z then A-Z, or . for "
+            "nothing (a palette of 32 colours or fewer: a capital reads as its small letter)."
+        },
         parts=portrait_parts(),
         source={"type": "object", "description": "The hints fights-portrait made it with; the game ignores it."},
     )

@@ -31,11 +31,14 @@ from fights.engine.portraits import (
     FOLLOWS,
     GARMENT_FLAGS,
     JOINTS,
-    MAX_COLOURS,
+    LAYERS,
     MAX_RAISED,
     MAX_SIDE,
+    OWN_COLOURS,
     PIECES,
+    POSE_JOINTS,
     Portrait,
+    digits_of,
 )
 from fights.engine.portraits import SCALE as PARTS_SCALE
 
@@ -97,7 +100,7 @@ FACE_FLOOR, FACE_CEILING = 0.11, 0.05  # ... at most this far under and over its
 FACE_LIFT = 0.055
 FACE_SOFT = 0.35  # the face's light blurred over this many pixels for each SOFT_ROWS the figure has over SOFT_ROWS
 SOFT_ROWS = 96
-FACE_COLOURS = round(MAX_COLOURS * 5 / 16)  # the palette's share for the face: many browns left it two tones
+FACE_COLOURS = round(OWN_COLOURS * 5 / 16)  # the palette's share for the face: many browns left it two tones
 LIT = 0.72  # the lit skin the face's hue is read from
 MIN_LIT = 20  # ... when the face has this many such pixels, else its lighter half
 APART = np.array([1, 2.2, 2.2])  # how much a difference in each channel counts
@@ -133,10 +136,12 @@ class Mosaic(NamedTuple):
 
 
 class Made(NamedTuple):
-    """A portrait, and which colours of its palette were made for the face."""
+    """A portrait, which colours of its palette were made for the face, and where on its mosaic's grid it was cut."""
 
     portrait: Portrait
     face: np.ndarray
+    offset: tuple[float, float]  # the grid's (reduce())
+    corner: tuple[int, int]  # the mosaic's row and column of the portrait's first
 
 
 class PictureError(ValueError):
@@ -175,6 +180,7 @@ def to_rgb(lab: np.ndarray) -> np.ndarray:
 
 LOOK = ("face", "face_outline", "cloth", "skin", "own_skin")  # the hints both pictures take
 BEHIND = ("cloth", "skin", "own_skin", "hair")  # ... and those of the T-pose from behind
+WORN = ("layers", "shoes", "pose")  # ... and those of the layers, over all of their pictures
 
 
 def _listed(names: Iterable[str]) -> str:
@@ -188,12 +194,12 @@ def check_hints(hints: object) -> dict:
     `face`: the face's rough box, [left, top, right, bottom], and `face_outline`: exactly where it is; outlines are
     lists of [x, y]; `cloth`: outlines round the cloth pale enough to be taken for skin, or `skin`: round the bare
     skin but the face's, everything else being cloth; `own_skin`: true, with `skin`: it keeps its own colour;
-    `t_pose`: the second picture's, and under it the third's, `back` (portraitparts.py). All places are fractions of the
-    figure's box. PictureError:
-    anything else.
+    `t_pose`: the second picture's, and under it the third's, `back` (portraitparts.py); `layers`, `shoes` and `pose`:
+    those of the sets of pictures with one garment less (portraitlayers.py). All places are fractions of the figure's
+    box. PictureError: anything else.
     """
-    if not isinstance(hints, dict) or set(hints) - {*LOOK, "crown", "t_pose"}:
-        msg = f"hints: an object with {_listed(LOOK)}, `crown` and `t_pose` only"
+    if not isinstance(hints, dict) or set(hints) - {*LOOK, "crown", "t_pose", *WORN}:
+        msg = f"hints: an object with {_listed(LOOK)}, `crown`, `t_pose`, {_listed(WORN)} only"
         raise PictureError(msg)
     out = _look_hints(hints)
     if "crown" in hints:
@@ -203,6 +209,78 @@ def check_hints(hints: object) -> dict:
             raise PictureError(msg)
     if "t_pose" in hints:
         out["t_pose"] = _t_pose_hints(hints["t_pose"])
+    if "layers" in hints:
+        if not isinstance(hints["layers"], list) or len(hints["layers"]) not in LAYERS:
+            msg = f"hints: layers is a list of {LAYERS[0]} to {LAYERS[-1]}, from the outermost in"
+            raise PictureError(msg)
+        out["layers"] = [_layer_hint(v, n, len(hints["layers"])) for n, v in enumerate(hints["layers"], 1)]
+    if "shoes" in hints:
+        out["shoes"] = _shoes_hint(hints["shoes"])
+    if "pose" in hints:
+        pose = hints["pose"]
+        if not isinstance(pose, dict) or set(pose) - set(POSE_JOINTS):
+            msg = f"hints: pose is an object by joint: {', '.join(POSE_JOINTS)}"
+            raise PictureError(msg)
+        out["pose"] = {name: _fractions(v, 2, name) for name, v in pose.items()}
+    return out
+
+
+def _layer_hint(hint: object, n: int, of: int) -> dict:
+    """The hints of layer `n` of so many: its `name`, what its garment `covers` in the portrait and in the T-pose.
+
+    A layer but the first may have its own `cloth` or `skin` in each picture (without: the first's). PictureError names
+    the layer.
+    """
+    where = f"layer {n}"
+    look = () if n == 1 else ("cloth", "skin")
+
+    def place(given: object, what: str, more: tuple[str, ...]) -> dict:
+        if not isinstance(given, dict) or set(given) - {*look, *more}:
+            msg = f"hints: {what} is an object with {_listed([*more, *look])} only"
+            raise PictureError(msg)
+        if {"cloth", "skin"} <= set(given):
+            msg = f"hints: {what} has cloth or skin, not both"
+            raise PictureError(msg)
+        out = {k: [_outline(o, f"{what}'s {k}") for o in _some(given[k], what, k)] for k in look if k in given}
+        if "covers" in more and n < of:
+            if not given.get("covers"):
+                msg = f"hints: {what} has no covers, the outlines of what its garment covers"
+                raise PictureError(msg)
+            out["covers"] = [_outline(o, f"{what}'s covers") for o in _some(given["covers"], what, "covers")]
+        return out
+
+    out = place(hint, where, ("name", "covers", "t_pose"))
+    out["t_pose"] = place(hint.get("t_pose", {}), f"{where}'s t_pose", ("covers", "back"))
+    if look and "back" in hint.get("t_pose", {}):
+        out["t_pose"]["back"] = place(hint["t_pose"]["back"], f"{where}'s back", ())
+    if "name" in hint:
+        if not isinstance(hint["name"], str):
+            msg = f"hints: {where}: its name must be a string"
+            raise PictureError(msg)
+        out["name"] = hint["name"]
+    return out
+
+
+def _some(v: object, where: str, key: str) -> list:
+    """A list of the hints. PictureError: it isn't one."""
+    if not isinstance(v, list):
+        msg = f"hints: {where}: {key} must be a list of outlines"
+        raise PictureError(msg)
+    return v
+
+
+def _shoes_hint(hint: object) -> dict:
+    """The hints' `shoes`: how far down the T-pose they start (`from`), and maybe how firmly they sit (`fit`)."""
+    if not isinstance(hint, dict) or "from" not in hint or set(hint) - {"from", "fit"}:
+        msg = "hints: shoes is an object with `from`, how far down the T-pose they start, and maybe `fit`"
+        raise PictureError(msg)
+    out = {"from": _fractions([hint["from"]], 1, "shoes")[0]}
+    if "fit" in hint:
+        fit = hint["fit"]
+        if not isinstance(fit, int | float) or isinstance(fit, bool) or not math.isfinite(fit) or fit <= 0:
+            msg = "hints: shoes: fit must be a number above 0 (1: a slip-on, 1.8: a laced boot)"
+            raise PictureError(msg)
+        out["fit"] = fit
     return out
 
 
@@ -410,19 +488,27 @@ def _resized(a: np.ndarray, size: tuple[int, int]) -> np.ndarray:
     return np.asarray(Image.fromarray(a).resize(size, Image.Resampling.BOX)).astype(float)
 
 
-def figure_of(rgb: np.ndarray, tall: int = WORK_H, wide: int | None = None) -> Figure:
+def box_of(mask: np.ndarray) -> Box:
+    """The box round a mask, its far edges past its last row and column."""
+    ys, xs = np.flatnonzero(mask.any(1)), np.flatnonzero(mask.any(0))
+    return Box(int(xs[0]), int(ys[0]), int(xs[-1]) + 1, int(ys[-1]) + 1)
+
+
+def figure_of(rgb: np.ndarray, tall: int = WORK_H, wide: int | None = None, box: Box | None = None) -> Figure:
     """The figure cut out, `tall` pixels tall, its outer pixels' colour taken from inside it.
 
-    The lens leaves coloured edges. `wide`: the width it is brought to, if its own is within STRETCH of it.
+    The lens leaves coloured edges. `wide`: the width it is brought to, if its own is within STRETCH of it. `box`: the
+    part of the picture that is `tall` (None: the figure's own box).
     """
     mask = cut_out(rgb)
-    ys, xs = np.flatnonzero(mask.any(1)), np.flatnonzero(mask.any(0))
-    here = np.s_[ys[0] : ys[-1] + 1, xs[0] : xs[-1] + 1]
+    box = box or box_of(mask)
+    here = np.s_[box.y0 : box.y1, box.x0 : box.x1]
+    scale = (box.y1 - box.y0) / TUNED_H
     mask, rgb = mask[here], rgb[here]
     h, w = mask.shape
     across = max(1, round(w * tall / h))
     size = (wide if wide and abs(wide / across - 1) <= STRETCH else across, tall)
-    deep = 2 * max(1, round(FRINGE * h / TUNED_H)) + 1
+    deep = 2 * max(1, round(FRINGE * scale)) + 1
     inner = ndi.minimum_filter(mask, deep, mode="constant", cval=False)
     lab = to_lab(_resized(rgb, size))
     core = (_resized(inner.astype(np.uint8) * 255, size)[..., None] / 255 > 0.99) * 1.0  # noqa: PLR2004  wholly inside
@@ -534,6 +620,11 @@ def look(fig: Figure, hints: Mapping, face: Box | None) -> tuple[np.ndarray, np.
         return _outlined(fig, within(fig, hints["skin"]), area, own=hints.get("own_skin", False)), area
     colours = tones(fig, hints, face)
     return colours, own if own is not None else face_area(Figure(colours, fig.cover), face)
+
+
+def look_beside(fig: Figure, cloth: Sequence, area: np.ndarray | None) -> np.ndarray:
+    """The figure's colours when the hints say where cloth is (`cloth`, outlines): all else of skin's colour is skin."""
+    return _outlined(fig, ~within(fig, cloth), area)
 
 
 def _ramp(light: np.ndarray, hue: float) -> np.ndarray:
@@ -652,10 +743,22 @@ def sums(a: np.ndarray) -> np.ndarray:
 def reduce(
     toned: Figure, face: Box | None, area: np.ndarray | None, skin: np.ndarray | None = None, tall: int = ROWS
 ) -> Mosaic:
+    """The figure on the mosaic's grid (reduced(), without the offset)."""
+    return reduced(toned, face, area, skin, tall)[0]
+
+
+def reduced(  # noqa: PLR0917  the figure, its face, its skin and the grid
+    toned: Figure,
+    face: Box | None,
+    area: np.ndarray | None,
+    skin: np.ndarray | None = None,
+    tall: int = ROWS,
+    offset: tuple[float, float] | None = None,
+) -> tuple[Mosaic, tuple[float, float]]:
     """The figure on the mosaic's grid, its face `area` suggested; `skin`: the hints' outlines of it.
 
-    Of the grid's offsets the one that shows the most contrast in the face is kept (`face` None: no offset). `tall`: the
-    rows the figure takes.
+    Of the grid's offsets the one that shows the most contrast in the face is kept (`face` None: no offset, or the
+    `offset` given: another picture's, for the same grid); it comes back too. `tall`: the rows the figure takes.
     """
     colours, cover = toned
     px = cover.shape[0] / tall
@@ -668,11 +771,12 @@ def reduce(
     covered, painted = sums(solid), sums(crisp * solid)
     best = None
     offsets = np.arange(0, px, max(1, px / STEPS)) if face is not None else (0.0,)
-    for dy in offsets:
-        for dx in offsets:
+    downs, acrosses = (offsets, offsets) if offset is None else ((offset[0],), (offset[1],))
+    for dy in downs:
+        for dx in acrosses:
             grid = Grid(cover.shape, dx, dy, tall)
             on = grid.mean(covered)[..., 0]
-            if np.count_nonzero((on > COVERED).any(1)) > tall:
+            if offset is None and np.count_nonzero((on > COVERED).any(1)) > tall:
                 continue  # the offset spreads the figure over one row more
             v = grid.mean(painted) / np.maximum(on, 1e-3)[..., None]
             rows, cols = slice(0, 0), slice(0, 0)
@@ -689,8 +793,11 @@ def reduce(
     none = np.zeros_like(drawn)
     places = none if skin is None else grid.mean(sums(skin[..., None] * 1.0))[..., 0] >= 0.5  # noqa: PLR2004  mostly inside
     if area is None:
-        return Mosaic(v, none, places, drawn)
-    return Mosaic(*_suggest(v, toned, area, grid, soft=FACE_SOFT * (WORK_H / px / SOFT_ROWS - 1)), places, drawn)
+        return Mosaic(v, none, places, drawn), (grid.dy, grid.dx)
+    return Mosaic(*_suggest(v, toned, area, grid, soft=FACE_SOFT * (WORK_H / px / SOFT_ROWS - 1)), places, drawn), (
+        grid.dy,
+        grid.dx,
+    )
 
 
 def _suggest(
@@ -735,12 +842,12 @@ def _palettes(m: Mosaic, others: Sequence[Mosaic] = ()) -> tuple[np.ndarray, np.
     times = PARTS_SCALE**2 if others else 1
     face = np.concatenate([np.repeat(m.v[m.face & m.on], times, 0), *(o.v[o.face & o.on] for o in others)])
     rest = np.concatenate([np.repeat(m.v[~m.face & m.on], times, 0), *(o.v[~o.face & o.on] for o in others)])
-    own = _palette(face, FACE_COLOURS)
-    others = _palette(rest, MAX_COLOURS - len(own))
+    own = palette_for(face, FACE_COLOURS)
+    others = palette_for(rest, OWN_COLOURS - len(own))
     return np.concatenate([own, others]), np.arange(len(own) + len(others)) < len(own)
 
 
-def _palette(colours: np.ndarray, most: int) -> np.ndarray:
+def palette_for(colours: np.ndarray, most: int) -> np.ndarray:
     """At most `most` colours for these pixels, by k-means in OKLab from a fixed seed (the same every time)."""
     y = colours * APART
     if not len(y):
@@ -796,7 +903,7 @@ def make(rgb: np.ndarray, hints: Mapping | None = None, others: Sequence[Mosaic]
     fig = figure_of(rgb, round(WORK_H * tall / ROWS))
     face = face_box(fig, hints.get("face"))
     colours, area = look(fig, hints, face)
-    mosaic = reduce(Figure(colours, fig.cover), face, area, within(fig, hints.get("skin", ())), tall)
+    mosaic, offset = reduced(Figure(colours, fig.cover), face, area, within(fig, hints.get("skin", ())), tall)
     drawn = mosaic.on
     palette, faces = _palettes(mosaic, others)
     own = coloured(mosaic, palette, faces)
@@ -812,13 +919,15 @@ def make(rgb: np.ndarray, hints: Mapping | None = None, others: Sequence[Mosaic]
     face_colours = {f"#{r:02x}{g:02x}{b:02x}" for r, g, b in to_rgb(palette[faces])}
     cropped = [line[xs[0] : xs[-1] + 1] for line in pixels[ys[0] : ys[-1] + 1]]
     # a head thinner than a pixel leaves the first row empty: the feet stay on the last
-    cropped = [[EMPTY] * width] * (tall - len(cropped)) + cropped
+    above = tall - len(cropped)
+    cropped = [[EMPTY] * width] * above + cropped
     seen = {f"#{r:02x}{g:02x}{b:02x}" for r, g, b in to_rgb(palette)} if others else {c for r in cropped for c in r}
     used = sorted(seen - {EMPTY}, key=lambda c: (_light(c), c))
     digit = {EMPTY: EMPTY, **{c: DIGITS[i] for i, c in enumerate(used)}}
     rows = tuple("".join(digit[c] for c in line) for line in cropped)
     portrait = Portrait(width, tall, tuple(used), rows, source=hints, raised=raised)
-    return Made(portrait, np.array([c in face_colours for c in used]))
+    corner = (int(ys[0]) - above, int(xs[0]))
+    return Made(portrait, np.array([c in face_colours for c in used]), offset, corner)
 
 
 def _light(colour: str) -> float:
@@ -840,9 +949,10 @@ def enlarged(rows: Sequence[str], palette: Sequence[str]) -> Image.Image:
     big = np.kron(on, np.ones((SCALE, SCALE), bool))
     ink[ndi.binary_dilation(big, np.ones((3, 3), bool), iterations=SCALE // 2)] = 0
     image = Image.fromarray(ink)
+    numbers = digits_of(len(palette))
     for y, row in enumerate(rows, 1):
         for x, c in enumerate(row, 1):
             if c != EMPTY:
                 box = [x * SCALE, y * SCALE, (x + 1) * SCALE - 1, (y + 1) * SCALE - 1]
-                ImageDraw.Draw(image).rectangle(box, fill=palette[DIGITS.index(c.lower())])
+                ImageDraw.Draw(image).rectangle(box, fill=palette[numbers[c]])
     return image

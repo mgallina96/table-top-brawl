@@ -69,6 +69,7 @@ from fights.engine import events as EV
 from fights.engine import light as LT
 from fights.engine import paths, schema
 from fights.engine import settings as ST
+from fights.engine import rips as RIPS
 from fights.engine import soil as SOIL
 from fights.engine.events import Events
 from fights.engine import steps as S
@@ -203,6 +204,7 @@ def fresh_status(c: dict) -> dict:
     s = copy.deepcopy(c["starting_status"])
     s.pop("position", None)
     forget_body(s)
+    RIPS.lift(s)
     if s.get("pack"):  # a starting pack's equal stacks join as one
         s["pack"] = merged(s["pack"])
     return drop_grapple_keys(s)  # a starting status never holds a grapple (older sheets list the keys)
@@ -6857,6 +6859,7 @@ def _damage_instances(c: dict, s: dict, ev: Events) -> None:
             was_down = s["hp"] <= 0
             s["hp"] -= n
             SOIL.soil(s, ((kind, n),))
+            RIPS.rip(s, ((kind, n),), fid(c), cause=cond)  # torn-clothes: a tick grows the last tear of its kind
             ev.emit(EV.Damaged(who=fid(c), amount=n, cause=cond, max_hp=s["max_hp"], parts=((kind, n),)))
             settle(c, ev, was_down=was_down, was_dead=False)
 
@@ -7293,12 +7296,14 @@ def trait_hears(c: dict, tr: dict, s: dict, sides: dict | None) -> bool:
     return bool(near) and min(near) <= tr.get("within", TRAIT_WITHIN)
 
 
-def hurt(t: dict, parts: list[tuple[str, int]], dice: D.Dice, ev: Events, *, cause: str = "hit") -> int:
+def hurt(
+    t: dict, parts: list[tuple[str, int]], dice: D.Dice, ev: Events, *, cause: str = "hit", spot: str | None = None
+) -> int:
     """`parts`, (damage type, amount) pairs, through `t`'s defenses; the HP they cost.
 
     The one place immunity and halving happen (defended()): a `DamageResisted` per type that lost something, one
-    `Damaged` of this `cause` unless nothing got through (its parts soil `t`: soil.soil()), then the low-HP nerve
-    check (a `Checked` for a hit's).
+    `Damaged` of this `cause` unless nothing got through (its parts soil `t`: soil.soil(), and tear their
+    clothes where `spot`, the action's aim, says: rips.rip()), then the low-HP nerve check (a `Checked` for a hit's).
     """
     dealt, stopped = defended(t, parts)
     for e in stopped:
@@ -7310,6 +7315,7 @@ def hurt(t: dict, parts: list[tuple[str, int]], dice: D.Dice, ev: Events, *, cau
     was_down, was_dead = s["hp"] <= 0, dead(t)
     s["hp"] -= dmg
     SOIL.soil(s, dealt)  # fighter-soil: what was actually taken, by look
+    RIPS.rip(s, dealt, fid(t), cause=cause, spot=spot, at=position(t) or s.get("died_at"))  # torn-clothes
     ev.emit(EV.Damaged(who=fid(t), amount=dmg, cause=cause, max_hp=s["max_hp"], parts=tuple(dealt)))
     settle(t, ev, was_down=was_down, was_dead=was_dead)
     comp = compulsion(t)
@@ -8010,6 +8016,7 @@ def resolve_scene(  # noqa: PLR0917  the engine's API: the apps, the docs' libra
     content: int | None = None,
     targets: Sequence[dict] | None = None,
     aims: Sequence[tuple] | None = None,
+    spot: str | None = None,
 ) -> EV.Outcome:
     """Resolve one action, with the move before it and the move after it.
 
@@ -8056,6 +8063,7 @@ def resolve_scene(  # noqa: PLR0917  the engine's API: the apps, the docs' libra
         content=content,
         targets=targets,
         aims=aims,
+        spot=spot,
     )
     path = ev.scratch.pop("path", [])
     mid = ev.scratch.pop("mid", None)
@@ -8526,6 +8534,7 @@ def _resolve(
     content: int | None = None,
     targets: Sequence[dict] | None = None,
     aims: Sequence[tuple] | None = None,
+    spot: str | None = None,
 ) -> Events:
     """One action and what it did, as the events in the order they happened (resolve_scene() adds the moves' words).
 
@@ -8560,6 +8569,7 @@ def _resolve(
         compel_target=compel_target,
         aim=tuple(aim) if aim is not None else None,
         content=content,
+        spot=spot,
         sa=st(actor),
     )
     if burnt is not None and not can_act(actor):  # the acid under them put them down: the action is never taken
@@ -8938,7 +8948,7 @@ def body_blow(ctx: S.StepCtx) -> None:
     """
     S.run(ctx, 9, 10)
     if ctx.dmg:
-        hurt(ctx.target, ctx.dmg, ctx.dice, ctx.ev)
+        hurt(ctx.target, ctx.dmg, ctx.dice, ctx.ev, spot=ctx.spot)
 
 
 def area_opposed(actor: dict, a: dict, target: dict, aim: Sequence[int] | None, grid: dict | None = None) -> Opposed:
@@ -8989,7 +8999,7 @@ def _blow_lands(ctx: S.StepCtx, *, was_out: bool) -> None:
     ctx.out_before = not can_act(target)
     S.run(ctx, 16, 17)  # the heal, the held consumable
     if ctx.dmg:
-        dealt = hurt(target, ctx.dmg, dice, ev)
+        dealt = hurt(target, ctx.dmg, dice, ev, spot=ctx.spot)
         if was_out and dealt >= WAKE_DAMAGE["unconscious"] and "unconscious" in st(target)["conditions"]:
             wake(target, ev, dice)  # a hard enough hit snaps them out of it
     S.run(ctx, 17, 18)  # a death with no wound
@@ -9501,6 +9511,7 @@ def _command_args(scene: Scene, command: Command) -> dict:
         "content": command.content,
         "targets": [scene.by_id[t] for t in command.targets] if command.targets else None,
         "aims": command.aims,
+        "spot": command.spot,
     }
 
 
@@ -10303,7 +10314,8 @@ def _add_act(sub: argparse._SubParsersAction) -> None:
     s.add_argument(
         "--spot",
         metavar="WORDS",
-        help="where on the body the blow is aimed ('the jaw'), for an action with hit_spot: the narrator's words only",
+        help="where on the body the blow is aimed ('the jaw'), for an action with hit_spot: the narrator's words and "
+        "the torn clothes, no rule",
     )
     s.add_argument(
         "--targets",

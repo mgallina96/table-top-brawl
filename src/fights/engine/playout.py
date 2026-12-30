@@ -30,6 +30,7 @@ from fights.engine import events as EV
 from fights.engine import objectives as OB
 from fights.engine import resolve as R
 from fights.engine import rest as RS
+from fights.engine import rips as RIPS
 from fights.engine import session as SS
 from fights.engine import split as SP
 from fights.engine import state as ST
@@ -338,6 +339,7 @@ def _start_status(sheet: dict, given: dict | None) -> dict:
     s = ST.copy_status(given)
     s.pop("position", None)
     R.forget_body(s)
+    RIPS.lift(s)
     return R.drop_grapple_keys(s)
 
 

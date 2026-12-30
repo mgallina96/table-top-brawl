@@ -168,7 +168,7 @@ Options of `act`:
   name not there stops with what is.
 - `--compel-target NAME`: who a compulsion that lets the compeller choose sends the defender after.
 - `--spot WORDS`: where on the body the blow is aimed (`--spot "the jaw"`), for an action with `hit_spot`: the summary
-  says it, nothing else changes.
+  says it, and the [clothes](map.md#torn-clothes) are torn there; no rule changes.
 - `--targets A,B,...`: each hit's target of an action of several hits that spreads them (names or ids, in the
   scene); the ones left out go to the first. `--aims X,Y;X,Y;...`: each shell's cell of a spread area.
 - `--seed N`: repeatable dice; `--dry-run`: print the outcome, save nothing; `--force`: skip the legality checks.
@@ -882,6 +882,10 @@ and shade: no eyes or mouth are drawn.
   about in the grab mode can then be [turned over](map.md#dragging-the-fallen). With `--preview` the image shows the backs on a
   second row. A back goes with its front: import again with `--t-pose` alone and the portrait has none any more, and the
   command says so.
+- `--layer PICTURE T_POSE T_POSE_BACK`, once for each further layer of clothes from the outside in: the same three pictures with one
+  garment less. It adds what shows where the clothes are [torn](map.md#torn-clothes). It needs `--t-pose`, `--t-pose-back` and the hints
+  [below](#layers-of-clothes). With `--preview` the image shows each layer, front and back. Import again without it and the portrait has no layers
+  any more, and the command says so.
 - `--setting` as everywhere.
 
 A good T-pose shows the fighter from the front, whole, both arms held out level, the legs a little apart, in the same clothes,
@@ -929,6 +933,32 @@ A skirt:
   {"outline": [[0.45, 0.4], [0.55, 0.4], [0.6, 0.74], [0.4, 0.74]], "follow": "both", "closed": true}]}}
 ```
 
+### Layers of clothes
+
+For clothes that tear, export the three pictures (the portrait, the T-pose, the T-pose from behind) once as they are, then again with the
+outermost garment taken off, and so on to the last layer, the one that never tears: two to six sets. Between one set and the next
+change nothing but the garment: the same pose, camera, light, backdrop and picture size, down to the pixel. Shoes go with the first
+garment, so the second set is barefoot or in stockings. The command refuses a layer in another pose, and names it. The portrait keeps its own 32 colours, and the layers add up
+to 30 more.
+
+The hints then need `layers`, one for each set and in their order, and `pose`:
+
+- each of the `layers` may have a `name`, and has, but for the last, `covers`: outlines round what its garment covers in the portrait, and under its own `t_pose`
+  the same for the T-pose (one set of outlines does for front and back). Only what the outlines hold can tear. If the colours need help it may have its
+  own `cloth` or `skin`, in the portrait, in `t_pose` and in `t_pose`'s `back`; without them the first layer's are used.
+- `pose`: where the fighter's joints are in the portrait: `neck`, `pelvis`, and `left_` or `right_` `shoulder`, `elbow`, `wrist`, `hip`, `knee`, `ankle`
+  (left is the picture's left). A joint left out is worked out from the T-pose and `stand`.
+- `shoes`, if the first layer has any: `from`, how far down the T-pose they start, and maybe `fit`, how firmly they sit (1: a slip-on; laced boots 1.8).
+
+```json
+{"layers": [
+   {"name": "coat", "covers": [[[0.2, 0.15], [0.8, 0.15], [0.8, 0.6], [0.2, 0.6]]],
+    "t_pose": {"covers": [[[0, 0.15], [1, 0.15], [1, 0.25], [0.65, 0.6], [0.35, 0.6], [0, 0.25]]]}},
+   {"name": "shirt and trousers"}],
+ "shoes": {"from": 0.92, "fit": 1.8},
+ "pose": {"neck": [0.5, 0.15], "pelvis": [0.5, 0.45], "left_knee": [0.4, 0.7], "right_knee": [0.6, 0.7]}}
+```
+
 It needs Pillow, NumPy and SciPy, which the game doesn't: without them it says to run `uv sync --extra portraits`.
 
 ```bash
@@ -937,6 +967,9 @@ uv run fights-portrait "Hatsumi Masane" ~/renders/hatsumi.png --hints hatsumi.js
 uv run fights-portrait "Hatsumi Masane" ~/renders/hatsumi.png --t-pose ~/renders/hatsumi_t.png --hints hatsumi.json
 uv run fights-portrait "Hatsumi Masane" ~/renders/hatsumi.png --t-pose ~/renders/hatsumi_t.png \
     --t-pose-back ~/renders/hatsumi_back.png --hints hatsumi.json
+uv run fights-portrait "Hatsumi Masane" ~/renders/hatsumi.png --t-pose ~/renders/hatsumi_t.png \
+    --t-pose-back ~/renders/hatsumi_back.png --hints hatsumi.json \
+    --layer ~/renders/hatsumi2.png ~/renders/hatsumi2_t.png ~/renders/hatsumi2_back.png
 ```
 
 ## The saves root: fights-saves

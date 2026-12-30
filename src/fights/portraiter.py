@@ -1,13 +1,14 @@
 """fights-portrait: a fighter's portrait made from a picture and named in their sheet (fighter-portraits).
 
     uv run fights-portrait "Hatsumi Masane" render.png [--t-pose tpose.png [--t-pose-back back.png]]
-        [--hints hints.json] [--preview look.png]
+        [--layer render2.png tpose2.png back2.png]... [--hints hints.json] [--preview look.png]
 
 The portrait goes to the `portraits/` folder of the setting whose sheet it is, under the name the sheet's `portrait`
 already has, else the fighter's. A second picture of them in a T-pose adds the body's parts, for the 3D view's falls
-(map-3d-ragdoll), and a third, the T-pose from behind, their back (map-3d-drag). The picture
-work is `fights.portraitmaker` and `fights.portraitparts`, imported only here and only when it runs: their packages are
-the extra `portraits`, not the game's.
+(map-3d-ragdoll), and a third, the T-pose from behind, their back (map-3d-drag). The same three with one garment less,
+once for each further layer from the outside in, add what the clothes show where they are torn (torn-clothes). The
+picture work is `fights.portraitmaker`, `fights.portraitparts` and `fights.portraitlayers`, imported only here and only
+when it runs: their packages are the extra `portraits`, not the game's.
 """
 
 from __future__ import annotations
@@ -18,11 +19,15 @@ import re
 import sys
 from dataclasses import replace
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from fights.engine import filenames as FN
 from fights.engine import portraits as PT
 from fights.engine import resolve as R
 from fights.engine import settings as SET
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 EXTRA = "uv sync --extra portraits"
 
@@ -46,11 +51,20 @@ def parser() -> argparse.ArgumentParser:
         help="the same T-pose seen from behind, with --t-pose: adds the back of the parts, for the bodies turned over",
     )
     p.add_argument(
+        "--layer",
+        nargs=3,
+        action="append",
+        metavar=("PORTRAIT", "T_POSE", "T_POSE_BACK"),
+        help="the same three pictures with one garment less, in the same pose, size and light; once for each further "
+        "layer, from the outside in, with --t-pose and --t-pose-back and the hints' `layers`: what shows where the "
+        "clothes are torn",
+    )
+    p.add_argument(
         "--hints",
         metavar="FILE",
         help="a JSON file with the face's box or outline and the outlines of the pale cloth, or of the skin, as "
-        "fractions of the figure's box, and the T-pose's own, with its garments, under `t_pose` "
-        "(default: those the fighter's portrait was last made with)",
+        "fractions of the figure's box, and the T-pose's own, with its garments, under `t_pose`, and the `layers`, "
+        "`shoes` and `pose` that --layer needs (default: those the fighter's portrait was last made with)",
     )
     p.add_argument("--preview", metavar="FILE", help="only write an enlarged PNG of the result; no portrait, no sheet")
     SET.add_argument(p)
@@ -82,13 +96,24 @@ def file_text(portrait: PT.Portrait) -> str:
 
 def _parts_text(parts: dict) -> str:
     """A portrait's parts in its file: a line a joint's list, a line a row."""
-    pictured = {"pieces", "garments", "back"}
+    pictured = {"pieces", "garments", "back", "layers"}
     fields = [f'    "{k}": {json.dumps(v)}' for k, v in parts.items() if k not in pictured]
     fields += _pictures_text(parts)
     if back := parts.get("back"):
         hair = [f'    "hair": {_picture_text(back["hair"])}'] if "hair" in back else []
         fields.append('    "back": {\n' + ",\n".join([*_pictures_text(back), *hair]) + "\n    }")
+    if layers := parts.get("layers"):
+        fields.append('    "layers": [\n' + ",\n".join(f"      {_layer_text(layer)}" for layer in layers) + "\n    ]")
     return "{\n" + ",\n".join(fields) + "\n  }"
+
+
+def _layer_text(value: object) -> str:
+    """A layer in the file, or what is in it: a line a row, the rest on the lines of what holds it."""
+    if isinstance(value, dict):
+        return "{" + ", ".join(f"{json.dumps(k)}: {_layer_text(v)}" for k, v in value.items()) + "}"
+    if isinstance(value, list):
+        return "[\n" + ",\n".join(f"        {json.dumps(row)}" for row in value) + "\n      ]"
+    return json.dumps(value)
 
 
 def _pictures_text(parts: dict) -> list[str]:
@@ -139,14 +164,35 @@ def failed(why: str) -> int:
     return 1
 
 
+def _missing(args: argparse.Namespace) -> str | None:
+    """What the pictures given need that isn't given (None: nothing)."""
+    if args.t_pose_back and not args.t_pose:
+        return "--t-pose-back needs --t-pose, the same pose from the front"
+    if args.layer and not args.t_pose_back:
+        return "--layer needs --t-pose and --t-pose-back, the first layer's from both sides"
+    return None
+
+
+def _gone(had: Mapping, now: Mapping | None) -> str | None:
+    """What an import again took off the parts it `had`, in words (None: nothing)."""
+    if not now:
+        return "its colours or its height changed, so the parts it had are gone: import it again with --t-pose"
+    if "back" in had and "back" not in now:
+        return "its parts have no back any more: import it again with --t-pose-back too"
+    if "layers" in had and "layers" not in now:
+        return "its parts have no layers any more: import it again with --layer for each of them too"
+    return None
+
+
 def main(argv: list[str] | None = None) -> int:
     """The command line: make the portrait, or its preview; the exit code."""
     p = parser()
     args = p.parse_args(argv)
-    if args.t_pose_back and not args.t_pose:
-        return failed("fights-portrait: --t-pose-back needs --t-pose, the same pose from the front")
+    if missing := _missing(args):
+        return failed(f"fights-portrait: {missing}")
     SET.activate_from(p, args)
     try:
+        from fights import portraitlayers as PL  # noqa: PLC0415  its packages are optional
         from fights import portraitmaker as PM  # noqa: PLC0415  its packages are optional
         from fights import portraitparts as PP  # noqa: PLC0415  the same
     except ImportError as e:
@@ -163,9 +209,13 @@ def main(argv: list[str] | None = None) -> int:
         shape = hints.get("t_pose", {})
         pose = PP.mosaic_of(PM.open_picture(args.t_pose), shape) if args.t_pose else None
         back = PP.behind(PM.open_picture(args.t_pose_back), shape.get("back", {}), pose) if args.t_pose_back else None
-        portrait, faces = PM.make(PM.open_picture(args.picture), hints, [pose.mosaic, back] if back else [])
+        made = PM.make(PM.open_picture(args.picture), hints, [pose.mosaic, back] if back else [])
+        portrait = made.portrait
         if pose:
-            portrait = replace(portrait, parts=PP.cut(pose, shape, portrait.palette, faces, back))
+            portrait = replace(portrait, parts=PP.cut(pose, shape, portrait.palette, made.face, back))
+            if args.layer:
+                own = (args.picture, args.t_pose, args.t_pose_back)
+                portrait = PL.of_files(own, args.layer, (made._replace(portrait=portrait), pose, back), hints)
         elif (
             last
             and last.parts
@@ -175,17 +225,15 @@ def main(argv: list[str] | None = None) -> int:
     except (PM.PictureError, PT.PortraitError) as e:
         return failed(f"fights-portrait: {e}")
     if args.preview:
-        (PP.preview if args.t_pose else PM.preview)(portrait).save(args.preview, "PNG")
+        (PL if args.layer else PP if args.t_pose else PM).preview(portrait).save(args.preview, "PNG")
         say(f"preview: {args.preview} ({portrait.width} x {portrait.height}, {len(portrait.palette)} colours)")
         return 0
     path = home_of(sheet) / f"{name}{PT.SUFFIX}"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(file_text(portrait), encoding="utf-8", newline="\n")
     name_in(sheet, name)
-    if last and last.parts and not portrait.parts:
-        say("its colours or its height changed, so the parts it had are gone: import it again with --t-pose")
-    elif last and last.parts and "back" in last.parts and "back" not in portrait.parts:
-        say("its parts have no back any more: import it again with --t-pose-back too")
+    if last and last.parts and (gone := _gone(last.parts, portrait.parts)):
+        say(gone)
     say(f"{path} ({portrait.width} x {portrait.height}, {len(portrait.palette)} colours), named in {sheet.name}")
     return 0
 

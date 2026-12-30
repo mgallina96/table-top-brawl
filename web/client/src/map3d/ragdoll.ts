@@ -19,7 +19,8 @@ import { Nets, type Garment, type Net, type NetPoint } from "./garments";
 /** A portrait's body in parts (portraits.py): left and right are the picture's; `joints` and the pieces' places are in
  * the parts' pixels, `scale` of them to one of the portrait's; `stand`: each piece's angle in the portrait's pose;
  * `garments`: what hangs over the legs, from the back to the front; `back`: the same body from behind (drag.ts alone turns
- * one over). */
+ * one over); `layers`, `shoes` (they start at the T-pose's row `from`, and sit as firmly as `fit`) and `pose` (the portrait's own
+ * joints, in its pixels): what its rips tear (tears.ts). */
 export interface Parts {
   scale: number;
   joints: Record<string, [number, number]>;
@@ -27,6 +28,19 @@ export interface Parts {
   pieces: Record<string, Shape>;
   garments?: Garment[];
   back?: Back;
+  layers?: Layer[];
+  shoes?: { from: number; fit?: number };
+  pose?: Record<string, [number, number]>;
+}
+/** One layer of the clothes, the outermost first (torn-clothes): the portrait's rows and the pieces' (`back`: from behind) with
+ * the garments over it off, each in the portrait's own box (the first's are the portrait's), and what its garment covers of
+ * them ("1"; the innermost has none: it never tears). */
+export interface Layer {
+  name?: string;
+  rows?: string[];
+  pieces?: Record<string, string[]>;
+  back?: Record<string, string[]>;
+  covers?: { rows: string[]; pieces: Record<string, string[]> };
 }
 /** The same body seen from behind, mirrored into the front's places: its pieces, the garments' other sides, as many and in the
  * same order, and the hair that hangs from the head over the back. */

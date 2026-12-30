@@ -31,6 +31,7 @@ from fights.engine import filenames as FN
 from fights.engine import falls as FL
 from fights.engine import marks as MK
 from fights.engine import resolve as R
+from fights.engine import rips as RIPS
 from fights.engine import split as SP
 from fights.engine.state import Command, Defs, FightState, Fighter, Traps, Turns, copy_status
 
@@ -1007,6 +1008,7 @@ def _moved(state: FightState, grid: dict) -> FightState:
             R.unplace_scene(c)
     for c in scene.fighters:
         R.forget_body(R.st(c))
+        RIPS.lift(R.st(c))
     fighters = dict(state.fighters)
     fighters.update({i: f.status for i, f in scene.by_id.items()})
     for i, s in state.fighters.items():
@@ -1014,6 +1016,7 @@ def _moved(state: FightState, grid: dict) -> FightState:
             fighters[i] = copy_status(s)
             fighters[i].pop("position", None)
             R.forget_body(fighters[i])
+            RIPS.lift(fighters[i])
     ground = [copy.deepcopy(o) for o in state.ground]
     R.place_pool(ground, grid, missing=False)
     return state.replace(

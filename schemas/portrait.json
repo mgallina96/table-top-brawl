@@ -28,17 +28,17 @@
         "pattern": "^(?:#[0-9a-fA-F]{6})$"
       },
       "minItems": 1,
-      "maxItems": 32,
+      "maxItems": 62,
       "description": "Its colours, #rrggbb each."
     },
     "rows": {
       "type": "array",
       "items": {
         "type": "string",
-        "pattern": "^(?:[.0-9a-vA-V]+)$"
+        "pattern": "^(?:[.0-9a-zA-Z]+)$"
       },
       "minItems": 1,
-      "description": "Its rows from the top: per pixel a colour of the palette, 0-9 then a-v, or . for nothing."
+      "description": "Its rows from the top: per pixel a colour of the palette, 0-9 then a-z then A-Z, or . for nothing (a palette of 32 colours or fewer: a capital reads as its small letter)."
     },
     "parts": {
       "type": "object",
@@ -205,7 +205,7 @@
                   "type": "array",
                   "items": {
                     "type": "string",
-                    "pattern": "^(?:[.0-9a-vA-V]+)$"
+                    "pattern": "^(?:[.0-9a-zA-Z]+)$"
                   },
                   "minItems": 1,
                   "description": "Its rows, as the portrait's."
@@ -237,7 +237,7 @@
                   "type": "array",
                   "items": {
                     "type": "string",
-                    "pattern": "^(?:[.0-9a-vA-V]+)$"
+                    "pattern": "^(?:[.0-9a-zA-Z]+)$"
                   },
                   "minItems": 1,
                   "description": "Its rows, as the portrait's."
@@ -269,7 +269,7 @@
                   "type": "array",
                   "items": {
                     "type": "string",
-                    "pattern": "^(?:[.0-9a-vA-V]+)$"
+                    "pattern": "^(?:[.0-9a-zA-Z]+)$"
                   },
                   "minItems": 1,
                   "description": "Its rows, as the portrait's."
@@ -301,7 +301,7 @@
                   "type": "array",
                   "items": {
                     "type": "string",
-                    "pattern": "^(?:[.0-9a-vA-V]+)$"
+                    "pattern": "^(?:[.0-9a-zA-Z]+)$"
                   },
                   "minItems": 1,
                   "description": "Its rows, as the portrait's."
@@ -333,7 +333,7 @@
                   "type": "array",
                   "items": {
                     "type": "string",
-                    "pattern": "^(?:[.0-9a-vA-V]+)$"
+                    "pattern": "^(?:[.0-9a-zA-Z]+)$"
                   },
                   "minItems": 1,
                   "description": "Its rows, as the portrait's."
@@ -365,7 +365,7 @@
                   "type": "array",
                   "items": {
                     "type": "string",
-                    "pattern": "^(?:[.0-9a-vA-V]+)$"
+                    "pattern": "^(?:[.0-9a-zA-Z]+)$"
                   },
                   "minItems": 1,
                   "description": "Its rows, as the portrait's."
@@ -397,7 +397,7 @@
                   "type": "array",
                   "items": {
                     "type": "string",
-                    "pattern": "^(?:[.0-9a-vA-V]+)$"
+                    "pattern": "^(?:[.0-9a-zA-Z]+)$"
                   },
                   "minItems": 1,
                   "description": "Its rows, as the portrait's."
@@ -429,7 +429,7 @@
                   "type": "array",
                   "items": {
                     "type": "string",
-                    "pattern": "^(?:[.0-9a-vA-V]+)$"
+                    "pattern": "^(?:[.0-9a-zA-Z]+)$"
                   },
                   "minItems": 1,
                   "description": "Its rows, as the portrait's."
@@ -461,7 +461,7 @@
                   "type": "array",
                   "items": {
                     "type": "string",
-                    "pattern": "^(?:[.0-9a-vA-V]+)$"
+                    "pattern": "^(?:[.0-9a-zA-Z]+)$"
                   },
                   "minItems": 1,
                   "description": "Its rows, as the portrait's."
@@ -493,7 +493,7 @@
                   "type": "array",
                   "items": {
                     "type": "string",
-                    "pattern": "^(?:[.0-9a-vA-V]+)$"
+                    "pattern": "^(?:[.0-9a-zA-Z]+)$"
                   },
                   "minItems": 1,
                   "description": "Its rows, as the portrait's."
@@ -543,7 +543,7 @@
                 "type": "array",
                 "items": {
                   "type": "string",
-                  "pattern": "^(?:[.0-9a-vA-V]+)$"
+                  "pattern": "^(?:[.0-9a-zA-Z]+)$"
                 },
                 "minItems": 1,
                 "description": "Its rows, as the portrait's."
@@ -600,7 +600,7 @@
                       "type": "array",
                       "items": {
                         "type": "string",
-                        "pattern": "^(?:[.0-9a-vA-V]+)$"
+                        "pattern": "^(?:[.0-9a-zA-Z]+)$"
                       },
                       "minItems": 1,
                       "description": "Its rows, as the portrait's."
@@ -632,7 +632,7 @@
                       "type": "array",
                       "items": {
                         "type": "string",
-                        "pattern": "^(?:[.0-9a-vA-V]+)$"
+                        "pattern": "^(?:[.0-9a-zA-Z]+)$"
                       },
                       "minItems": 1,
                       "description": "Its rows, as the portrait's."
@@ -664,7 +664,7 @@
                       "type": "array",
                       "items": {
                         "type": "string",
-                        "pattern": "^(?:[.0-9a-vA-V]+)$"
+                        "pattern": "^(?:[.0-9a-zA-Z]+)$"
                       },
                       "minItems": 1,
                       "description": "Its rows, as the portrait's."
@@ -696,7 +696,7 @@
                       "type": "array",
                       "items": {
                         "type": "string",
-                        "pattern": "^(?:[.0-9a-vA-V]+)$"
+                        "pattern": "^(?:[.0-9a-zA-Z]+)$"
                       },
                       "minItems": 1,
                       "description": "Its rows, as the portrait's."
@@ -728,7 +728,7 @@
                       "type": "array",
                       "items": {
                         "type": "string",
-                        "pattern": "^(?:[.0-9a-vA-V]+)$"
+                        "pattern": "^(?:[.0-9a-zA-Z]+)$"
                       },
                       "minItems": 1,
                       "description": "Its rows, as the portrait's."
@@ -760,7 +760,7 @@
                       "type": "array",
                       "items": {
                         "type": "string",
-                        "pattern": "^(?:[.0-9a-vA-V]+)$"
+                        "pattern": "^(?:[.0-9a-zA-Z]+)$"
                       },
                       "minItems": 1,
                       "description": "Its rows, as the portrait's."
@@ -792,7 +792,7 @@
                       "type": "array",
                       "items": {
                         "type": "string",
-                        "pattern": "^(?:[.0-9a-vA-V]+)$"
+                        "pattern": "^(?:[.0-9a-zA-Z]+)$"
                       },
                       "minItems": 1,
                       "description": "Its rows, as the portrait's."
@@ -824,7 +824,7 @@
                       "type": "array",
                       "items": {
                         "type": "string",
-                        "pattern": "^(?:[.0-9a-vA-V]+)$"
+                        "pattern": "^(?:[.0-9a-zA-Z]+)$"
                       },
                       "minItems": 1,
                       "description": "Its rows, as the portrait's."
@@ -856,7 +856,7 @@
                       "type": "array",
                       "items": {
                         "type": "string",
-                        "pattern": "^(?:[.0-9a-vA-V]+)$"
+                        "pattern": "^(?:[.0-9a-zA-Z]+)$"
                       },
                       "minItems": 1,
                       "description": "Its rows, as the portrait's."
@@ -888,7 +888,7 @@
                       "type": "array",
                       "items": {
                         "type": "string",
-                        "pattern": "^(?:[.0-9a-vA-V]+)$"
+                        "pattern": "^(?:[.0-9a-zA-Z]+)$"
                       },
                       "minItems": 1,
                       "description": "Its rows, as the portrait's."
@@ -938,7 +938,7 @@
                     "type": "array",
                     "items": {
                       "type": "string",
-                      "pattern": "^(?:[.0-9a-vA-V]+)$"
+                      "pattern": "^(?:[.0-9a-zA-Z]+)$"
                     },
                     "minItems": 1,
                     "description": "Its rows, as the portrait's."
@@ -972,7 +972,7 @@
                   "type": "array",
                   "items": {
                     "type": "string",
-                    "pattern": "^(?:[.0-9a-vA-V]+)$"
+                    "pattern": "^(?:[.0-9a-zA-Z]+)$"
                   },
                   "minItems": 1,
                   "description": "Its rows, as the portrait's."
@@ -992,6 +992,499 @@
           ],
           "additionalProperties": false,
           "description": "The same body from behind (fights-portrait --t-pose-back makes it)."
+        },
+        "layers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "What its garment is called."
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^(?:[.0-9a-zA-Z]+)$"
+                },
+                "minItems": 1,
+                "description": "The portrait with this layer outermost (the first: the portrait's own)."
+              },
+              "pieces": {
+                "type": "object",
+                "properties": {
+                  "head": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:[.0-9a-zA-Z]+)$"
+                    },
+                    "minItems": 1,
+                    "description": "Its rows, as the portrait's."
+                  },
+                  "torso": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:[.0-9a-zA-Z]+)$"
+                    },
+                    "minItems": 1,
+                    "description": "Its rows, as the portrait's."
+                  },
+                  "left_upper_arm": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:[.0-9a-zA-Z]+)$"
+                    },
+                    "minItems": 1,
+                    "description": "Its rows, as the portrait's."
+                  },
+                  "left_lower_arm": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:[.0-9a-zA-Z]+)$"
+                    },
+                    "minItems": 1,
+                    "description": "Its rows, as the portrait's."
+                  },
+                  "left_upper_leg": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:[.0-9a-zA-Z]+)$"
+                    },
+                    "minItems": 1,
+                    "description": "Its rows, as the portrait's."
+                  },
+                  "left_lower_leg": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:[.0-9a-zA-Z]+)$"
+                    },
+                    "minItems": 1,
+                    "description": "Its rows, as the portrait's."
+                  },
+                  "right_upper_arm": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:[.0-9a-zA-Z]+)$"
+                    },
+                    "minItems": 1,
+                    "description": "Its rows, as the portrait's."
+                  },
+                  "right_lower_arm": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:[.0-9a-zA-Z]+)$"
+                    },
+                    "minItems": 1,
+                    "description": "Its rows, as the portrait's."
+                  },
+                  "right_upper_leg": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:[.0-9a-zA-Z]+)$"
+                    },
+                    "minItems": 1,
+                    "description": "Its rows, as the portrait's."
+                  },
+                  "right_lower_leg": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:[.0-9a-zA-Z]+)$"
+                    },
+                    "minItems": 1,
+                    "description": "Its rows, as the portrait's."
+                  }
+                },
+                "additionalProperties": false,
+                "description": "The ten parts with this layer outermost, each in its piece's place."
+              },
+              "back": {
+                "type": "object",
+                "properties": {
+                  "head": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:[.0-9a-zA-Z]+)$"
+                    },
+                    "minItems": 1,
+                    "description": "Its rows, as the portrait's."
+                  },
+                  "torso": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:[.0-9a-zA-Z]+)$"
+                    },
+                    "minItems": 1,
+                    "description": "Its rows, as the portrait's."
+                  },
+                  "left_upper_arm": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:[.0-9a-zA-Z]+)$"
+                    },
+                    "minItems": 1,
+                    "description": "Its rows, as the portrait's."
+                  },
+                  "left_lower_arm": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:[.0-9a-zA-Z]+)$"
+                    },
+                    "minItems": 1,
+                    "description": "Its rows, as the portrait's."
+                  },
+                  "left_upper_leg": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:[.0-9a-zA-Z]+)$"
+                    },
+                    "minItems": 1,
+                    "description": "Its rows, as the portrait's."
+                  },
+                  "left_lower_leg": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:[.0-9a-zA-Z]+)$"
+                    },
+                    "minItems": 1,
+                    "description": "Its rows, as the portrait's."
+                  },
+                  "right_upper_arm": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:[.0-9a-zA-Z]+)$"
+                    },
+                    "minItems": 1,
+                    "description": "Its rows, as the portrait's."
+                  },
+                  "right_lower_arm": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:[.0-9a-zA-Z]+)$"
+                    },
+                    "minItems": 1,
+                    "description": "Its rows, as the portrait's."
+                  },
+                  "right_upper_leg": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:[.0-9a-zA-Z]+)$"
+                    },
+                    "minItems": 1,
+                    "description": "Its rows, as the portrait's."
+                  },
+                  "right_lower_leg": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:[.0-9a-zA-Z]+)$"
+                    },
+                    "minItems": 1,
+                    "description": "Its rows, as the portrait's."
+                  }
+                },
+                "additionalProperties": false,
+                "description": "The same from behind, each in its back piece's place."
+              },
+              "covers": {
+                "type": "object",
+                "properties": {
+                  "rows": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:[.1]+)$"
+                    },
+                    "minItems": 1,
+                    "description": "Where the garment is on the portrait: rows of 1, and . elsewhere."
+                  },
+                  "pieces": {
+                    "type": "object",
+                    "properties": {
+                      "head": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^(?:[.1]+)$"
+                        },
+                        "minItems": 1,
+                        "description": "Its rows: 1 where it is."
+                      },
+                      "torso": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^(?:[.1]+)$"
+                        },
+                        "minItems": 1,
+                        "description": "Its rows: 1 where it is."
+                      },
+                      "left_upper_arm": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^(?:[.1]+)$"
+                        },
+                        "minItems": 1,
+                        "description": "Its rows: 1 where it is."
+                      },
+                      "left_lower_arm": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^(?:[.1]+)$"
+                        },
+                        "minItems": 1,
+                        "description": "Its rows: 1 where it is."
+                      },
+                      "left_upper_leg": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^(?:[.1]+)$"
+                        },
+                        "minItems": 1,
+                        "description": "Its rows: 1 where it is."
+                      },
+                      "left_lower_leg": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^(?:[.1]+)$"
+                        },
+                        "minItems": 1,
+                        "description": "Its rows: 1 where it is."
+                      },
+                      "right_upper_arm": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^(?:[.1]+)$"
+                        },
+                        "minItems": 1,
+                        "description": "Its rows: 1 where it is."
+                      },
+                      "right_lower_arm": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^(?:[.1]+)$"
+                        },
+                        "minItems": 1,
+                        "description": "Its rows: 1 where it is."
+                      },
+                      "right_upper_leg": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^(?:[.1]+)$"
+                        },
+                        "minItems": 1,
+                        "description": "Its rows: 1 where it is."
+                      },
+                      "right_lower_leg": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^(?:[.1]+)$"
+                        },
+                        "minItems": 1,
+                        "description": "Its rows: 1 where it is."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "description": "Where it is on each of the ten parts."
+                  }
+                },
+                "required": [
+                  "rows",
+                  "pieces"
+                ],
+                "additionalProperties": false,
+                "description": "What its garment covers: what a tear in it shows the next layer through."
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          },
+          "minItems": 2,
+          "maxItems": 6,
+          "description": "The same body with one garment less each, from the outermost in, for the clothes hits tear (fights-portrait --layer makes them); the innermost never tears."
+        },
+        "shoes": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 384,
+              "description": "The parts' row the shoes start at: they are the first layer's below it."
+            },
+            "fit": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "How firmly they sit (default 1; boots 1.8)."
+            }
+          },
+          "required": [
+            "from"
+          ],
+          "additionalProperties": false,
+          "description": "The first layer's shoes, which come off instead of tearing."
+        },
+        "pose": {
+          "type": "object",
+          "properties": {
+            "neck": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "pelvis": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "left_shoulder": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "left_elbow": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "left_hip": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "left_knee": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "right_shoulder": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "right_elbow": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "right_hip": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "right_knee": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "left_wrist": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "left_ankle": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "right_wrist": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "right_ankle": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          },
+          "required": [
+            "neck",
+            "pelvis",
+            "left_shoulder",
+            "left_elbow",
+            "left_hip",
+            "left_knee",
+            "right_shoulder",
+            "right_elbow",
+            "right_hip",
+            "right_knee",
+            "left_wrist",
+            "left_ankle",
+            "right_wrist",
+            "right_ankle"
+          ],
+          "additionalProperties": false,
+          "description": "Where the portrait's own joints are, [x, y] in its pixels; the layers need it."
         }
       },
       "required": [

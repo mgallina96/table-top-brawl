@@ -2334,3 +2334,75 @@ def test_a_burn_puffs(tmp_path, make_char, fight):
     assert [e for e in fx if e["kind"] == "acid_puff"] == [
         {"at": sum(round(f.duration * MD.MS_PER_S) for f in anim[:i]), "kind": "acid_puff", "cell": [2, 1]}
     ]
+
+
+# =========================================================================== torn clothes (torn-clothes)
+
+
+def torn_fight(tmp_path) -> H.Session:
+    """Aida, whose portrait has layers, and Zoie, whose own has none, both in reach."""
+    from test_portraits import portrait_sheet
+
+    s = fire_fight(tmp_path, (portrait_sheet(tmp_path, "aida_grassi", "layered"), (5, 4)), ("Zoie Ross", (4, 4)))
+    s.set_layers(on=True)
+    return s
+
+
+def cut(s: H.Session, who: str, by: str, hp: int = 8) -> None:
+    """`by` cuts `who` for `hp`, a command of the fight."""
+    from conftest import ScriptedDice, action
+
+    fp = s.presenter
+    act = action(on_hit=[{"step": "damage", "dice": "1d8", "type": "slashing"}])
+    dice = ScriptedDice({"attack": 9, "defense": 1, "damage": hp, "nerve": 10}, spare=True)
+    fp.session.act(R.Command(actor=by, action=act, target=who), dice)
+    fp.board.refresh_map()
+
+
+def test_the_rips_on_the_wire(tmp_path, monkeypatch):
+    """Scenarios "Off" and "Changed later" (torn-clothes): with `tearing` 0 the rip is in the status and on the wire, and
+    the setting says none tears; with 2, the same rip. Only of one whose portrait has layers. The replay sends the same."""
+    from fights.engine import settings as SET
+
+    s = torn_fight(tmp_path)
+    assert (map_node(s)["rips"], map_node(s)["tearing"], map_node(s)["shoes_slip"]) == ({}, 2.0, 1.0)
+    real = SET.tearing
+    monkeypatch.setattr(SET, "tearing", lambda _data=None: 0.0)
+    cut(s, "aida_grassi", "zoie_ross")
+    cut(s, "zoie_ross", "aida_grassi")
+    fp = s.presenter
+    [rip] = fp.session.state.fighters["aida_grassi"]["rips"]
+    assert (rip["kind"], rip["at"]) == ("slashing", [5, 4]) and rip["hp"] >= 8 and fp.session.state.fighters["zoie_ross"]["rips"]
+    n = map_node(s)
+    sent = [rip[k] for k in ("kind", "hp", "seed", "part", "side")]
+    assert n["tearing"] == 0 and n["rips"] == {"aida_grassi": [[*sent, tuple(node_cell(s, (5, 4)))]]}
+    monkeypatch.setattr(SET, "tearing", real)
+    data = RP.ReplayData.load(fp.session.folder)
+    again = H.Session(RP.ReplayProgram(data), SIZE)
+    again.set_layers(on=True)
+    m = node(again.resend(), MAP)
+    assert m["rips"] == {"aida_grassi": [[*sent, tuple(node_cell(s, (5, 4)))]]}  # the whole room in both
+    assert (m["tearing"], m["shoes_slip"]) == (2.0, 1.0)
+    again.presenter.show(0)
+    assert node(again.resend(), MAP)["rips"] == {}
+
+
+def test_a_rip_with_no_cell_on_the_wire(tmp_path, monkeypatch):
+    """Scenario "Another day" (torn-clothes): one made on another map says no cell, nor does one out of the window; a
+    portrait that can't be loaded has no rips."""
+    from fights.engine import portraits as PT
+
+    s = torn_fight(tmp_path)
+    fp = s.presenter
+    rip = {"kind": "fire", "hp": 3, "seed": 7, "part": "left_foot", "side": "front"}
+    was = fp.session.state.fighters["aida_grassi"]
+    fp.session.state = fp.session.state.with_status("aida_grassi", {**was, "rips": [rip, {**rip, "at": [500, 4]}]})
+    fp.board.refresh_map()
+    assert map_node(s)["rips"] == {"aida_grassi": [["fire", 3, 7, "left_foot", "front", None]] * 2}
+    aida = next(c for c in fp.chars if R.fid(c) == "aida_grassi")
+
+    def broken(_name: str) -> PT.Portrait:
+        raise PT.PortraitError("broken")
+
+    monkeypatch.setattr(PT, "load", broken)
+    assert LY.rips_on(aida, (0, 0, 16, 10)) == ()

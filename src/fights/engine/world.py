@@ -60,6 +60,7 @@ from fights.engine import peace as PC
 from fights.engine import playout as PO
 from fights.engine import resolve as R
 from fights.engine import rest as RS
+from fights.engine import rips as RIPS
 from fights.engine import roam as RM
 from fights.engine import schema as S
 from fights.engine import session as SS
@@ -1299,6 +1300,7 @@ def settle(status: dict) -> dict:
     s["low_hp_checked"] = False
     for key in T.RESET_KEYS:
         s.pop(key, None)
+    RIPS.lift(s)
     return R.drop_grapple_keys(s)
 
 
@@ -2137,6 +2139,7 @@ class Chronicle(T.RunState):
             s = copy.deepcopy(dict(new.fighters[f]))
             s["stamina"] = stamina[f]
             s.pop("position", None)
+            RIPS.lift(s)
             out[f] = s
         return {"statuses": out}
 

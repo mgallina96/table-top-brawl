@@ -277,6 +277,28 @@ def gore_spare_face(data: str | Path | None = None) -> float:
     return _share("gore_spare_face", GORE_SPARE_FACE, data)
 
 
+TEARING = 2.0  # what a missing `tearing` reads as
+SHOES_SLIP = 1.0  # and a missing `shoes_slip`
+TEARS_MOST = 3  # the highest either may be
+
+
+def tearing(data: str | Path | None = None) -> float:
+    """`tearing` of the data root's `settings.json` (torn-clothes): from 0 (never) to TEARS_MOST, else TEARING.
+
+    How much a hit tears a fighter's clothes in the 3D view. A viewer preference, as gore() is: the rips are kept
+    whatever it is.
+    """
+    return _share("tearing", TEARING, data, most=TEARS_MOST)
+
+
+def shoes_slip(data: str | Path | None = None) -> float:
+    """`shoes_slip` of the data root's `settings.json` (torn-clothes): from 0 (never) to TEARS_MOST, else SHOES_SLIP.
+
+    How easily shoes come off in the 3D view. A viewer preference, as gore() is.
+    """
+    return _share("shoes_slip", SHOES_SLIP, data, most=TEARS_MOST)
+
+
 MAP_3D_DEFAULT = True  # map-3d-motion: what a missing `map_3d` reads as (the tests' conftest makes it false)
 
 
@@ -321,14 +343,14 @@ def _flag(key: str, data: str | Path | None) -> bool:
     return isinstance(value, dict) and value.get(key) is True
 
 
-def _share(key: str, default: float, data: str | Path | None) -> float:
-    """The number `key` of the data root's `settings.json`, from 0 to 1; missing or anything else: `default`."""
+def _share(key: str, default: float, data: str | Path | None, *, most: float = 1) -> float:
+    """The number `key` of the data root's `settings.json`, from 0 to `most`; missing or anything else: `default`."""
     try:
         value = json.loads((_data(data) / "settings.json").read_text(encoding="utf-8"))
     except OSError, ValueError:
         return default
     found = value.get(key) if isinstance(value, dict) else None
-    if isinstance(found, bool) or not isinstance(found, int | float) or not 0 <= found <= 1:
+    if isinstance(found, bool) or not isinstance(found, int | float) or not 0 <= found <= most:
         return default
     return float(found)
 

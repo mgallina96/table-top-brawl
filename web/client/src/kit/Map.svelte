@@ -55,6 +55,7 @@
   import { coverStains, figureStains, labelStains, stainShape } from "../bloodied";
   import { sceneOf } from "../gore";
   import { COVER } from "../map3d/cardsoil";
+  import { SLIP, TEARING, type Rip } from "../map3d/tears";
   import { LightLayer, type LightData } from "../light";
   import { boxCells, changedBoxes, figureBox, pathBox } from "../dirty";
   import { measure, motionStarted } from "../perf";
@@ -174,6 +175,9 @@
       portraitOf: (l.portrait_of as Record<string, string> | undefined) ?? EMPTY_RECORD,
       falls: (l.falls as Record<string, FallEntry> | undefined) ?? EMPTY_RECORD,
       lost: (l.lost as Record<string, LostEntry> | undefined) ?? EMPTY_RECORD,
+      rips: (l.rips as Record<string, Rip[]> | undefined) ?? EMPTY_RECORD,
+      tearing: typeof l.tearing === "number" ? l.tearing : TEARING,
+      shoesSlip: typeof l.shoes_slip === "number" ? l.shoes_slip : SLIP,
       light: (l.light as LightData | undefined) ?? null,
       fog: (l.fog as FogData | null | undefined) ?? null,
       ground,

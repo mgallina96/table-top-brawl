@@ -40,8 +40,18 @@ def poke(a, b, spot=None, aid="poke", **kw) -> R.Command:
     return R.Command(actor=a, action=R.find_action(a, aid), target=b, spot=spot, **kw)
 
 
+def unplaced(state) -> object:
+    """The state with its fighters' rips but for the place of each (torn-clothes): the aim's, or by chance."""
+    for fid, status in state.fighters.items():
+        if rips := status.get("rips"):
+            bare = [{k: v for k, v in r.items() if k not in {"part", "side"}} for r in rips]
+            state = state.with_status(fid, {**status, "rips": bare})
+    return state
+
+
 def test_aimed_at_the_jaw(duo):
-    """Scenario "Aimed at the jaw": said on a hit and a miss, nothing else changes, a replay says the same."""
+    """Scenario "Aimed at the jaw": said on a hit and a miss, nothing else changes but the place of
+    the rip, a replay says the same."""
     a, b = duo
     state = a.session.state
     for dice, said in (
@@ -51,7 +61,7 @@ def test_aimed_at_the_jaw(duo):
         after, out = R.step(state, poke(a, b, "  the  jaw "), ScriptedDice(dice))
         plain_after, plain = R.step(state, poke(a, b), ScriptedDice(dice))
         assert said in N.summary(out) and "aimed" not in N.summary(plain)
-        assert dataclasses.replace(out, spot=None) == plain and after == plain_after
+        assert dataclasses.replace(out, spot=None) == plain and unplaced(after) == unplaced(plain_after)
         assert "spot" not in plain.to_json() and out.to_json()["spot"] == "the jaw"
     a.session.act(poke(a, b, "the jaw"), ScriptedDice(HIT))
     (entry,) = [e for e in a.session.entries if e["op"] == "act"]
