@@ -47,6 +47,15 @@ const rgb = (c: string) => [1, 3, 5].map((k) => parseInt(c.slice(k, k + 2), 16))
 const reds = (cs: Iterable<string>) => [...cs].filter((c) => rgb(c)[0] > 60 && rgb(c)[0] > 3 * rgb(c)[1] && rgb(c)[0] > 3 * rgb(c)[2]).length;
 const dark = (cs: Iterable<string>) => [...cs].filter((c) => Math.max(...rgb(c)) < 90 && rgb(c)[0] >= rgb(c)[2]).length;
 
+/** How many pixels of ink are on a canvas's edge. */
+function atEdge(c: HTMLCanvasElement): number {
+  const [w, h] = [c.width, c.height];
+  const data = c.getContext("2d")!.getImageData(0, 0, w, h).data;
+  let out = 0;
+  for (let i = 0; i < w * h; i++) if (data[4 * i + 3] && (i % w < 1 || i % w > w - 2 || i < w || i >= w * (h - 1))) out++;
+  return out;
+}
+
 describe("the picture of a body (map-3d-ragdoll)", () => {
   it('Scenario "Only the palette": every pixel a palette colour or the rim\'s black, on the mosaic\'s own pixels', () => {
     const known = new Set([...FIGURE.palette, "#000000"]);
@@ -92,12 +101,19 @@ describe("the picture of a body (map-3d-ragdoll)", () => {
         const b = body([side, "heavy", seed, [...(push ?? [side, 0])] as [number, number], !push, [3, 3, 3, 3]], null);
         for (const t of TIMES) {
           b.draw(t);
-          const [w, h] = [b.canvas.width, b.canvas.height];
-          const data = b.canvas.getContext("2d")!.getImageData(0, 0, w, h).data;
-          let out = 0;
-          for (let i = 0; i < w * h; i++) if (data[4 * i + 3] && (i % w < 1 || i % w > w - 2 || i < w || i >= w * (h - 1))) out++;
-          expect(out).toBe(0);
+          expect(atEdge(b.canvas)).toBe(0);
         }
+      }
+  });
+
+  it("... and one thrown twice, downed and then killed, at rest", () => {
+    for (const seed of [1, 2, 3, 4])
+      for (const push of [[1, 0], [0, -1], [0, 1]] as [number, number][]) {
+        const side = seed % 2 ? 1 : -1;
+        const way: [number, number] = [push[0] * side, push[1]];
+        const b = body([side, "heavy", seed, way, false, [3, 3, 3, 3], [side, "heavy", seed, way, true, [3, 3, 3, 3]]], null);
+        b.draw(Infinity);
+        expect(atEdge(b.canvas)).toBe(0);
       }
   });
 

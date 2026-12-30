@@ -528,7 +528,7 @@ export class Scene3D implements Stage {
     const inView = (c: number, r: number) => c >= c0 && r >= r0 && c < c0 + cw && r < r0 + rh;
     this.lying.update(all.flatMap((d) => [...d.lying, ...d.covered]), all.flatMap((d) => d.living), performance.now(), inView);
     const alive = all.flatMap((d) => d.living).filter((e) => inView(e[0], e[1]) && e[2] !== undefined);
-    this.falling.update(all.flatMap((d) => Object.keys(d.falls)), alive.map((e) => e[2]!), performance.now());
+    this.falling.update(all.flatMap((d) => Object.entries(d.falls)), alive.map((e) => e[2]!), performance.now());
     this.setCards();
     this.setCallouts();
   }
@@ -1644,7 +1644,7 @@ export class Scene3D implements Stage {
     const floor = heightOf(this.shownZ, this.at);
     const cells = ({ point }: THREE.Intersection): V => [point.x, point.y - floor, point.z];
     for (const s of this.standing) {
-      if (!s.fallen?.still || s.z !== this.shownZ) continue;
+      if (!s.fallen?.still || s.card.tag || s.z !== this.shownZ) continue; // the dead alone: one downed may get up
       const away = new Set(s.dragged.map((d) => d.thing.piece));
       for (const d of s.dragged) {
         const hit = this.ray.intersectObject(d.mesh, false)[0];
@@ -1767,8 +1767,10 @@ export class Scene3D implements Stage {
       return hits.length ? [{ s, far: Math.min(...hits) }] : [];
     });
     const place = ({ s }: { s: Standing }) => ({ cell: s.card.cell, z: s.z });
+    // a living one before a body, and before one downed: thrown, they may lie on the next cell, over someone's feet
+    const rank = ({ s }: { s: Standing }) => (s.card.tag ? 0 : 2) + (s.fallen ? 1 : 0);
     if (!this.leveled) {
-      if (cards.length) return place(cards[0]); // a card before anything in front of it, as its fighter is what one aims at (the living come first)
+      if (cards.length) return place(cards.sort((a, b) => rank(a) - rank(b))[0]); // a card before anything in front of it, as its fighter is what one aims at
       const cell = this.surface(this.storeys[0])?.cell;
       return cell ? { cell, z: 0 } : null;
     }
@@ -1779,8 +1781,7 @@ export class Scene3D implements Stage {
     });
     under.sort((a, b) => a.far - b.far);
     const near = under[0]?.far ?? Infinity;
-    // a living one before a body: it may lie on the next cell, over their feet
-    const card = cards.sort((a, b) => Number(b.s.card.tag) - Number(a.s.card.tag) || a.far - b.far).find((c) => c.far <= near || c.s.shades[0]?.visible);
+    const card = cards.sort((a, b) => rank(a) - rank(b) || a.far - b.far).find((c) => c.far <= near || c.s.shades[0]?.visible);
     if (card) return place(card);
     return under.length ? { cell: under[0].cell, z: under[0].z } : null;
   }

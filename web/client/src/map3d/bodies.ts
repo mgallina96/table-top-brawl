@@ -36,6 +36,7 @@ import { OUT, poolShades, wounded, type Slash } from "./wounds";
 /** The mosaic a body is drawn on, for a figure FLOOR pixels tall (a taller one's grows with it), and the place on it of the figure's foot: room for the
  * farthest a heavy blow throws a hand (230 x 190 cut some off). */
 const [WIDE, TALL, FOOT_X, FOOT_Y] = [290, 210, 145, 154];
+const FARTHER = 72; // ... and this much more on every side for one struck again where a first fall left them
 /** The parts from the back to the front: the arms before the torso, or a hand peeks out from under the waist. The
  * garments go behind the legs or after the torso. */
 const LEGS = ["left_lower_leg", "left_upper_leg", "right_lower_leg", "right_upper_leg"];
@@ -186,6 +187,12 @@ function behind(back: Back, part: (name: string) => Piece, colours: number): Pie
 function hidden(leg: { y: number; h: number }, garments: Garment[]): number {
   const over = garments.filter((g) => g.closed).map((g) => (g.y + g.rows.length - leg.y) / leg.h);
   return Math.round(leg.h * Math.min(HID, Math.max(0, ...over) * HIDDEN));
+}
+
+/** The same Cut on a mosaic with more room round it. */
+function roomier(cut: Cut): Cut {
+  const more = Math.round(FARTHER * cut.size);
+  return { ...cut, w: cut.w + 2 * more, h: cut.h + 2 * more, ox: cut.ox + more, oy: cut.oy + more };
 }
 
 /** The fall of `entry` at `t` seconds, `lost` cut from it, worked on from where it was last asked for (Infinity: at rest). */
@@ -498,8 +505,9 @@ function stainAt(p: Piece, u: number, v: number): number {
 /** The stains of each piece: `stain` painted by the card's painter on the figure standing, as on a card of that portrait
  * (`key`: the fighter), and each stained pixel put on the piece it is on. What a garment hides at the start stays clean.
  * `entry`: the fall whose garments they are (a skirt's width is its own). */
-export function stainsOf(cut: Cut, key: string, stain: Stain, make: MakeCanvas, [side, force, seed, push, , room]: FallEntry = [1, "normal", 0, [0, 0], true, [3, 3, 3, 3]]): Stains {
-  const fall = new Fall(cut.portrait.parts!, bodyRows(cut.portrait), [side, force, seed, push, true, room]);
+export function stainsOf(cut: Cut, key: string, stain: Stain, make: MakeCanvas, [side, force, seed, push, , room, after]: FallEntry = [1, "normal", 0, [0, 0], true, [3, 3, 3, 3]]): Stains {
+  // one downed, then killed, keeps the stains and the garments of the first fall
+  const fall = new Fall(cut.portrait.parts!, bodyRows(cut.portrait), after ?? [side, force, seed, push, true, room]);
   const pose = fall.pose();
   const d = drawn(cut, pose, fall.nets);
   const clean = pixelsOf(cut, d);
@@ -654,8 +662,10 @@ export class Body extends Picture {
   readonly shades: number[]; // the blood's colours, 0xRRGGBB
   private drawnAt = -1; // the fall's time the picture shows
 
+  readonly whole: Cut;
+
   constructor(
-    readonly whole: Cut,
+    cut: Cut,
     readonly entry: FallEntry,
     key: string,
     stain: Stain | null,
@@ -664,6 +674,7 @@ export class Body extends Picture {
     readonly lost: LostEntry | null = null,
     look: StainLook = BLOOD,
   ) {
+    const whole = entry[6] ? roomier(cut) : cut;
     const off = partsOff(whole.portrait.parts!, lost);
     const soiled = stain && stained(stain) ? stainsOf(whole, key, stain, make, entry) : null;
     const { loose, rest } = off.length ? new Fall(whole.portrait.parts!, bodyRows(whole.portrait), entry, lost) : { loose: [], rest: {} };
@@ -687,8 +698,9 @@ export class Body extends Picture {
       if (back) cut.back = { ...cut, pieces: seen, back: null };
       return [cut, theirs, soil];
     };
-    const [cut, stains, stainsBehind] = picked((name) => !loose.some((l) => l.parts.includes(name)));
-    super(cut, stains, make, bordered, null, stainsBehind);
+    const [left, stains, stainsBehind] = picked((name) => !loose.some((l) => l.parts.includes(name)));
+    super(left, stains, make, bordered, null, stainsBehind);
+    this.whole = whole;
     this.pieces = loose.map((l) => {
       const [its, theirs, seen] = picked((name) => l.parts.includes(name), (parts) => {
         const across = 2 * reachOf(whole, parts, l, rest);

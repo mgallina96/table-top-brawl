@@ -887,6 +887,12 @@ remembered in the data root's `settings.json`). Its shape, and why:
   first frame has the card's stains and new soil on a body at rest is drawn in the same pose. A garment has no one turn
   to undo, but each of its triangles has: a drawn pixel remembers its facet, and the facet's inverse finds its place on the picture.
   What a garment hides at the start stays clean, by choice.
+- **One downed alive goes limp the same way**, but stays in `living`: their tag and clicks are their cell's, the hand can't
+  take them, and out of `falls` their card is drawn whole on their cell, on the lying clock that ran beside the fall. The fall's clock (`ragdoll.ts`)
+  keeps a start per entry, not per fighter, or a death right after would be drawn at rest at once.
+- **Killed as they lay thrown, the second fall works out the first** (`after`, the entry's last): it starts from the first's end, its
+  points moved to a flat card's plane, and keeps its nets, so nothing jumps and a reload ends alike. Their stains are painted on the first
+  fall's figure, or they would change at the death. Such a body's canvas is larger: it may be thrown twice.
 - **A fall starts when the client saw the fighter alive on its last update** (in `ragdoll.ts`); a body first seen dead is
   drawn at rest. A turn's end brings `living`, `lying` and `falls` in one patch: sending them apart would show the body
   whole, or upright, for a frame.

@@ -3,7 +3,8 @@
 // a 96th of the figure's height. One killed standing is thrown to their side while the card tips from its lean onto the
 // floor about its foot; gravity in the plane fades with the tip, and the blow's share over the map's rows carries the
 // whole card (`carry`). Nothing pulls it back to its cell: what is solid round the cell stops it. One killed lying starts turned a quarter, the card flat: no weight in
-// its plane, only the blow's jolt and the limbs letting go.
+// its plane, only the blow's jolt and the limbs letting go. One downed alive falls as one killed standing; killed then, they
+// start from the pose that fall left them in, and only the jolt moves them.
 // A kill far past death takes parts off (dismemberment: `lost`): cut from the joint they hung from before the first step
 // and thrown as the overkill has it. They share the plane, the steps and the solid cells with the body, and nothing else:
 // nothing of theirs moves it.
@@ -58,8 +59,9 @@ export interface Shape {
 
 /** How a fighter fell, as the map node's `falls` has it: the side (1 right, -1 left), the force, the seed, the push (the
  * way of the blow on the floor, a sign by column and one by row; [0, 0]: none), whether they were killed standing, and
- * the room: the cells free to the west, the north, the east and the south of theirs. */
-export type FallEntry = [side: number, force: string, seed: number, push: [number, number], stood: boolean, room: [number, number, number, number]];
+ * the room: the cells free to the west, the north, the east and the south of theirs. `after`: the fall that downed them, if
+ * they were killed as it left them. */
+export type FallEntry = [side: number, force: string, seed: number, push: [number, number], stood: boolean, room: [number, number, number, number], after?: FallEntry];
 
 /** What a kill took off (dismemberment), as the map node's `lost` has it: the harm, the overkill, the parts (pieces'
  * names, or HALF). */
@@ -247,6 +249,7 @@ export class Fall {
   /** How far each joint may turn, in degrees: BONES' limits, wide enough for the pose the figure starts in. */
   readonly limits: Record<string, [number, number]>;
   readonly worn: Nets;
+  private readonly resumed: boolean; // killed as an earlier fall left them
   private readonly all: Point[];
   private readonly links: [Point, Point, number][];
   /** What came off, each in one piece, in `lost`'s order. */
@@ -268,7 +271,7 @@ export class Fall {
   /** One killed standing: the lines in their plane where the solid cells to the north and to the south are. */
   private span: [number, number] = [-Infinity, Infinity];
 
-  constructor(parts: Parts, tall: number, [side, force, seed, push, stood, room]: FallEntry, lost: LostEntry | null = null) {
+  constructor(parts: Parts, tall: number, [side, force, seed, push, stood, room, after]: FallEntry, lost: LostEntry | null = null) {
     this.flat = !stood;
     this.backed = !!parts.back;
     this.solid = room.map((free) => (free + 0.5) * CELL) as [number, number, number, number];
@@ -277,7 +280,9 @@ export class Fall {
     this.stand(stand);
     this.limits = Object.fromEntries(LIMITED.map(({ name, limit }) => [name, holding(limit, stand[name] ?? 0)]));
     // the garments' chances are their own: the body's stay what they are without them
-    this.worn = new Nets(parts.garments ?? [], parts.scale * (tall / FLOOR), j, stood ? [side, 0] : push, chances(seed * 104729 + 7));
+    const was = after ? new Fall(parts, tall, after).at(Infinity) : null;
+    this.resumed = !!was;
+    this.worn = was?.worn ?? new Nets(parts.garments ?? [], parts.scale * (tall / FLOOR), j, stood ? [side, 0] : push, chances(seed * 104729 + 7));
     const p = this.points;
     const r = chances(seed * 7919 + 13);
     const n = () => r() * 2 - 1;
@@ -290,6 +295,7 @@ export class Fall {
     this.all = Object.values(p);
     this.links = this.bones.map(([a, b, l]) => [p[a], p[b], l]);
     if (!stood) {
+      if (was) this.resume(was);
       this.jolt(side, FORCES[force] ?? 1, push, chances(seed * 7919 + 13));
       this.spread = [0, 0];
       this.tipFor = 0;
@@ -434,7 +440,7 @@ export class Fall {
   private flap(h: number): number {
     if (!this.worn.all.length) return 0;
     const since = this.flat ? this.t : this.t - TIP_AT - this.tipFor / 2;
-    const ease = this.flat || this.landed ? Math.min(1, Math.max(0, since / FOLDS)) : 0;
+    const ease = this.resumed ? 1 : this.flat || this.landed ? Math.min(1, Math.max(0, since / FOLDS)) : 0;
     this.worn.step(h, this.t, this.pose(), this.points, ease * ease * (3 - 2 * ease));
     let most = 0;
     for (const d of this.draped) {
@@ -447,11 +453,21 @@ export class Fall {
     return most;
   }
 
-  /** Killed lying: the figure turned a quarter to `side` about its middle, as the tipped card shows it, and struck. */
+  /** The figure as an earlier fall, at rest, left it: its places from the foot of its card moved to a flat one's, from the
+   * middle of the cell. */
+  private resume(was: Fall): void {
+    const south = was.flat ? 0 : FOOT + was.carry - FLOOR / 2;
+    for (const [k, q] of Object.entries(this.points)) [q.x, q.y] = [was.points[k].x, was.points[k].y + south];
+    for (const { points } of this.nets) for (const q of points) [q.y, q.vx, q.vy] = [q.y + south, 0, 0];
+  }
+
+  /** Killed lying: the figure turned a quarter to `side` about its middle, as the tipped card shows it, and struck. One
+   * limp already is only struck, where it lies. */
   private jolt(side: number, blow: number, [bx, by]: [number, number], r: () => number): void {
     const p = this.points;
     const middle = FLOOR / 2;
-    for (const q of this.all) [q.x, q.y] = [-side * (q.y - middle), side * q.x + middle];
+    if (!this.resumed) for (const q of this.all) [q.x, q.y] = [-side * (q.y - middle), side * q.x + middle];
+    else if (!bx && !by) return;
     const v = (blow * JOLTED) / (Math.hypot(bx, by) || 1);
     for (const [k, f] of JOLT) {
       p[k].vx += bx * v * f;
@@ -462,7 +478,7 @@ export class Fall {
       q.vx -= spin * (q.y - p.pelvis.y);
       q.vy += spin * (q.x - p.pelvis.x);
     }
-    for (const [k, about, least, most] of LET_GO) {
+    for (const [k, about, least, most] of this.resumed ? [] : LET_GO) {
       const [q, o] = [p[k], p[about]];
       const [x, y] = [q.x - o.x, q.y - o.y];
       const a = ((r() < 0.5 ? -1 : 1) * (least + (most - least) * r()) * (0.4 + 0.5 * blow)) / (Math.hypot(x, y) || 1);
@@ -730,21 +746,25 @@ export class Fall {
 }
 
 /** When the bodies fell (map-3d-ragdoll): one the client had drawn alive at the update before falls from then on; any
- * other (a reload, a pan, another level) lies at rest from the start. */
+ * other (a reload, a pan, another level) lies at rest from the start. One downed, then killed, falls twice: a fall is
+ * the same while its entry is. */
 export class FallClock {
   private alive = new Set<string>();
-  private starts = new Map<string, number>();
+  private starts = new Map<string, { of: string; at: number }>();
 
-  /** The map's bodies that fell and its living, in view, at `now` (ms). */
-  update(fallen: Iterable<string>, living: Iterable<string>, now: number): void {
-    const starts = new Map<string, number>();
-    for (const key of fallen) starts.set(key, this.starts.get(key) ?? (this.alive.has(key) ? now : -Infinity));
+  /** How the map's fallen fell, by key, and its living, in view, at `now` (ms). */
+  update(fallen: Iterable<[string, FallEntry]>, living: Iterable<string>, now: number): void {
+    const starts = new Map<string, { of: string; at: number }>();
+    for (const [key, entry] of fallen) {
+      const [of, had] = [JSON.stringify(entry), this.starts.get(key)];
+      starts.set(key, had?.of === of ? had : { of, at: this.alive.has(key) ? now : -Infinity });
+    }
     this.starts = starts;
     this.alive = new Set(living);
   }
 
   /** Seconds since `key` started to fall (Infinity: at rest from the start). */
   since(key: string, now: number): number {
-    return Math.max(0, now - (this.starts.get(key) ?? -Infinity)) / 1000;
+    return Math.max(0, now - (this.starts.get(key)?.at ?? -Infinity)) / 1000;
   }
 }

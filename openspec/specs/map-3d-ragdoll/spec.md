@@ -1,7 +1,7 @@
 # map-3d-ragdoll Specification
 
 ## Purpose
-How a death looks in the 3D view for a fighter whose portrait has parts: what the fight records of a fall, how it is sent,
+How a death, or being downed, looks in the 3D view for a fighter whose portrait has parts: what the fight records of a fall, how it is sent,
 how the body collapses from standing or goes limp on the ground, and the body it leaves, gore and all.
 ## Requirements
 ### Requirement: A fall is recorded
@@ -12,7 +12,11 @@ column; 1 when they share the column, are the actor themselves or there is none.
 `force` (by the share of their max HP that turn took: under 0.15 `light`, from 0.4 `heavy`, else `normal`), `stood`
 (they were not lying before the turn), `room` (the cells free to the west, the north, the east and the south of the
 one they died on, before the first that is solid, open air or off the map, on their level: 0 to 3 each) and `push`, the way from the actor to them as the signs of the columns' and the
-rows' difference (`[0, 0]` with no other actor). No rule and no AI decision SHALL read it. It SHALL be saved with the
+rows' difference (`[0, 0]` with no other actor). A living fighter who stood SHALL get the same keys, and `at`, their cell, when another's turn lays
+them down or they fall down, unconscious or asleep on their own; one who only goes prone on their own turn gets the side
+alone. While they lie, all but the side SHALL be dropped only when they are on another cell: a blow leaves it. Killed on that
+cell, their death's `fell` SHALL also have `after`: the side, the force, the push and the room of the fall that downed them.
+It is for the picture alone: their cell never changes. No rule and no AI decision SHALL read it. It SHALL be saved with the
 fight, go with an undo, be dropped when the fighter gets up or lives again standing, and be the same when the fight's
 commands are replayed. A lying fighter SHALL lie to this side on every screen that turns one.
 
@@ -24,7 +28,7 @@ commands are replayed. A lying fighter SHALL lie to this side on every screen th
 #### Scenario: Knocked down, then killed
 
 - **WHEN** A, west of B, knocks B down, then C, south-east of B, kills them with a blow of a tenth of their max HP
-- **THEN** after the first turn B's `fell` is `{"side": 1}`, and after the second it has the same side, `light`, `stood`
+- **THEN** after the first turn B's `fell` has the side 1, `stood` true, the push `[1, 0]` and `at` B's cell, and after the second it has `after`, the first fall, and the same side, `light`, `stood`
   false and the push `[-1, -1]`
 
 #### Scenario: The room beside a wall
@@ -37,6 +41,21 @@ commands are replayed. A lying fighter SHALL lie to this side on every screen th
 
 - **WHEN** a fighter lying down dies at the end of their own turn
 - **THEN** their `fell` keeps its side and has the push `[0, 0]`
+
+#### Scenario: Hit while down
+
+- **WHEN** a fighter who was knocked down is missed by a blow, and then hurt by another that leaves them alive
+- **THEN** their `fell` is unchanged after both
+
+#### Scenario: Moved while down
+
+- **WHEN** a fighter who was knocked down is moved to another cell and still lies
+- **THEN** their `fell` is the side alone, and in 3D they lie whole on their new cell
+
+#### Scenario: Lying down with care
+
+- **WHEN** a fighter goes prone on their own turn
+- **THEN** their `fell` is the side alone, and in 3D their card tips over whole on their cell
 
 #### Scenario: Up again
 
@@ -51,16 +70,18 @@ commands are replayed. A lying fighter SHALL lie to this side on every screen th
 
 ### Requirement: Falls sent with the map
 
-The map node of a `layers` session SHALL carry `falls`: `[side, force, seed, push, stood, room]` by fighter id, for each body in
-`lying` whose `fell` has a `force` and whose portrait has parts; `push`, `stood` and `room` are as recorded, `room` being `[3, 3, 3, 3]` for a save without it; `seed` is a
-whole number made from the fighter's id and the cell they died on. It SHALL be held back while a motion plays, as
+The map node of a `layers` session SHALL carry `falls`: `[side, force, seed, push, stood, room]` by fighter id, and
+seventh the entry of the fall in `after`, if there is one, with the same seed and `stood` true, for each fighter in
+`lying` whose `fell` has a `force`, dead or alive on the cell of its `at`, and whose portrait has parts; `push`, `stood` and `room` are as recorded, `room` being `[3, 3, 3, 3]` for a save without it; `seed` is a
+whole number made from the fighter's id and the cell they died, or were downed, on. It SHALL be held back while a motion plays, as
 `lying` is.
 
 #### Scenario: Who is in it
 
 - **WHEN** the map shows four bodies: one with parts killed standing, one with parts killed lying, one whose portrait
-  has no parts and one from a save with no `fell`, and a fighter with parts who lies alive
-- **THEN** `falls` has only the first two, each with its push and room, the first alone as `stood`, and it is the same after the fight is opened
+  has no parts and one from a save with no `fell`, and three fighters with parts who lie alive: one whose `fell` is the
+  side alone, one downed on their cell and one moved since
+- **THEN** `falls` has only the first two and the one downed on their cell, each with its push and room, the first alone as `stood`, and it is the same after the fight is opened
   again
 
 #### Scenario: After the blow
@@ -79,6 +100,9 @@ and turn only within each joint's limits, a limit the starting pose is past bein
 - **From lying** (not `stood`): the figure starts as the tipped card shows it, turned a quarter to its side, already flat, with no
   weight in its plane. The body is jolted along the push, harder with more force, bends round it and goes limp, each
   arm and leg sliding to a place of its own; with a push of `[0, 0]` it only goes limp.
+
+- **From an earlier fall** (`after`): the figure starts as that fall, at rest, left it, with its garments, and takes the jolt
+  alone: no limb lets go again, and with a push of `[0, 0]` it stays as it lies.
 
 No part of a body SHALL end past the room on a side by more than a twentieth of a cell, but where the figure already reached further before the
 blow; one tipped against a solid cell to the north SHALL slide down it, its feet going out.
@@ -123,6 +147,12 @@ blow; one tipped against a solid cell to the north SHALL slide down it, its feet
 - **WHEN** a fall from lying has the push `[0, 0]`
 - **THEN** its end pose is not the one it starts in, and its middle is within a tenth of a cell of where it was
 
+#### Scenario: Killed as they lay thrown
+
+- **WHEN** falls with an `after`, with twenty seeds each, are followed to their end, with a push and with none
+- **THEN** each starts with every point where the first fall left it on the map, is at rest by 2.2 s, and with no push its
+  middle ends within a tenth of a cell of where it was
+
 #### Scenario: A pose past a limit
 
 - **WHEN** a portrait's `stand` bends an elbow 150 degrees, its limit being 130, and the fall's first 50 ms are worked out
@@ -140,7 +170,10 @@ In the 3D view, a fighter in `falls` whom the client had drawn standing SHALL co
 lies where the fall leaves it, on its cell or beside it. One whom the client had drawn lying alive SHALL go limp where they lie, their card flat
 throughout, when they enter `falls`. The mosaic SHALL be drawn again for each pose on the portrait's own pixel size, in the
 palette's colours alone, over the black rim. The pose at rest SHALL be the body until it is taken (map-3d-drag), and nothing more is drawn
-for it. A body the client had not drawn alive just before SHALL be drawn at rest at once, in the same pose. A frame that comes
+for it. One downed alive SHALL collapse the same way, keep their name tag and be clicked and targeted
+on their own cell, and SHALL NOT be taken by the grab mode; hurt again they SHALL stay in
+the pose they lie in, with their new stains, and killed there SHALL go on from it, flat. Once out of `falls` they SHALL lie
+whole on their cell, or turn up from it if they stand. A body the client had not drawn alive just before SHALL be drawn at rest at once, in the same pose. A frame that comes
 late SHALL draw the pose of its own time.
 
 #### Scenario: A death seen
@@ -167,8 +200,15 @@ late SHALL draw the pose of its own time.
 
 #### Scenario: A knockdown
 
-- **WHEN** a fighter with parts is knocked down alive
-- **THEN** their card tips over whole, and turns back up when they stand
+- **WHEN** a fighter with parts is knocked down alive, and later stands
+- **THEN** their body collapses as one killed standing does, a click on it is one on their cell, and their card turns
+  back up on that cell
+
+#### Scenario: Hit while down
+
+- **WHEN** a fighter with parts who was thrown when downed is hurt again, and then killed, with the gore flag on
+- **THEN** after the first blow they lie in the same pose with the new stains, and after the second the blow shoves them on
+  from there, never jumping back to their cell
 
 #### Scenario: Only the palette
 

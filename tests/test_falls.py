@@ -1,4 +1,4 @@
-"""How a fighter lies and how the dead fell (map-3d-ragdoll): the status key `fell` and the map node's `falls`.
+"""How a fighter lies and how they fell (map-3d-ragdoll): the status key `fell` and the map node's `falls`.
 
 The turns are played on a web fight's session in an open room (test_web_mapview.fire_fight()), the dice scripted; the
 falls themselves are the client's (web/client/test/ragdoll.test.ts, bodies.test.ts). What a kill took off (dismemberment):
@@ -90,10 +90,12 @@ def test_knocked_down_then_killed(tmp_path):
     """Scenario "Knocked down, then killed": A, west of B, lays them down; C, south-east, kills them lightly."""
     s = fight(tmp_path, c=(6, 5))
     knocked_down(s, A, B)
-    assert status(s, B)["fell"] == {"side": 1}
+    thrown = {"side": 1, "force": "normal", "stood": True, "push": [1, 0], "room": ALL, "at": [5, 4]}
+    assert status(s, B)["fell"] == thrown
     changed(s, B, max_hp=100, hp=-50)
     assert struck(s, C, B) < 15  # noqa: PLR2004  light: under 0.15 of 100
-    assert status(s, B)["fell"] == {"side": 1, "force": "light", "stood": False, "push": [-1, -1], "room": ALL}
+    fell = {"side": 1, "force": "light", "stood": False, "push": [-1, -1], "room": ALL}
+    assert status(s, B)["fell"] == {**fell, "after": {k: thrown[k] for k in ("side", "force", "push", "room")}}
 
 
 def walled(rows: list[str], levels: tuple[list[str], ...] = ()) -> dict:
@@ -145,7 +147,7 @@ def test_bleeding_to_death_on_the_ground(tmp_path):
     """Scenario "Bleeding to death on the ground": B, laid to the left by A, dies of their own turn's bleeding."""
     s = fight(tmp_path, b=(3, 4))
     knocked_down(s, A, B)
-    assert status(s, B)["fell"] == {"side": -1}
+    assert status(s, B)["fell"]["side"] == -1
     cond = {**status(s, B)["conditions"], "bleeding": [3]}
     changed(s, B, max_hp=40, hp=-20, conditions=cond)
     s.presenter.session.upkeep(B, dice())
@@ -175,7 +177,8 @@ def test_saved_undone_and_replayed(tmp_path):
     before = status(s, B)["fell"]
     struck(s, A, C)
     both = [status(s, f)["fell"] for f in (B, C)]
-    assert [whole(f) for f in both] == [{"side": -1}, {"side": 1, "force": "heavy", "stood": True, "push": [1, 0], "room": ALL}]
+    left = {"side": -1, "force": "normal", "stood": True, "push": [-1, 0], "room": ALL, "at": [3, 4]}
+    assert [whole(f) for f in both] == [left, {"side": 1, "force": "heavy", "stood": True, "push": [1, 0], "room": ALL}]
     for again in (SS.open_session(session.folder), SS.replay(session.folder)):
         assert [again.state.fighters[f]["fell"] for f in (B, C)] == both
     killed(s, A, B)
@@ -184,9 +187,52 @@ def test_saved_undone_and_replayed(tmp_path):
     assert status(s, B)["fell"] == before
 
 
+def test_hit_while_down(tmp_path):
+    """Scenario "Hit while down": a miss, another's turn and a blow that hurts leave B as thrown."""
+    s = fight(tmp_path, c=(4, 5))
+    knocked_down(s, A, B)
+    thrown = status(s, B)["fell"]
+    struck(s, A, C)
+    assert status(s, B)["fell"] == thrown
+    miss = D.Scripted({"attack": 1, "defense": 10}, otherwise=1, spare=True)
+    s.presenter.session.act(R.Command(actor=A, action=common("jab"), target=B, others=()), miss)
+    assert status(s, B)["fell"] == thrown
+    changed(s, B, max_hp=100)
+    assert struck(s, A, B) > 0 and not R.dead_status(status(s, B))
+    assert status(s, B)["fell"] == thrown
+
+
+def lying(old: dict, new: dict, actor: dict | None) -> dict | None:
+    """The `fell` of a fighter of 10 HP on 5,4 after a turn that changed them so."""
+    base = {"hp": 10, "max_hp": 10, "conditions": {}, "position": [5, 4]}
+    return FL._fell({**base, **old}, {**base, **new}, actor, None)  # noqa: SLF001  the turn's own rule, with no fight
+
+
+def test_who_is_thrown():
+    """Scenario "Lying down with care": prone on their own turn is the side alone; laid prone by another, or passing out
+    on their own turn, is a fall; elsewhere than where they fell, the side alone again.
+    """
+    prone, out = {"conditions": {"prone": None}}, {"conditions": {"prone": None, "down": None}}
+    other = {"position": [4, 4]}
+    assert lying({}, prone, None) == {"side": 1}
+    swept = lying({}, prone, other)
+    assert (swept["force"], swept["push"], swept["at"]) == ("light", [1, 0], [5, 4])
+    assert lying({}, out, None)["push"] == [0, 0]
+    down = {**prone, "fell": swept}
+    assert lying(down, down, other) == swept
+    assert lying(down, {**down, "hp": 9}, other) == swept
+    assert lying(down, {**down, "position": [6, 4]}, None) == {"side": 1}
+    assert lying(down, {**down, "conditions": {}}, None) is None
+    dead = {**down, "hp": -10, "position": None}
+    assert lying(down, {**dead, "died_at": [5, 4]}, other)["after"]["push"] == [1, 0]
+    assert "after" not in lying(down, {**dead, "died_at": [6, 4]}, other)  # thrown on by the blow
+    assert "after" not in lying({**prone, "fell": {"side": 1}}, {**dead, "died_at": [5, 4]}, other)
+
+
 def test_who_is_in_falls():
     """Scenario "Who is in it": one with parts killed standing, one with parts killed lying (from a save without
-    `room`), a body without parts, one with no `fell` and one with parts lying alive: `falls` has the first two.
+    `room`), a body without parts, one with no `fell`, one with parts lying alive, one downed, one downed and moved
+    since, and one killed as they lay thrown: `falls` has the first two, the one downed and, with both falls, the last.
     """
 
     def body(**more) -> SimpleNamespace:
@@ -194,19 +240,27 @@ def test_who_is_in_falls():
 
     fell = {"side": -1, "force": "light"}
     alive = {"hp": 5, "max_hp": 10, "conditions": {"prone": None}, "position": [1, 1], "fell": {"side": 1}}
+    was = {"side": -1, "force": "heavy", "push": [-1, 0], "room": ALL}
+    thrown = {**fell, "stood": True, "push": [-1, 0], "room": ALL}
     who = {
         "stood": body(fell={**fell, "stood": True, "push": [-1, 0], "room": [0, 3, 2, 1]}),
         "lay": body(fell={**fell, "stood": False, "push": [0, 1]}),
         "plain": body(fell={**fell, "stood": True, "push": [-1, 0]}),
         "old": body(),
         "alive": SimpleNamespace(status=alive),
+        "downed": SimpleNamespace(status={**alive, "fell": {**thrown, "at": [1, 1]}}),
+        "again": body(fell={**fell, "stood": False, "push": [0, 1], "room": ALL, "after": was}),
+        "moved": SimpleNamespace(status={**alive, "fell": {**thrown, "at": [2, 1]}}),
     }
     portraits = {"jointed": {"parts": {"scale": 2}}, "duo": {}}
     names = dict.fromkeys(who, "jointed") | {"plain": "duo"}
     got = LY.falls_of(who, who, portraits, names)
+    twice = zlib.crc32(b"again:2,3")
     assert got == {
         "stood": (-1, "light", zlib.crc32(b"stood:2,3"), [-1, 0], True, [0, 3, 2, 1]),
         "lay": (-1, "light", zlib.crc32(b"lay:2,3"), [0, 1], False, ALL),
+        "downed": (-1, "light", zlib.crc32(b"downed:1,1"), [-1, 0], True, ALL),
+        "again": (-1, "light", twice, [0, 1], False, ALL, (-1, "heavy", twice, [-1, 0], True, ALL)),
     }
 
 
@@ -280,7 +334,9 @@ def test_under_the_line(tmp_path, monkeypatch, over, count):
     monkeypatch.setattr(MK, "overkills", lambda *_: {B: MK.Overkill(over, "slashing")})
     slashed(s, A, B)
     lost = status(s, B)["fell"].get("lost")
-    assert (lost is None) if not count else (lost["harm"], lost["over"], len(lost["parts"])) == ("slashing", over, count)
+    assert (
+        (lost is None) if not count else (lost["harm"], lost["over"], len(lost["parts"])) == ("slashing", over, count)
+    )
 
 
 def test_lost_by_harm():

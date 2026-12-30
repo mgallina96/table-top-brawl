@@ -949,6 +949,47 @@ def test_a_ragdoll_in_chromium(chromium, tmp_path, monkeypatch, lying):
 
 
 @pytest.mark.web
+def test_a_knockdown_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenarios "A knockdown" and "Hit while down" (map-3d-ragdoll): Zoie, whose portrait has parts, is downed alive
+    by a jab and goes limp; the next jab hurts her and leaves her there; one that kills her throws her on from that pose."""
+    from fights.engine import dice as D
+    from test_portraits import portrait_sheet
+
+    s = room(tmp_path, ("Aida Grassi", (4, 4)), (portrait_sheet(tmp_path, "zoie_ross", "jointed"), (5, 4)))
+    fp = s.presenter
+    fp.session.set_status("zoie_ross", {**fp.session.state.fighters["zoie_ross"], "max_hp": 60, "hp": 1})
+    fp.board.refresh_map()
+    s = three_d(s, tmp_path, monkeypatch)
+    with opened(chromium, s) as (page, srv, errors):
+        scene(page)
+        page.wait_for_function(f"({CANVAS}.dataset.cards || '').split(';').length === 2", timeout=15000)
+        record(page, "(c.dataset.falls || '') + '|' + (c.dataset.places || '')")
+        fp = srv.presenter
+
+        def jab() -> None:
+            fp.dice = D.Scripted({"attack": 10, "defense": 1}, otherwise=5, spare=True)
+            fp.action_id = "jab"
+            fp.actions.rebuild_actions()
+            page.keyboard.press("x")
+
+        jab()
+        page.wait_for_function(f"{CANVAS}.dataset.falls === 'zoie_ross,rest'", timeout=15000)
+        assert "zoie_ross,running" in {v.split("|", 1)[0] for v in recorded(page)}
+        zoie = lambda: fp.session.state.fighters["zoie_ross"]  # noqa: E731  read again each time
+        thrown, hp, seen = zoie()["fell"], zoie()["hp"], len(recorded(page))
+        jab()
+        poll(page, lambda: zoie()["hp"] < hp and not srv.presenter.maps["map"].playing)
+        assert zoie()["fell"] == thrown and hook(page, "falls") == ["zoie_ross,rest"]
+        fp.session.set_status("zoie_ross", {**zoie(), "hp": 1 - zoie()["max_hp"] // 2})
+        jab()
+        poll(page, lambda: "after" in zoie()["fell"])
+        page.wait_for_function(f"{CANVAS}.dataset.falls === 'zoie_ross,running'", timeout=15000)
+        page.wait_for_function(f"{CANVAS}.dataset.falls === 'zoie_ross,rest'", timeout=15000)
+        assert {place_of(v.split("|", 1)[1], "zoie_ross")[3] for v in recorded(page)[seen:]} == {1.0}  # flat throughout
+        assert not errors
+
+
+@pytest.mark.web
 def test_a_dismemberment_in_chromium(chromium, tmp_path, monkeypatch):
     """dismemberment's "The parts bleed", Scenario "Opened again", with both gore flags on: Zoie, whose portrait has
     parts, is killed by a jab far past death. What came off is drawn from the fall's start (the `lost` hook), and after

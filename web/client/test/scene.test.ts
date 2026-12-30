@@ -372,7 +372,7 @@ describe("a body in parts (map-3d-ragdoll)", () => {
     }
   });
 
-  it('Scenarios "A death with no ragdoll" and "A knockdown": one not in `falls` turns down whole; one alive gets up again', () => {
+  it('Scenarios "A death with no ragdoll" and "Lying down with care": one not in `falls` turns down whole; one alive gets up again', () => {
     shown(alive());
     const was = look();
     scene.set(dead(null, { lying: [[5, 4, "a", -1]] }));
@@ -384,6 +384,81 @@ describe("a body in parts (map-3d-ragdoll)", () => {
     scene.set({ ...alive(), living: [a, fighter(9, 6, "b")] });
     tick(400);
     expect([falls(), turn(), look()]).toEqual(["", 0, was]);
+  });
+
+  const downed = (fall: FallEntry | null) => node({ ...at(5, 4), lying: down(), falls: fall ? { a: fall } : {} });
+
+  it('Scenario "A knockdown": one downed alive collapses as the dead do, keeps their cell, and stands up on it again', () => {
+    shown(alive());
+    const [was, stood] = [look(), middle(card())];
+    scene.set(downed(STOOD));
+    expect([falls(), turn()]).toEqual(["a,running", 0]);
+    expect(new Set(followed()).size).toBeGreaterThan(10);
+    const m = middle(card());
+    expect([turn(), m.x - 5.5 > 0.6]).toEqual([1, true]);
+    const { x, y } = m.clone().project(scene["camera"]);
+    const [px, py] = [((x + 1) / 2) * 600, ((1 - y) / 2) * 400];
+    expect(scene.pick(px, py)).toEqual({ cell: [5, 4], z: 0 });
+    expect(scene.canGrab(px, py)).toBe(false); // no body to drag
+    scene.set(alive());
+    tick(400);
+    tick(400);
+    expect([falls(), turn(), look()]).toEqual(["", 0, was]);
+    expect(middle(card()).distanceTo(stood)).toBeLessThan(1e-6);
+  });
+
+  const colours = () => {
+    const c = card().picture;
+    return Buffer.from(c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data.buffer).toString("base64");
+  };
+
+  it('Scenario "Hit while down": the pose stays, with the new stains', () => {
+    shown(alive());
+    scene.set(downed(STOOD));
+    followed();
+    const [pose, at0] = [look(), middle(card())];
+    const clean = colours();
+    const hurt: SceneData["living"] = [[5, 4, "a", { blood: 3 }, undefined, "#7fb2ff", "A"], fighter(9, 6, "b")];
+    scene.set({ ...downed(STOOD), gore: true, living: hurt, lying: down({ blood: 3 }) });
+    tick(16);
+    expect([falls(), turn(), look()]).toEqual(["a,rest", 1, pose]);
+    expect(middle(card()).distanceTo(at0)).toBeLessThan(1e-6);
+    expect(scene.canvas.dataset.soil).toContain("a=");
+    expect(colours()).not.toBe(clean);
+  });
+
+  it('Scenario "Moved while down": out of `falls` they lie whole on their cell', () => {
+    shown(node({ ...at(5, 4), lying: down() }));
+    tick(400);
+    const [was, lay] = [look(), middle(card())];
+    scene.set(alive());
+    tick(400);
+    scene.set(downed(STOOD));
+    followed();
+    expect(middle(card()).distanceTo(lay)).toBeGreaterThan(0.3);
+    scene.set(downed(null));
+    tick(16);
+    expect([falls(), turn(), look()]).toEqual(["", 1, was]);
+    expect(middle(card()).distanceTo(lay)).toBeLessThan(1e-6);
+  });
+
+  it('Scenario "Killed as they lay thrown": struck on from the pose and the place they lay in', () => {
+    for (const push of [[1, 0], [0, -1], [0, 1]] as [number, number][]) {
+      const first: FallEntry = [1, "heavy", 7, push, true, [3, 3, 3, 3]];
+      scene.set(alive());
+      tick(400);
+      scene.set(downed(first));
+      followed();
+      const [was, head] = [middle(card()), middle(card(), HEAD)];
+      scene.set(dead([1, "heavy", 7, push, false, [3, 3, 3, 3], first]));
+      expect([falls(), turn()]).toEqual(["a,running", 1]);
+      expect(middle(card()).distanceTo(was)).toBeLessThan(0.05);
+      expect(middle(card(), HEAD).distanceTo(head)).toBeLessThan(0.05);
+      followed();
+      const m = middle(card());
+      expect((m.x - was.x) * push[0] + (m.z - was.z) * push[1]).toBeGreaterThan(0.1);
+      expect([falls(), turn()]).toEqual(["a,rest", 1]);
+    }
   });
 
   describe("with parts lost (dismemberment)", () => {

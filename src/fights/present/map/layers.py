@@ -102,7 +102,7 @@ def ground_layers(
     and per frame of `anim` as `figure_frames`; None: none, as map_text() without `floor_flag` draws them) and their
     `icons` and `baselines` (glyph-icons: each icon's baseline in view box units, icons.baseline()), `upright` the ids
     of the figures as tall as a person in 3D (upright()). `portraits` and `portrait_of` (fighter-portraits): those of
-    the fighters shown, at any frame (portraits_of()); `falls` (map-3d-ragdoll) how the bodies that collapse in 3D fell
+    the fighters shown, at any frame (portraits_of()); `falls` (map-3d-ragdoll) how those who collapse in 3D fell
     (falls_of()), `lost` (dismemberment) what came off them (lost_of()). `turn_paths`: the previews the turn playing in
     `anim` was chosen with, as `path_frames` (path_frames()). `liquid` (liquid-surfaces): the window's cells and one
     round it whose tile has a `liquid`, by liquid (liquid_cells()). `flames` (standing-flames): likewise those whose
@@ -752,19 +752,23 @@ def figures_of(
 
 
 def falls_of(lying: Iterable[str], by_id: Mapping[str, dict], portraits: dict, portrait_of: dict) -> dict[str, tuple]:
-    """`(side, force, seed, push, stood, room)` by id of the bodies of `lying` that go limp in 3D (map-3d-ragdoll).
+    """`(side, force, seed, push, stood, room)` by id of those of `lying` who go limp in 3D (map-3d-ragdoll).
 
-    Those whose `fell` says how they died (falls.py) and whose portrait has parts; a save from before `room` was
-    recorded has all of it on every side.
+    Those whose `fell` says how they died, or were downed where they still lie (falls.py), and
+    whose portrait has parts. One killed as they lay thrown has that fall last, a seventh.
+    A save from before `room` was recorded has all of it on every side.
     """
     out = {}
     for f in lying:
         s = R.st(by_id[f]) if f in by_id else {}
         fell = s.get("fell")
-        if fell and "force" in fell and s.get("died_at") and portraits.get(portrait_of.get(f), {}).get("parts"):
+        cell = s.get("died_at") or (s["position"] if FL.lies_thrown(s) else None)
+        if fell and "force" in fell and cell and portraits.get(portrait_of.get(f), {}).get("parts"):
             room = fell.get("room") or [FL.FAR] * len(FL.SIDES)
-            seed = FL.seed_of(f, s["died_at"])
+            seed = FL.seed_of(f, cell)
             out[f] = (fell["side"], fell["force"], seed, fell["push"], fell["stood"], room)
+            if was := fell.get("after"):  # on the same cell, so of the same seed
+                out[f] += ((was["side"], was["force"], seed, was["push"], True, was["room"]),)
     return out
 
 

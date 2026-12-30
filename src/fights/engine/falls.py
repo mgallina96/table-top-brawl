@@ -1,10 +1,13 @@
-"""Who lies, to which side, and how the dead fell (map-3d-ragdoll): `fell`, a status key for the maps alone.
+"""Who lies, to which side, and how they fell (map-3d-ragdoll): `fell`, a status key for the maps alone.
 
 `recorded()` keeps it after each turn; the session calls it where it writes the turn's marks, so a replay writes the
 same. Its `side` is there from when a fighter starts lying until they get up: every screen that turns a lying fighter
 takes it. A death adds `force`, `stood`, `push` and `room`: the web client works the fall in 3D out of them
-(`fights.present.map.layers`' `falls`). A kill far past death (dismemberment) adds `lost`, what came off the body
-(lost_to()), whatever the gore flags. No rule and no AI decision reads any of it.
+(`fights.present.map.layers`' `falls`). So does being downed alive, with `at`, the cell it was on: those go, all but
+the side, once they are elsewhere, and the fighter lies on their cell as if never thrown. Killed while they still lie as
+thrown, their death has that fall too (`after`): the body goes on from the pose it lay in. A kill
+far past death (dismemberment) adds `lost`, what came off the body (lost_to()), whatever the gore flags. No rule and
+no AI decision reads any of it.
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ if TYPE_CHECKING:
 
 RIGHT, LEFT = 1, -1  # the side a lying fighter fell to
 LYING = ("prone", "down", "unconscious")  # the conditions of who lies
+LIMP = ("down", "unconscious")  # ... and of who went down for good, whoever's turn it was
 LIGHT, NORMAL, HEAVY = "light", "normal", "heavy"  # how hard they were struck down
 LIGHT_UNDER, HEAVY_FROM = 0.15, 0.4  # ... by the share of their max HP the turn took
 FAR = 3  # the most cells of room a death records on a side: no body and no piece of one reaches further
@@ -157,8 +161,30 @@ def _fell(old: Mapping | None, new: Mapping, actor: Mapping | None, grid: dict |
     else:  # lying from this turn on; one who lay already with no side lies as the screens draw them, to the right
         fresh = old is not None and not is_down(old) and actor is not None
         side = side_of(column_of(new), column_of(actor)) if fresh else RIGHT
-    if not dead:
-        return {"side": side}
+    if not dead and not _thrown(old, new, actor):
+        return had if had and lies_thrown(new) else {"side": side}
     force = force_of((old["hp"] - new["hp"]) / new["max_hp"])
-    room = room_of(_cell(new), grid)
-    return {"side": side, "force": force, "stood": not is_down(old), "push": push_of(new, actor), "room": room}
+    cell = _cell(new)
+    fell = {"side": side, "force": force, "stood": not is_down(old), "push": push_of(new, actor)}
+    fell["room"] = room_of(cell, grid)
+    if not dead:
+        fell["at"] = [int(v) for v in cell]
+    elif cell and lies_thrown(old) and list(cell) == list(old["position"]):
+        fell["after"] = {k: old["fell"][k] for k in ("side", "force", "push", "room")}
+    return fell
+
+
+def _thrown(old: Mapping | None, new: Mapping, actor: Mapping | None) -> bool:
+    """Whether the turn downed a living fighter who stood: another's turn did, or they went down for good on their own.
+
+    Who only lay down on their own turn (prone) did it with care.
+    """
+    if old is None or is_down(old) or not new.get("position"):
+        return False
+    return actor is not None or bool(new.get("asleep")) or any(c in new["conditions"] for c in LIMP)
+
+
+def lies_thrown(status: Mapping) -> bool:
+    """Whether a living fighter still lies as they were thrown when downed: on the cell it was recorded on."""
+    at, here = (status.get("fell") or {}).get("at"), status.get("position")
+    return bool(at and here) and list(at) == list(here)

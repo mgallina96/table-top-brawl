@@ -213,7 +213,9 @@ the label included. A fighter whose portrait has a body in parts (made with a se
 they are thrown the way the blow sends them, about a cell for a heavy one, and stop at a wall or the edge of a hole;
 killed on the ground they are jolted where they lie. The body stays as it fell, with its dirt; a skirt or a long coat
 swings and folds with it. Wherever it lies, it still counts on the cell they died on, and a click on it is a click on
-that cell, unless a living fighter is under the mouse too (you can [drag it about](#dragging-the-fallen), too). The others lie flat as they are. A body keeps the dirt it
+that cell, unless a living fighter is under the mouse too (you can [drag it about](#dragging-the-fallen), too). A fighter knocked down alive
+goes limp too, thrown the same way, but only to look at: they are still on their own cell, and are drawn there again when they
+are moved or get up. Hurt again they stay as they fell, and a blow that kills them throws them on from there. The others lie flat as they are. A body keeps the dirt it
 died with, and the fighter whose turn it is keeps theirs (unlike the flat map).
 A thin white ring on the floor around the feet of the fighter whose turn it is shows in every light and through the
 fog. Everything else is the flat map's: the floor's marks and puddles, the paths, the cursor and the
@@ -246,7 +248,7 @@ pick a target on your own turn.
 
 A turn plays in 3D, at the flat map's pace: the fighters' cards slide from cell to cell with a small hop (a push or a
 throw slides with none), a striker's card lunges at the cell it hits, a card on a flashed cell takes the flash's
-colour, and a fighter knocked down tips over onto the floor toward the side they fall to (getting up turns them back).
+colour, and a fighter knocked down goes limp (see above) or tips over onto the floor toward the side they fall to (getting up turns them back).
 The floor flashes with the hits and shows the moves' paths. The effects stand up, in the flat map's blocky mosaic
 look and colours: flames rise from the burning cells as tongues of fire leaning the way the fire spreads, with
 embers over them and a glow on the floor (a burning tile's flames too); with gore on, blood, bone chips and lumps fly

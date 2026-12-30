@@ -175,6 +175,25 @@ describe("the fall (map-3d-ragdoll)", () => {
     expect(up.at(1).tip).toBe(1);
   });
 
+  it('Scenario "Killed as they lay thrown": from the first fall\'s end, held together and off the walls; with no blow it hardly moves', () => {
+    for (const [i, seed] of SEEDS.entries())
+      for (const parts of [i % 5 ? PARTS : ((skirtedFile as unknown as Portrait).parts as Parts)])
+        for (const room of [i % 4 ? ALL : ([0, 0, 0, 0] as Room)]) {
+          const push = WAYS[i % WAYS.length];
+          const first: FallEntry = [push[0] || 1, "heavy", seed, push, true, room];
+          const was = new Fall(parts, FIGURE.height, first).at(Infinity);
+          const lay = was.middle();
+          const south = FOOT + was.carry - FLOOR / 2;
+          const start = new Fall(parts, FIGURE.height, [1, "heavy", seed, push, false, room, first]);
+          for (const [k, q] of Object.entries(was.points)) expect([start.points[k].x, start.points[k].y]).toEqual([q.x, q.y + south]);
+          const f = start.at(Infinity);
+          expect(f.t).toBeLessThanOrEqual(LONGEST);
+          if (room === ALL) expect(stretchOf(f)).toBeLessThan(0.05);
+          const none = new Fall(parts, FIGURE.height, [1, "light", seed, [0, 0], false, room, first]).at(Infinity).middle();
+          expect(Math.hypot(none[0] - lay[0], none[1] - lay[1] - south) / CELL).toBeLessThan(0.1);
+        }
+  });
+
   it('Scenario "A pose past a limit": an elbow bent 150 degrees at the start stays bent, within a limit made wider', () => {
     for (const push of [null, [1, 0]] as const) {
       const f = new Fall({ ...PARTS, stand: { ...PARTS.stand, left_lower_arm: -150 } }, FIGURE.height, how(1, "normal", 5, push as Way | null));
@@ -298,13 +317,18 @@ describe("when a body falls (map-3d-ragdoll)", () => {
   it("Falls from the update it is first in when it was alive before it, and is at rest from the start when not", () => {
     const clock = new FallClock();
     clock.update([], ["a"], 1000);
-    clock.update(["a", "b"], [], 2000);
+    const [one, two]: FallEntry[] = [[1, "heavy", 7, [1, 0], true, [3, 3, 3, 3]], [1, "light", 7, [1, 0], false, [3, 3, 3, 3]]];
+    clock.update([["a", one], ["b", one]], [], 2000);
     expect(clock.since("a", 2500)).toBe(0.5);
     expect(clock.since("b", 2500)).toBe(Infinity);
-    clock.update(["a", "b"], [], 3000);
+    clock.update([["a", one], ["b", one]], [], 3000);
     expect(clock.since("a", 3500)).toBe(1.5); // the same fall
     clock.update([], ["a", "b"], 4000); // undone
-    clock.update(["a"], ["b"], 5000);
+    clock.update([["a", one]], ["a", "b"], 5000); // downed: still alive
     expect(clock.since("a", 5250)).toBe(0.25);
+    clock.update([["a", one]], ["a", "b"], 6000);
+    expect(clock.since("a", 6250)).toBe(1.25);
+    clock.update([["a", two]], ["b"], 7000); // ... then killed: another fall
+    expect(clock.since("a", 7250)).toBe(0.25);
   });
 });

@@ -813,7 +813,9 @@ class MapLayers(Component):
     baselines: dict | None = None  # {name: its baseline in view box units}: the icons' (glyph-icons)
     portraits: dict | None = None  # fighter-portraits: {name: {width, height, palette, rows}}, the 3D cards' pictures
     portrait_of: dict | None = None  # {fighter id: the name of theirs in `portraits`}, the living's and the dead's
-    falls: dict | None = None  # map-3d-ragdoll: {fighter id: (side, force, seed, push, stood, room)}, limp in 3D
+    falls: dict | None = (
+        None  # map-3d-ragdoll: {fighter id: (side, force, seed, push, stood, room[, after])}, limp in 3D
+    )
     lost: dict | None = None  # dismemberment: {fighter id: (harm, over, parts)}, what came off the bodies in `falls`
     light: dict | None = (
         None  # web-dynamic-lighting: the map's light for the client's light pass (layers.light_field())
@@ -893,8 +895,9 @@ class Map(MapLayers):
     (fights.engine.icons.load(): `[class, tag, attrs, dots]`), `baselines` their baselines (icons.baseline()). The
     text then draws those fighters' footprints as blank cells in their label's look (map_text(floor_flag=),
     glyph-icons). `portraits` (fighter-portraits): the portraits of the fighters shown, by name (Portrait.wire()), and
-    `portrait_of` whose each is; `falls` (map-3d-ragdoll) how the bodies with parts fell, `(side, force, seed,
-    push, stood, room)` by fighter id (layers.falls_of()), and `lost` (dismemberment) what came off them, `(harm,
+    `portrait_of` whose each is; `falls` (map-3d-ragdoll) how those with parts fell, `(side, force, seed,
+    push, stood, room)`, and maybe the fall before it, by fighter id (layers.falls_of()), and `lost`
+    (dismemberment) what came off them, `(harm,
     over, parts)` (layers.lost_of()); only the 3D view draws them. `rips` (torn-clothes): what tore the clothes of
     the fighters whose portrait has layers, `(kind, hp, seed, part, side, cell)` each, by fighter id
     (layers.rips_on()), with `tearing` and `shoes_slip`, the settings the 3D view tears them by.

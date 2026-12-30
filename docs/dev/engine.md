@@ -277,13 +277,16 @@ n times (resolve is pure). Object, tileset and map lints live beside it (`lint_o
 
 - **`fell` is status written by the session and read by no rule** (`falls.py`). `falls.recorded()` compares the
   state before and after the turn beside the turn's marks, so a replay and a redo write the same. `side` is there from when
-  a fighter starts lying until they get up; a death adds `force`, `stood`, `push` and `room`. It is recorded, not worked out by the
+  a fighter starts lying until they get up; a death adds `force`, `stood`, `push` and `room`, and so does being downed alive, with `at`. It is recorded, not worked out by the
   screen, because the actor's cell at that moment is gone afterwards.
+- **A living fighter's fall is only for show**: their position never changes. `at` ties it to the cell it was recorded on, so
+  whatever moves them (a crawl, a drag, the host's `place`) ends it with no hook of its own. A blow doesn't; one that kills them there keeps that fall in
+  the death's `after`, as the client starts the body from it. Lying down on one's own turn is no fall.
 - `room` (the free cells on each side) is recorded for the same reason: a map whose walls change later must not move an
   old body. It counts along the row and the column only, so a corner met diagonally can be overlapped, and from the
   one cell in `died_at`, a big creature's too. Open air counts as solid: a body over a hole would float.
-- Who died standing has always lost over half their max HP in that turn, so their `force` is always heavy; light and
-  normal are for the ones killed on the ground.
+- Who died standing (not who was downed) has always lost over half their max HP in that turn, so their `force` is always heavy; light and
+  normal are for the ones downed or killed on the ground.
 - **`lost` (dismemberment) is chosen once, at the death, and recorded whatever the gore flags**: they only hold it back from the
   client (`layers.lost_of()`), so turning them on later shows it, and a replay is the same either way. It takes the turn's
   overkill from `marks.overkills()`, so a death no hit caused has none, and its chances from the fall's own seed, not

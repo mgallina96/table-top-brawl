@@ -75,7 +75,7 @@ export interface Card {
   side: number; // the side a lying card falls to: 1 to the right, -1 to the left
   tag: boolean; // a name tag over them in the side overlay (a body has none)
   stain: Stain | null; // their soil on the picture (map-3d-cards: the gore flag on, acting or not), or none
-  fall: FallEntry | null; // a body that goes limp (map-3d-ragdoll: bodies.ts draws it), or null: the card whole
+  fall: FallEntry | null; // one who goes limp, dead or downed (map-3d-ragdoll: bodies.ts draws it), or null: the card whole
   lost: LostEntry | null; // what came off that body (dismemberment), or nothing
   look: StainLook; // what they bleed
   torn: Torn | null; // what their rips did to their clothes (torn-clothes), or nothing
@@ -93,7 +93,7 @@ export function looksOf(c: Card): unknown[] {
 /** The cards of a node's fighters: the living (standing, or lying when `lying` has them), then the bodies (in
  * `lying`, not living). A fighter in `figures` is their icon over their footprint (a one-cell
  * humanoid's, in `upright`, as tall as a person); the others the person shape. `portraitOf` names their portraits,
- * `falls` how the bodies with parts fell, `lost` what came off them.
+ * `falls` how those with parts fell, `lost` what came off them.
  * `torn` says what their rips did to their clothes. `cells` (the node's cells) give a body its label and colour, and flag the actor (ACTOR: a living fighter's label
  * cell, or any cell of their figure's footprint). With `gore` on each card carries the fighter's soil
  * (bloodied.ts's figureStains(): the living's, a body's as they died; `light`, the floor's tone), the actor's
@@ -128,7 +128,7 @@ export function cardsOf(living: LivingEntry[], lying: LyingEntry[], figures: Fig
       side: fell ? fell[3] || 1 : 1,
       tag: alive,
       stain: soil ? { ...soil, cover } : null,
-      fall: (!alive && falls[key]) || null,
+      fall: (fell && falls[key]) || null,
       lost: (!alive && lost[key]) || null,
       look: lookOf(fell?.[5] ?? looks.get(key)),
       torn: portraitOf[key] ? torn(key) : null,
