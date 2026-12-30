@@ -4,7 +4,7 @@
 //
 // With the picture goes how near the camera each place is, on a net of points: scene.ts bends the picture over it, so the
 // body lies on what holds it up and goes behind what stands before it. No three.js.
-import { mosaic, paintOn, type Cut, type Drawn, type Facet, type Picture } from "./bodies";
+import { lastGarment, mosaic, paintOn, Veil, type Cut, type Drawn, type Facet, type Picture } from "./bodies";
 import { BLEND, dot, smooth, sub, WAIST, type Frame, type Rag, type V } from "./drag";
 import { NET } from "./garments";
 import type { MakeCanvas } from "../ground";
@@ -81,6 +81,8 @@ export function picture(cut: Cut, rag: Rag, over: Arms = new Set()): Seen {
   const digit = new Int8Array(W * H).fill(-1);
   const on = new Int16Array(W * H).fill(-1);
   const deep = new Float32Array(W * H);
+  const veil = new Veil(cut, digit, on);
+  const last = lastGarment(pieces);
   const facets: Facet[] = [];
   const all = [W, H, 0, 0];
   const grid = (p: V): V => {
@@ -108,9 +110,9 @@ export function picture(cut: Cut, rag: Rag, over: Arms = new Set()): Seen {
         if (s < -e || t < -e || (half ? s + t > 1 + e : s > 1 || t > 1)) continue;
         const u = Math.min(p.w - 1, Math.max(0, Math.floor(u0 + s * du)));
         const v = Math.min(p.h - 1, Math.max(0, Math.floor(v0 + t * dv)));
-        const ink = p.px[v * p.w + u];
-        if (ink < 0) continue;
         const q = Y * W + X;
+        const ink = veil.ink(p, q, v * p.w + u, v, p.px[v * p.w + u], cut.darker);
+        if (ink < 0) continue;
         digit[q] = ink;
         on[q] = facets.length;
         deep[q] = o[2] + s * (a[2] - o[2]) + t * (b[2] - o[2]);
@@ -124,7 +126,7 @@ export function picture(cut: Cut, rag: Rag, over: Arms = new Set()): Seen {
     patch(i, [c, b, a], [u + du, v + dv, -du, -dv], true);
   };
   const frames = rag.frames();
-  order(cut, rag, over).forEach((i) => {
+  const piece = (i: number) => {
     const p = pieces[i];
     if (p.garment >= 0) {
       const net = rag.nets[p.garment];
@@ -162,7 +164,11 @@ export function picture(cut: Cut, rag: Rag, over: Arms = new Set()): Seen {
     if (p.hair && chest && frames.head) return strips(frames.head, chest, chest.ry + HAIR / 2, HAIR);
     const place = (u: number, v: number) => grid(put(f, u, v));
     patch(i, [place(0, 0), place(p.w, 0), place(0, p.h)], [0, 0, p.w, p.h], false);
-  });
+  };
+  for (const i of order(cut, rag, over)) {
+    piece(i);
+    if (i === last) veil.drop();
+  }
   return { ...mosaic(cut, digit, on, facets, all, rag.nets.length > 0), near: nearness(cut, on, deep, middle[2]) };
 }
 
@@ -231,16 +237,24 @@ export class DragPicture {
 
   /** The name of the part at a place of the world, by up to `miss` samples off its ink: "" a garment's, null none there. */
   partAt(at: V, miss: number): string | null {
+    return this.placeAt(at, miss)?.name ?? null;
+  }
+
+  /** ... and the T-pose's row that place is on. */
+  placeAt(at: V, miss: number): { name: string; row: number } | null {
     const { side: cut, seen } = this;
     if (!seen) return null;
     const [W, H] = [cut.w * cut.scale, cut.h * cut.scale];
     const [u, v] = onMosaic(cut, at).map((q) => q * cut.scale);
-    let [best, far] = [-1, miss];
+    let [best, far, sample] = [-1, miss, 0];
     for (let y = Math.max(0, Math.floor(v) - miss); y <= Math.min(H - 1, v + miss); y++)
       for (let x = Math.max(0, Math.floor(u) - miss); x <= Math.min(W - 1, u + miss); x++) {
         const d = Math.hypot(x - u, y - v);
-        if (seen.on[y * W + x] >= 0 && d < far) [far, best] = [d, seen.on[y * W + x]];
+        if (seen.on[y * W + x] >= 0 && d < far) [far, best, sample] = [d, seen.on[y * W + x], y * W + x];
       }
-    return best < 0 ? null : cut.pieces[seen.facets[best].piece].name;
+    if (best < 0) return null;
+    const { piece, back } = seen.facets[best];
+    const p = cut.pieces[piece];
+    return { name: p.name, row: p.y + back[3] * ((sample % W) + 0.5) + back[4] * (Math.floor(sample / W) + 0.5) + back[5] };
   }
 }

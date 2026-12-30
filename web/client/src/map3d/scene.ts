@@ -55,20 +55,23 @@ import { Lying } from "../lying";
 import { drawPaths } from "../paths";
 import type { Cell, CellPatch, PlayFrame } from "../protocol";
 import { POOL_PX } from "../onepool";
-import { Body, cutOf, fallAt, type Picture } from "./bodies";
+import { Body, cutOf, fallAt, wornCut, type Picture } from "./bodies";
 import { Bloody, ownBlood, rawEnds } from "./smears";
 import { SIDE } from "./bleeding";
-import { BORDER_PX, borderCanvas, cardCanvas, cardSide, cardsOf, inkAt, LEAN, looksOf, RIM_PX, type Card } from "./cards";
+import { BORDER_PX, borderCanvas, cardCanvas, cardSide, cardsOf, inkAt, LEAN, looksOf, PERSON_CELLS, PORTRAIT_PX, RIM_PX, type Card, type Portrait } from "./cards";
 import { Rag, Room, type V } from "./drag";
 import { DragMesh } from "./dragmesh";
 import { cause, Hand, nearestPart, type Over, type Thing } from "./hand";
 import { Labels, type Label } from "./labels";
 import { BACKGROUND, FLOOR_DPR, Level3D, ONES, Quads, UNIT, canvasTexture, litMaterial, make, type CallEntry, type SceneData, type Stage } from "./level";
 import { FLOOR_DPR_STACKED, GHOST, SILHOUETTE, STACKED, STOREY, Turn, cellSet, dimOf, heightOf, overhead, roofed, stairHeight, veilOf } from "./levels";
+import { LooseShoe } from "./loose";
 import { cardAt, flashAt, lungeAt, motionOn, type CardMotion, type Place } from "./moves";
 import { groundAt } from "./grab";
-import { FallClock, FLOOR, partsOff } from "./ragdoll";
+import { CELL, FallClock, FLOOR, partsOff } from "./ragdoll";
+import { FEET, Fit, flightOf, settled, Shoes } from "./shoes";
 import type { Solids } from "./solids";
+import { clothesOf, goneOf, knockedOff, SLIP, type Clothes, type Torn } from "./tears";
 import { MAX_VFX } from "./vfx/arc";
 import type { Rising } from "./vfx/shots";
 import { FOV, TILT, Transition, foldAt, poseAt, type Fold, type Layout, type Pose, type Toward } from "./morph";
@@ -105,6 +108,7 @@ const DROP_FAT = 1.3; // a dragged body's drop in the air, times its spot's radi
 const FLATTENED = 0.01; // a dragged body's heights, in the tactical transition: down to this share of them
 const NEAR_FROM = 0.999; // the sheet read texel for pixel from this morph shape on (the end, held through the handoff)
 const LINE_ALPHA = 0.8; // a ghost's line down to the level shown: its opacity
+const SHOE_TOP = 4; // the hand has a body by the shoe from so many of the parts' pixels over its line
 const MISS = 6; // a body is taken by a press up to this many of its picture's pixels off its ink
 const HOVER_Y = 0.012; // the hovered cell's outline: just over the floor
 export const HOVER_INK = "#d7e3ee";
@@ -197,6 +201,7 @@ interface Standing {
   tag: THREE.Object3D | null; // the name tag's anchor (the side overlay's; a body has none): over the card, lying too
   topStand: THREE.Vector3; // over the head of the standing card (in the body's frame): the tag's place, a callout's
   top: THREE.Vector3; // ... and where that is now (the card may lie)
+  clothes: Clothes | null; // as their rips left them (null: whole, or a portrait with no layers)
   fallen: Body | null; // a body gone limp, or going (map-3d-ragdoll): its picture is drawn again as it falls
   border: THREE.Mesh | null; // a portrait's border in its side's colour (the side overlay's)
   pieces: Plate[]; // what came off the body
@@ -261,6 +266,7 @@ export class Scene3D implements Stage {
   /** The grab mode's hand (map-3d-drag): the map's, which outlives the scene. */
   hand = new Hand();
   private rooms = new WeakMap<Solids, Map<number, Room>>(); // what stands on a level, by the cell's side in a body's units
+  private loose = new Map<string, LooseShoe>(); // the shoes that came off (torn-clothes), by the fighter's key and the foot
   private mouse: [number, number] = [0, 0]; // while a body is held, on the canvas (CSS pixels)
   /** The effect clock at `now` (Player.clock()): the effects' layers, the embers and the shots run on it. */
   clock: (now: number) => number = (now) => now;
@@ -639,6 +645,7 @@ export class Scene3D implements Stage {
    * every display frame): a turn changes two or three (the actor's soil, a wound), and a picture takes ms to draw. */
   private setCards(): void {
     const everyone = this.cardsNow();
+    const stood = new Set(this.standing.map((s) => s.card.key)); // before: a shoe of theirs that goes now is seen to fly
     const cards = everyone.map((c) => c.card);
     const icons = Object.assign({}, ...this.storeys.map((s) => s.data?.icons)) as SceneData["icons"];
     const portraits = Object.assign({}, ...this.storeys.map((s) => s.data?.portraits)) as SceneData["portraits"];
@@ -664,12 +671,14 @@ export class Scene3D implements Stage {
     }
     everyone.forEach(({ z }, i) => (this.standing[i].z = z));
     this.setDragged();
+    this.setLoose(stood);
     this.canvas.dataset.cards = cards.map((c) => [c.key, c.w.toFixed(2), c.h.toFixed(2), c.lying ? 1 : 0, c.tag ? c.label : ""].join(":")).join(";");
     this.canvas.dataset.portraits = cards.flatMap((c) => (c.portrait ? [`${c.key}=${c.portrait}`] : [])).join(";");
     this.canvas.dataset.borders = this.standing.flatMap((s) => (s.border ? [s.card.key] : [])).join(";"); // bordered, not filled
     this.canvas.dataset.sides = sideOverlay ? "1" : "0";
     this.canvas.dataset.soil = cards.flatMap((c) => (c.stain ? [`${c.key}=${stainKey(c.stain)}`] : [])).join(";");
     this.canvas.dataset.lost = this.standing.flatMap((s) => (s.pieces.length ? [`${s.card.key}=${s.pieces.map((p) => p.picture.loose!.root).join(",")}`] : [])).join(";");
+    this.canvas.dataset.torn = this.standing.flatMap((s) => (s.clothes ? [`${s.card.key}=${goneOf(s.clothes)}`] : [])).join(";");
     this.canvas.dataset.actor = cards.find((c) => c.actor)?.key ?? "";
     this.canvas.dataset.chest = cards.flatMap((c) => (c.label.trim() && !(c.portrait && portraits?.[c.portrait]) ? [`${c.key}=${c.label.trim()}`] : [])).join(";");
     this.pose(performance.now());
@@ -679,7 +688,7 @@ export class Scene3D implements Stage {
   private cardsNow(): { card: Card; z: number }[] {
     const out: { card: Card; z: number }[] = [];
     for (const { data: d, grid, z } of this.storeys)
-      if (d) for (const card of cardsOf(d.living, [...d.lying, ...d.covered], d.figures, (c, r) => grid.at(c, r), d.gore, !!d.wet?.light, d.upright, d.portraitOf, d.falls, d.lost, [d.mostCovered, d.spareFace])) out.push({ card, z }); // the cells as patched
+      if (d) for (const card of cardsOf(d.living, [...d.lying, ...d.covered], d.figures, (c, r) => grid.at(c, r), d.gore, !!d.wet?.light, d.upright, d.portraitOf, d.falls, d.lost, [d.mostCovered, d.spareFace], (key) => this.tornOf(key, d))) out.push({ card, z }); // the cells as patched
     if (!this.leveled) return out;
     // one card a fighter, on whichever level they live
     const alive = new Set(out.filter((c) => c.card.tag).map((c) => c.card.key));
@@ -689,6 +698,66 @@ export class Scene3D implements Stage {
       seen.add(card.key);
       return true;
     });
+  }
+
+  /** What a fighter's rips on a level's node, and the hand, did to their clothes (null: nothing). */
+  private tornOf(key: string, d: SceneData): Torn | null {
+    const [rips, bare] = [d.rips?.[key] ?? [], this.hand.bare(key)];
+    if (!rips.length && !bare[0] && !bare[1]) return null;
+    return { rips, tearing: d.tearing, slip: d.shoesSlip, gore: d.gore, bare };
+  }
+
+  /** The shoes that came off (torn-clothes): a hit's by the rips of each level, on the one whose cell they name, whoever wore
+   * it; the hand's by the bodies it moved. One of a fighter in `stood` that wasn't off flies, any other lies there. */
+  private setLoose(stood: Set<string>): void {
+    const kept = new Map<string, LooseShoe>();
+    const keep = (id: string, z: number, own: boolean, made: () => LooseShoe | null) => {
+      const had = this.loose.get(id);
+      const shoe = had && had.z === z && had.own === own ? had : made();
+      if (shoe) kept.set(id, shoe);
+    };
+    const looks = {
+      texture: (c: HTMLCanvasElement) => this.texture(c),
+      material: (map: THREE.Texture) => this.material(map, CARD_LEAST, { transparent: true, side: THREE.DoubleSide }),
+    };
+    const scale = (p: Portrait) => (PERSON_CELLS / cardSide(p)) * (PORTRAIT_PX / p.parts!.scale);
+    for (const { data: d, z } of this.storeys) {
+      for (const [key, rips] of Object.entries(d?.rips ?? {})) {
+        const portrait = d!.portraits[d!.portraitOf[key]];
+        const torn: Torn = { rips, tearing: d!.tearing, slip: d!.shoesSlip, gore: d!.gore, bare: [false, false] };
+        knockedOff(portrait, torn, key).forEach((off, i) => {
+          if (!off?.cell) return;
+          const id = `${key}/${FEET[i]}`;
+          keep(`${id}#${off.seed}`, z, true, () => {
+            const room = this.roomOf(z, 1 / CELL);
+            const shoe = room && flightOf(off, i, room);
+            if (!room || !shoe) return null;
+            const flies = stood.has(key) && !this.turn;
+            // as it was on the foot when it went: what came after isn't on it
+            const then = clothesOf(portrait, { ...torn, rips: rips.slice(0, rips.findIndex((r) => r[2] === off.seed) + 1) }, key, this.standing.find((s) => s.card.key === key)?.card.look)!;
+            return new LooseShoe(id, z, flies ? shoe : settled(shoe, room), room, true, then, scale(portrait), looks);
+          });
+        });
+      }
+    }
+    for (const s of this.standing)
+      for (const { thing } of s.dragged)
+        thing.shoes?.off.forEach((shoe, i) => {
+          if (!shoe || !s.clothes || s.clothes.knocked[i]) return;
+          keep(`${thing.id}/${FEET[i]}`, thing.z, false, () => new LooseShoe(`${s.card.key}/${FEET[i]}`, thing.z, shoe, thing.rag.room, false, s.clothes!, scale(s.clothes!.own.portrait), looks));
+        });
+    for (const [id, shoe] of this.loose) if (kept.get(id) !== shoe) this.drop(shoe.mesh);
+    for (const shoe of kept.values()) if (!shoe.mesh.parent) this.scene.add(shoe.mesh);
+    this.loose = kept;
+    this.canvas.dataset.shoes = [...kept.values()].map((s) => s.hook).join(";");
+  }
+
+  /** A display frame of the shoes that fly: whether any did. */
+  private stepLoose(now: number): boolean {
+    let moving = false;
+    for (const shoe of this.loose.values()) moving = shoe.step(now) || moving;
+    if (moving) this.canvas.dataset.shoes = [...this.loose.values()].map((s) => s.hook).join(";");
+    return moving;
   }
 
   /** The labels: each card's name tag (the side overlay's: stand() makes the anchors only then), then each callout (labels.ts: the page's text over the canvas). */
@@ -724,10 +793,12 @@ export class Scene3D implements Stage {
 
   private stand(card: Card, d: Pick<SceneData, "icons" | "portraits" | "sideOverlay">, looks: string): Standing {
     const portrait = card.portrait ? d.portraits[card.portrait] : undefined;
-    const cut = card.fall ? cutOf(portrait) : null;
+    const whole = card.fall ? cutOf(portrait) : null;
+    const clothes = clothesOf(portrait, card.torn, card.key, card.look);
+    const cut = whole && wornCut(whole, clothes);
     const fallen = cut ? new Body(cut, card.fall!, card.key, card.stain, make, d.sideOverlay, card.lost, card.look) : null;
     fallen?.draw(this.falling.since(card.key, performance.now()));
-    const picture = fallen?.canvas ?? cardCanvas(card, d.icons, make, d.portraits);
+    const picture = fallen?.canvas ?? cardCanvas(card, d.icons, make, d.portraits, clothes);
     const [cx, cz] = [card.cell[0] + card.size / 2, card.cell[1] + card.size / 2];
     const px = card.w / (portrait ? cardSide(portrait) : picture.width); // a pixel of the picture, in cells
     // a portrait's arm held up reaches over the card's height
@@ -774,7 +845,7 @@ export class Scene3D implements Stage {
       return { picture: of, shadow, ...own };
     });
     this.scene.add(body);
-    return { card, z: 0, fallen, border, pieces, dragged: [], shades: [], line: null, ghost: false, hidden: false, looks, body, mesh, picture, feet, marker, tag, topStand, top: topStand.clone(), litAt: `${cx},${cz}` };
+    return { card, z: 0, clothes, fallen, border, pieces, dragged: [], shades: [], line: null, ghost: false, hidden: false, looks, body, mesh, picture, feet, marker, tag, topStand, top: topStand.clone(), litAt: `${cx},${cz}` };
   }
 
   /** A picture as a card's plane, `box` on it (`px` cells a pixel), with its `outline` behind it. */
@@ -923,6 +994,17 @@ export class Scene3D implements Stage {
       this.silhouette(s, shaded ? this.fold.fade : 0);
       if (shaded) silhouettes.push(card.key);
       places.push(`${card.key}:${s.body.position.x.toFixed(3)},${y.toFixed(3)},${s.body.position.z.toFixed(3)},${(side * share).toFixed(2)},${flash ? flash[0] : ""}`);
+    }
+    for (const shoe of this.loose.values()) {
+      const on = this.storeys[shoe.z]?.drawn;
+      shoe.place(heightOf(shoe.z, this.at));
+      shoe.mesh.visible = !!on && !on.resting && this.fold.fade > 0;
+      if (!on) continue;
+      const { uniforms } = shoe.mesh.material;
+      [uniforms.mul.value, uniforms.scr.value] = [on.mul, on.scr];
+      (uniforms.cells.value as THREE.Vector2).set(Math.max(1, this.level.cols), Math.max(1, this.level.rows));
+      uniforms.dim.value = dimOf(shoe.z, this.at);
+      uniforms.veil.value = veilOf(shoe.z, this.at) * this.fold.fade; // the flat map has none
     }
     for (const { drawn, z } of this.storeys) if (drawn) this.hand.smears.level(z).bled(drawn.bled);
     this.canvas.dataset.falls = this.standing.flatMap((s) => (s.fallen ? [`${s.card.key},${s.fallen.still ? "rest" : "running"}`] : [])).join(";");
@@ -1450,6 +1532,7 @@ export class Scene3D implements Stage {
     }
     moved = this.stepLevels(now) || moved;
     moved = this.stepDragged(now) || moved;
+    moved = this.stepLoose(now) || moved;
     // map-3d-motion: the cards while a motion plays (and once at its end), a turn; then the effects (map-3d-vfx)
     const t = this.motionTime(now);
     const turning = this.lying.moving(now) || this.standing.some((s) => s.fallen && !s.fallen.still);
@@ -1541,6 +1624,7 @@ export class Scene3D implements Stage {
     const { held } = this.hand;
     const moving = this.hand.frame(now, held ? this.overAt(held.z) : () => null);
     if (!moving) return false;
+    if (this.hand.shed) this.setCards(); // that foot is bare now, and a shoe more flies
     for (const s of this.standing) for (const d of s.dragged) d.paint(this.hand.rank(d.thing));
     this.canvas.dataset.dragged = this.hand.hook();
     return true;
@@ -1593,9 +1677,12 @@ export class Scene3D implements Stage {
     if (!thing) return false;
     const dragged = hit.dragged ?? this.draggedOf(s, body, thing);
     const place = inUnits(at, thing.unit);
-    const name = dragged.picture.partAt(place, MISS);
+    const on = dragged.picture.placeAt(place, MISS);
+    const name = on?.name ?? null;
+    const line = body.whole.portrait.parts!.shoes?.from ?? Infinity;
+    const shoe = on?.name.endsWith("lower_leg") && on.row >= line - SHOE_TOP ? FEET.findIndex((side) => on.name.startsWith(side)) : -1;
     this.mouse = [x, y];
-    this.hand.take(thing, name || nearestPart(thing.rag, place, name === ""), place, lifting, this.overAt(thing.z));
+    this.hand.take(thing, name || nearestPart(thing.rag, place, name === ""), place, lifting, this.overAt(thing.z), shoe);
     if (!hit.dragged) s.dragged.push(dragged);
     this.setDragged();
     this.touch();
@@ -1616,7 +1703,10 @@ export class Scene3D implements Stage {
     const rag = new Rag(fall, from, room, loose, this.lift([cell[0], cell[1], s.z]) / unit);
     const own = loose ? `${key}/${loose.root}` : key;
     const blood = this.bloodOf(s, body, rag, unit, own);
-    return { key, piece, blood, id: own, cause: cause(body.entry, body.lost ?? undefined)!, z: s.z, unit, rag, order: 0 };
+    const { shoes: worn, layers } = body.whole.portrait.parts!;
+    const slip = this.storeys[s.z]?.data?.shoesSlip ?? SLIP;
+    const shoes = worn && layers ? new Shoes(new Fit(worn.fit ?? 1, key, s.clothes?.bare), slip) : null;
+    return { key, piece, blood, shoes, id: own, cause: cause(body.entry, body.lost ?? undefined)!, z: s.z, unit, rag, order: 0 };
   }
 
   /** What a body taken for the first time carries of its own blood (map-3d-smears); null with the gore off. */

@@ -19,6 +19,8 @@ import type { MakeCanvas } from "../ground";
 import type { LivingEntry, LyingEntry } from "../lying";
 import type { Cell } from "../protocol";
 import { soilCard, type Box, type Mosaic } from "./cardsoil";
+import { digitOf } from "./inks";
+import { clothesOf, type Clothes, type Torn } from "./tears";
 import { Fall, FLOOR, type FallEntry, type LostEntry, type Parts } from "./ragdoll";
 
 export const LEAN = 20; // degrees a standing card leans back from upright (upright it looks squashed from up here)
@@ -36,8 +38,8 @@ export const CHEST_FONT = '"Fira Code", monospace'; // the screen's font, bold
 export const PORTRAIT_PX = 2; // a portrait's pixel, in the card canvas's (128 rows: 256 px; 96, the first ones: a person's 192)
 export const BORDER_PX = 8; // a portrait's border in the side overlay, outside its rim: this wide, in the same pixels
 
-/** A portrait: palette-indexed pixels, a row a string, a digit a pixel (portraits.py: 0 to 9, then a to v)
- * and "." for nothing. */
+/** A portrait: palette-indexed pixels, a row a string, a digit a pixel (portraits.py: 0 to 9, a to z,
+ * then A to Z) and "." for nothing. */
 export interface Portrait {
   width: number;
   height: number;
@@ -46,9 +48,6 @@ export interface Portrait {
   raised?: number; // how many of the rows are above the head (an arm held up): they don't count in the fighter's size
   parts?: Parts; // the body in parts (map-3d-ragdoll): how it falls when they are killed
 }
-
-/** The palette's number of a portrait's digit. */
-export const digitOf = (digit: string): number => parseInt(digit, 36);
 
 /** The person shape: every fighter with no portrait and no icon, in their side's colour. */
 export const PERSON: IconShape[] = [
@@ -79,30 +78,32 @@ export interface Card {
   fall: FallEntry | null; // a body that goes limp (map-3d-ragdoll: bodies.ts draws it), or null: the card whole
   lost: LostEntry | null; // what came off that body (dismemberment), or nothing
   look: StainLook; // what they bleed
+  torn: Torn | null; // what their rips did to their clothes (torn-clothes), or nothing
   actor: boolean; // the acting fighter (their cell flagged ACTOR): marked, soil kept
 }
 
 /** A cell of the node's cells by column and row (none outside them). */
 export type CellAt = (col: number, row: number) => Cell | null | undefined;
 
-/** What a card's picture depends on: a card with the same looks has the same picture (scene.ts's rebuild key). */
+/** What a card's picture depends on (of a rip, not the cell it names): a card with the same looks has the same picture (scene.ts's rebuild key). */
 export function looksOf(c: Card): unknown[] {
-  return [c.key, c.size, c.w, c.h, c.colour, c.label, c.icon, c.portrait, c.tag, c.stain ? [stainKey(c.stain), c.stain.cover] : "", c.fall, c.lost && [c.lost, c.look]];
+  return [c.key, c.size, c.w, c.h, c.colour, c.label, c.icon, c.portrait, c.tag, c.stain ? [stainKey(c.stain), c.stain.cover] : "", c.fall, c.lost && [c.lost, c.look], c.torn && [{ ...c.torn, rips: c.torn.rips.map((r) => r.slice(0, -1)) }, c.look]];
 }
 
 /** The cards of a node's fighters: the living (standing, or lying when `lying` has them), then the bodies (in
  * `lying`, not living). A fighter in `figures` is their icon over their footprint (a one-cell
  * humanoid's, in `upright`, as tall as a person); the others the person shape. `portraitOf` names their portraits,
  * `falls` how the bodies with parts fell, `lost` what came off them.
- * `cells` (the node's cells) give a body its label and colour, and flag the actor (ACTOR: a living fighter's label
+ * `torn` says what their rips did to their clothes. `cells` (the node's cells) give a body its label and colour, and flag the actor (ACTOR: a living fighter's label
  * cell, or any cell of their figure's footprint). With `gore` on each card carries the fighter's soil
  * (bloodied.ts's figureStains(): the living's, a body's as they died; `light`, the floor's tone), the actor's
  * included (the flat map draws theirs clean, the 3D view doesn't), painted as `cover` has it. */
-export function cardsOf(living: LivingEntry[], lying: LyingEntry[], figures: FigureEntry[], cells: Cell[][] | CellAt, gore = false, light = false, upright: string[] = [], portraitOf: Record<string, string> = {}, falls: Record<string, FallEntry> = {}, lost: Record<string, LostEntry> = {}, cover?: Cover): Card[] {
+export function cardsOf(living: LivingEntry[], lying: LyingEntry[], figures: FigureEntry[], cells: Cell[][] | CellAt, gore = false, light = false, upright: string[] = [], portraitOf: Record<string, string> = {}, falls: Record<string, FallEntry> = {}, lost: Record<string, LostEntry> = {}, cover?: Cover, torn: (key: string) => Torn | null = () => null): Card[] {
   const at: CellAt = typeof cells === "function" ? cells : (c, r) => cells[r]?.[c];
   const figs = new Map(figures.map((f) => [f[3], f]));
   const down = new Map(lying.map((e) => [e[2], e]));
   const stains = gore ? figureStains(living, lying, light) : new Map<string, Stain>();
+  const looks = new Map(living.map((e) => [e[2], e[4]]));
   const flagged = (c: number, r: number) => !!((at(c, r)?.[3] ?? 0) & ACTOR);
   const out: Card[] = [];
   const card = (key: string, col: number, row: number, colour: string, label: string, alive: boolean): Card => {
@@ -129,7 +130,8 @@ export function cardsOf(living: LivingEntry[], lying: LyingEntry[], figures: Fig
       stain: soil ? { ...soil, cover } : null,
       fall: (!alive && falls[key]) || null,
       lost: (!alive && lost[key]) || null,
-      look: lookOf(fell?.[5]),
+      look: lookOf(fell?.[5] ?? looks.get(key)),
+      torn: portraitOf[key] ? torn(key) : null,
       actor,
     };
   };
@@ -148,11 +150,21 @@ export function cardsOf(living: LivingEntry[], lying: LyingEntry[], figures: Fig
 }
 
 /** A portrait's picture, square: PORTRAIT_PX canvas pixels to each of its own, over a black rim that has RIM_PX round
- * the longer side, centred, its last row at the bottom (the rim under it). Each pixel is filled whole, never scaled. */
-function portraitCanvas(p: Portrait, make: MakeCanvas): HTMLCanvasElement {
+ * the longer side, centred, its last row at the bottom (the rim under it). Each pixel is filled whole, never scaled.
+ * `clothes`: as its rips left them, inside the rim it always has (torn-clothes). */
+function portraitCanvas(p: Portrait, make: MakeCanvas, clothes: Clothes | null): HTMLCanvasElement {
   const canvas = make(portraitSide(p), portraitSide(p));
   fillPortrait(canvas, p, 0, RIM_PX, () => "#000");
-  fillPortrait(canvas, p, 0, 0, (digit) => p.palette[digitOf(digit)]);
+  if (!clothes) fillPortrait(canvas, p, 0, 0, (digit) => p.palette[digitOf(digit, p.palette.length)]);
+  else {
+    const g = canvas.getContext("2d")!;
+    const [x0, y0] = cornerOf(p);
+    clothes.standing().forEach((v, i) => {
+      if (v < 0) return;
+      g.fillStyle = `#${clothes.inks[v].toString(16).padStart(6, "0")}`;
+      g.fillRect(x0 + (i % p.width) * PORTRAIT_PX, y0 + Math.floor(i / p.width) * PORTRAIT_PX, PORTRAIT_PX, PORTRAIT_PX);
+    });
+  }
   return canvas;
 }
 
@@ -240,11 +252,12 @@ function shapeCanvas(c: Card, shapes: IconShape[] | null, make: MakeCanvas): HTM
 
 /** A card's picture: the fighter's portrait (`portraits`), else their icon (`icons`' shapes), else the person shape;
  * then its chest label (chestLabel(); none on a portrait) and its soil (`stain`, seeded by the fighter's key) round it,
- * both over the ink only. */
-export function cardCanvas(c: Card, icons: Record<string, IconShape[]>, make: MakeCanvas, portraits: Record<string, Portrait> = {}): HTMLCanvasElement {
+ * both over the ink only.
+ * `clothes`: as their rips left them, worked out already. */
+export function cardCanvas(c: Card, icons: Record<string, IconShape[]>, make: MakeCanvas, portraits: Record<string, Portrait> = {}, clothes?: Clothes | null): HTMLCanvasElement {
   const portrait = c.portrait ? portraits[c.portrait] : undefined;
   const shapes = (c.icon && icons[c.icon]) || null;
-  const canvas = portrait ? portraitCanvas(portrait, make) : shapeCanvas(c, shapes, make);
+  const canvas = portrait ? portraitCanvas(portrait, make, clothes === undefined ? clothesOf(portrait, c.torn, c.key, c.look) : clothes) : shapeCanvas(c, shapes, make);
   const g = canvas.getContext("2d")!;
   const { width, height } = canvas;
   const plate = portrait ? null : chestLabel(g, width, height, c);

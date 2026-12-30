@@ -4,17 +4,16 @@
 //
 // The shades are the approved prototype's dark reds for plain blood; any other material, or a colour of their own, has
 // the same shades of its own ink (bloodied.ts's paletteOf()). Only what bleeds blood has a bone.
-import { paletteOf, type StainLook } from "../bloodied";
+import type { StainLook } from "../bloodied";
 import type { Cut, Stains } from "./bodies";
 import { RIM_PX } from "./cards";
+import { shadesOf } from "./inks";
 import { BONES, chances, HALF, waistOf, type LostEntry } from "./ragdoll";
-import { rgbaOf } from "./vfx/arc";
 
 export const OUT = RIM_PX + 2; // a part's stains reach this far outside it: the rim's
 const DRAWN = 8 / 3; // the parts' pixels to one of the fall's units in the portrait the sizes below were settled on
 const FLESH = [0x4a0a0a, 0x7a1212, 0x9c1c18, 0x6a0d0d];
 const POOL = [0x6a0d0d, 0x7a1212, 0x560a0a, 0x8a1616];
-const MIDTONE = 0x7a; // the red of the middle shade: the others are shares of it
 const [BONE, MARROW] = [0xe0d3b4, 0xb89a80];
 const WIDE = { half: 99, leg: 11, head: 9, arm: 8 }; // half the limb's width at the cut, at most (the torso beside it stays)
 const SLANT = { half: 0.7, limb: 0.9 }; // a blade's: from minus half of it to half of it
@@ -23,13 +22,6 @@ const DEEP = 7; // the flesh reaches this far in from the edge
 const SPLASH = { clean: 9, torn: 16 }; // the spots past it, this much further
 const JUT = 5; // a torn bone sticks out this far
 const THICK = 2; // ... and is this thick, on each side of the limb's middle
-
-/** Shades as 0xRRGGBB for that look: the reds given, or the same shares of its own ink. */
-function shadesOf(look: StainLook, reds: number[]): number[] {
-  if (look.mat === "blood" && !look.colour) return reds;
-  const ink = rgbaOf(paletteOf(look).ink).slice(0, 3);
-  return reds.map((red) => ink.reduce((c, v) => (c << 8) | Math.min(255, Math.round((v * 255 * (red >> 16)) / MIDTONE)), 0));
-}
 
 /** The four shades of a pool of that look. */
 export const poolShades = (look: StainLook): number[] => shadesOf(look, POOL);

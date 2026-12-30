@@ -7,6 +7,7 @@
 // body is on, and `unit` of them to one of the body's own units.
 import { dot, STEP, sub, type Rag, type Room, type V } from "./drag";
 import { Smears, type Bloody } from "./smears";
+import type { Shoes } from "./shoes";
 import { BONES, HALF, type FallEntry, type LostEntry } from "./ragdoll";
 
 const LATE = 0.034; // the most of a frame's time that is stepped (s): a late one slows the bodies, they never jump
@@ -26,6 +27,7 @@ export interface Thing {
   unit: number; // one of its units, in cells
   rag: Rag;
   order: number; // the later taken, the higher
+  shoes: Shoes | null; // the shoes on its feet (torn-clothes; null: its portrait has none, or the feet are elsewhere)
   blood: Bloody | null; // what it bleeds and wipes up (map-3d-smears; null: nothing, the gore is off)
 }
 
@@ -58,6 +60,7 @@ export class Hand {
   readonly smears = new Smears();
   held: Thing | null = null;
   lifting = false;
+  shed = false; // a shoe came off in the last frame: its fighter's pictures are to be made again
   private off: [number, number] = [0, 0]; // from the mouse's point to the hand's
   private top = 0;
   private owed = 0; // time not stepped yet (s)
@@ -72,17 +75,25 @@ export class Hand {
     return this.things.values();
   }
 
+  /** The fighter's feet whose shoes the hand shook off, the left and the right. */
+  bare(key: string): [boolean, boolean] {
+    const all = this.of(key).map((t) => t.shoes?.bare ?? [false, false]);
+    return [all.some((b) => b[0]), all.some((b) => b[1])];
+  }
+
   /** How many were taken before `thing`, of those moved: what was taken later is drawn over them. */
   rank(thing: Thing): number {
     return [...this.things.values()].filter((t) => t.order < thing.order).length;
   }
 
-  /** `thing` taken by its part `name` at the place `at` (its own units), the mouse over `over`. */
-  take(thing: Thing, name: string, at: V, lifting: boolean, over: Over): void {
+  /** `thing` taken by its part `name` at the place `at` (its own units), the mouse over `over`; `shoe`: the foot it has it
+   * by the shoe of (-1: neither's). */
+  take(thing: Thing, name: string, at: V, lifting: boolean, over: Over, shoe = -1): void {
     this.release();
     this.things.set(thing.id, thing);
     thing.order = ++this.top;
     thing.rag.take(name, at);
+    if (thing.shoes) thing.shoes.by = shoe;
     [this.held, this.lifting] = [thing, lifting];
     const [x, y, z] = thing.rag.hand.map((v) => v * thing.unit);
     const p = over(y);
@@ -138,13 +149,16 @@ export class Hand {
   frame(now: number, over: Over): boolean {
     this.owed = Math.min(LATE, this.owed + Math.max(0, now - (this.was ?? now)) / 1000);
     this.was = now;
-    const moving = [...this.things.values()].filter((t) => t.rag.awake);
+    const moving = [...this.things.values()].filter((t) => t.rag.awake || t.shoes?.flying);
+    this.shed = false;
     const wet = this.smears.live;
     for (; this.owed >= STEP; this.owed -= STEP) {
       if (this.held) this.follow(over);
       for (const t of moving) {
         t.rag.step();
         t.blood?.step();
+        if (t.rag.awake && !t.rag.over && t.shoes?.step(t.rag.p, t.unit, STEP, this.held === t)) this.shed = true;
+        t.shoes?.fly(t.rag.room, STEP);
       }
       this.smears.step();
     }

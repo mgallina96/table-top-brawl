@@ -15,16 +15,22 @@
 // seeded by the fighter, and each stained pixel is put on the part it covers (a rim's pixel on the part it rims). From
 // then on a pose shows the stain where the part is: nothing slides, and what an arm hid at the start stays clean.
 //
+// Torn clothes (torn-clothes) are pieces with other ink (tears.ts, wornCut()): a hole in a part shows what is under it as its own
+// ink, one in what hangs (HOLE) shows what is drawn behind it, or the garment's dark inside. A portrait with layers keeps the
+// thighs under its skirt, and drops them only once the skirt is drawn, but for what its holes show.
+//
 // What a kill took off (dismemberment) has pictures of its own, each on a small canvas that follows its piece over the
 // body's grid, and the body's is drawn without it; the raw ends are stains as the rest (wounds.ts), the blood on the
 // floor a picture more (bleeding.ts).
 import { BLOOD, stained, type Stain, type StainLook } from "../bloodied";
 import type { MakeCanvas } from "../ground";
-import { BORDER_PX, bodyRows, digitOf, PORTRAIT_PX, portraitMosaic, portraitSide, RIM_PX, type Portrait } from "./cards";
+import { BORDER_PX, bodyRows, PORTRAIT_PX, portraitMosaic, portraitSide, RIM_PX, type Portrait } from "./cards";
 import { soilCard } from "./cardsoil";
+import { darkerOf, numbersOf } from "./inks";
 import { NET, type Garment, type Net, type NetPoint } from "./garments";
 import { Bleeding, placeOf, type Spot } from "./bleeding";
 import { chances, Fall, FLOOR, HALF, partsOff, type Back, type FallEntry, type Loose, type LostEntry, type Pose } from "./ragdoll";
+import { BELT, HOLE, type Clothes } from "./tears";
 import { OUT, poolShades, wounded, type Slash } from "./wounds";
 
 /** The mosaic a body is drawn on, for a figure FLOOR pixels tall (a taller one's grows with it), and the place on it of the figure's foot: room for the
@@ -35,11 +41,10 @@ const [WIDE, TALL, FOOT_X, FOOT_Y] = [290, 210, 145, 154];
 const LEGS = ["left_lower_leg", "left_upper_leg", "right_lower_leg", "right_upper_leg"];
 const ARMS = ["left_lower_arm", "left_upper_arm", "right_lower_arm", "right_upper_arm"];
 const ABOVE = [...ARMS, "head"];
+export { darkerOf };
 export const PIXEL = PORTRAIT_PX;
 const RIM = RIM_PX / PIXEL; // the rim and the border, in the mosaic's pixels
 const EDGE = RIM + BORDER_PX / PIXEL;
-const [DARKER, LESS] = [0.86, 0.03]; // a shadow's light (OKLab's), of the colour's: this much of it, less this
-const TINT = 8; // how much a colour's tint counts against its light when its darker one is looked for
 const HID = 0.6; // a skirt hides at most this share of an upper leg,
 const HIDDEN = 2 / 3; // ... and this share of what lies above its hem: the rest may show as it swings
 
@@ -59,6 +64,8 @@ export interface Piece {
   w: number;
   h: number;
   px: Int8Array;
+  veiled?: [from: number, to: number]; // its rows a skirt hides, unless they are seen through a hole (a portrait with layers)
+  inside?: Int8Array; // a torn garment's own ink, whole: a hole with nothing behind it is that, dark
 }
 
 /** Each piece's stains: a colour (0xRRGGBB + 1; 0: clean) by its pixels, OUT more on every side. */
@@ -89,35 +96,89 @@ export function cutOf(portrait: Portrait | undefined): Cut | null {
   let cut = cuts.get(portrait);
   if (cut) return cut;
   const size = bodyRows(portrait) / FLOOR;
+  const colours = portrait.palette.length;
   const garments = portrait.parts.garments ?? [];
+  const layered = !!portrait.parts.layers;
+  const belt = Math.min(...garments.filter((g) => g.closed).map((g) => g.y)) + BELT;
   const part = (name: string, from: Back["pieces"] = portrait.parts!.pieces): Piece => {
     const arm = name.endsWith("arm");
-    const p: Piece = { name, garment: -1, arm, layer: LEGS.includes(name) ? "leg" : "body", ...read(from[name]) };
-    if (name.endsWith("upper_leg")) p.px.fill(-1, 0, hidden(p, garments) * p.w);
+    const p: Piece = { name, garment: -1, arm, layer: LEGS.includes(name) ? "leg" : "body", ...read(from[name], colours) };
+    if (name.endsWith("upper_leg")) {
+      const rows = hidden(p, garments);
+      if (layered && rows > 0) p.veiled = [0, rows];
+      else p.px.fill(-1, 0, rows * p.w);
+    }
+    if (layered && name === "torso" && belt < p.y + p.h) p.veiled = [Math.max(0, belt - p.y), p.h];
     return p;
   };
   const worn = (behind: boolean) =>
-    garments.flatMap((g, i): Piece[] => (!!g.behind === behind ? [{ name: "", garment: i, arm: false, layer: behind ? "leg" : "garment", ...read(g) }] : []));
+    garments.flatMap((g, i): Piece[] => (!!g.behind === behind ? [{ name: "", garment: i, arm: false, layer: behind ? "leg" : "garment", ...read(g, colours) }] : []));
   const pieces = [...worn(true), ...LEGS.map((n) => part(n)), part("torso"), ...worn(false), ...ABOVE.map((n) => part(n))];
   const inks = portrait.palette.map((c) => parseInt(c.slice(1), 16));
   const [w, h, ox, oy] = [WIDE, TALL, FOOT_X, FOOT_Y].map((v) => Math.round(v * size));
   cut = { portrait, pieces, scale: portrait.parts.scale, size, w, h, ox, oy, inks, darker: darkerOf(inks), falls: new Map(), bled: new Map(), back: null };
   const { back } = portrait.parts;
-  if (back) cut.back = { ...cut, pieces: behind(back, (name) => part(name, back.pieces)), falls: new Map(), bled: new Map() };
+  if (back) cut.back = { ...cut, pieces: behind(back, (name) => part(name, back.pieces), colours), falls: new Map(), bled: new Map() };
   cuts.set(portrait, cut);
   return cut;
 }
 
-function read({ x, y, rows }: { x: number; y: number; rows: string[] }): Pick<Piece, "x" | "y" | "w" | "h" | "px"> {
-  const px = Int8Array.from(rows.join(""), (d) => (d === "." ? -1 : digitOf(d)));
-  return { x, y, w: rows[0].length, h: rows.length, px };
+/** The Cut of a body in its clothes as they are now (null: whole): the same falls, other pictures. */
+export function wornCut(cut: Cut, clothes: Clothes | null): Cut {
+  if (!clothes) return cut;
+  const { inks, own } = clothes;
+  const side = (of: Cut, s: 0 | 1): Cut => ({
+    ...of,
+    inks,
+    darker: own.darker,
+    pieces: of.pieces.map((p): Piece => {
+      const px = p.hair || (s === 0 && p.garment >= 0 && p.layer === "leg") ? null : clothes.shown(s, p.name, p.garment);
+      return px ? { ...p, px, inside: p.garment < 0 ? undefined : p.px } : p;
+    }),
+  });
+  return { ...side(cut, 0), back: cut.back && side(cut.back, 1) };
+}
+
+/** What a skirt hides, as it is drawn: the samples of the veiled rows under it, dropped once the skirt is drawn over them. */
+export class Veil {
+  private readonly on: Uint8Array | null;
+
+  constructor(
+    { pieces }: Cut,
+    private readonly digit: Int8Array,
+    private readonly facet: Int16Array,
+  ) {
+    this.on = pieces.some((p) => p.veiled) ? new Uint8Array(digit.length) : null;
+  }
+
+  /** The ink of a sample `q` whose piece's pixel (`at`, on the row `v`) is `ink`: through a hole what is there already (-1), or the
+   * garment's dark inside. */
+  ink(p: Piece, q: number, at: number, v: number, ink: number, darker: number[]): number {
+    if (ink === HOLE) {
+      if (this.on) this.on[q] = 0;
+      if (this.digit[q] >= 0 || !p.inside || p.inside[at] < 0) return -1;
+      return darker[darker[darker[p.inside[at]]]];
+    }
+    if (ink >= 0 && this.on) this.on[q] = p.veiled && v >= p.veiled[0] && v < p.veiled[1] ? 1 : 0;
+    return ink;
+  }
+
+  /** The skirt is drawn: what it hides and doesn't cover goes. */
+  drop(): void {
+    if (this.on) for (let q = 0; q < this.on.length; q++) if (this.on[q]) this.digit[q] = this.facet[q] = -1;
+    this.on?.fill(0);
+  }
+}
+
+function read({ x, y, rows }: { x: number; y: number; rows: string[] }, colours: number): Pick<Piece, "x" | "y" | "w" | "h" | "px"> {
+  return { x, y, w: rows[0].length, h: rows.length, px: numbersOf(rows, colours) };
 }
 
 /** The pieces of a back in the order they are seen: the arms under the torso, every garment over the legs (what hung behind
  * them too, a coat's outside), the hair over all. */
-function behind(back: Back, part: (name: string) => Piece): Piece[] {
-  const garments = (back.garments ?? []).map((g, i): Piece => ({ name: "", garment: i, arm: false, layer: "garment", ...read(g) }));
-  const hair: Piece[] = back.hair ? [{ name: "head", garment: -1, arm: false, hair: true, layer: "body", ...read(back.hair) }] : [];
+function behind(back: Back, part: (name: string) => Piece, colours: number): Piece[] {
+  const garments = (back.garments ?? []).map((g, i): Piece => ({ name: "", garment: i, arm: false, layer: "garment", ...read(g, colours) }));
+  const hair: Piece[] = back.hair ? [{ name: "head", garment: -1, arm: false, hair: true, layer: "body", ...read(back.hair, colours) }] : [];
   return [...[...ARMS, ...LEGS, "torso"].map(part), ...garments, part("head"), ...hair];
 }
 
@@ -125,34 +186,6 @@ function behind(back: Back, part: (name: string) => Piece): Piece[] {
 function hidden(leg: { y: number; h: number }, garments: Garment[]): number {
   const over = garments.filter((g) => g.closed).map((g) => (g.y + g.rows.length - leg.y) / leg.h);
   return Math.round(leg.h * Math.min(HID, Math.max(0, ...over) * HIDDEN));
-}
-
-/** Each colour's darker one: of the palette's colours with less light, the nearest to it in its shadow, the tint much
- * more than the light: a white's is a grey, not the hair's brown that is as dark. */
-export function darkerOf(inks: number[]): number[] {
-  const lab = inks.map(toLab);
-  return lab.map((c, i) => {
-    let [best, least] = [i, Infinity];
-    lab.forEach((d, k) => {
-      if (d[0] >= c[0] - 0.004) return;
-      const far = (d[0] - c[0] * DARKER + LESS) ** 2 + (TINT * (d[1] - c[1])) ** 2 + (TINT * (d[2] - c[2])) ** 2;
-      if (far < least) [best, least] = [k, far];
-    });
-    return best;
-  });
-}
-
-/** A colour (0xRRGGBB) in OKLab, as the importer has them (portraitmaker.to_lab()). */
-function toLab(ink: number): [number, number, number] {
-  const [r, g, b] = [ink >> 16, (ink >> 8) & 255, ink & 255].map((v) => (v <= 0.04045 * 255 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
-  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
-  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
-  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-  return [
-    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
-    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
-    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
-  ];
 }
 
 /** The fall of `entry` at `t` seconds, `lost` cut from it, worked on from where it was last asked for (Infinity: at rest). */
@@ -265,6 +298,9 @@ function outOf(cut: Cut, p: Piece, pose: Pose): (u: number, v: number) => [numbe
   };
 }
 
+/** The number of the last garment over the legs (-1: none). */
+export const lastGarment = (pieces: Piece[]): number => pieces.reduce((n, p, i) => (p.layer === "garment" ? i : n), -1);
+
 /** The mosaic of a pose, with the garments' `nets` (a fall's, at the pose's time). */
 export function drawn(cut: Cut, pose: Pose, nets: Net[] = []): Drawn {
   const { w, h, scale, pieces } = cut;
@@ -281,7 +317,10 @@ export function drawn(cut: Cut, pose: Pose, nets: Net[] = []): Drawn {
     [all[0], all[1], all[2], all[3]] = [Math.min(all[0], x0), Math.min(all[1], y0), Math.max(all[2], x1), Math.max(all[3], y1)];
     return [x0, y0, x1, y1];
   };
+  const veil = new Veil(cut, digit, on);
+  const last = lastGarment(pieces);
   pieces.forEach((p, i) => {
+    if (i === last + 1) veil.drop();
     if (p.garment >= 0) {
       const net = nets[p.garment];
       for (const t of net ? triangles(cut, p, net) : []) {
@@ -299,7 +338,7 @@ export function drawn(cut: Cut, pose: Pose, nets: Net[] = []): Drawn {
             if (s1 < -1e-6 || s2 < -1e-6 || s1 + s2 > 1 + 1e-6) continue; // a hair wide: no gap between two triangles
             const u = Math.min(p.w - 1, Math.max(0, Math.floor(a * x + b * y + c)));
             const v = Math.min(p.h - 1, Math.max(0, Math.floor(d * x + e * y + f)));
-            const ink = p.px[v * p.w + u];
+            const ink = veil.ink(p, Y * W + X, v * p.w + u, v, p.px[v * p.w + u], cut.darker);
             if (ink < 0) continue;
             digit[Y * W + X] = ink;
             on[Y * W + X] = facets.length;
@@ -317,7 +356,7 @@ export function drawn(cut: Cut, pose: Pose, nets: Net[] = []): Drawn {
       let [u, v] = within(back, x0, Y);
       for (let X = x0; X < x1; X++, u += c, v -= s) {
         if (u < 0 || v < 0 || u >= p.w || v >= p.h) continue;
-        const d = p.px[(v | 0) * p.w + (u | 0)];
+        const d = veil.ink(p, Y * W + X, (v | 0) * p.w + (u | 0), v | 0, p.px[(v | 0) * p.w + (u | 0)], cut.darker);
         if (d < 0) continue;
         digit[Y * W + X] = d;
         on[Y * W + X] = facets.length;
