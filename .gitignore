@@ -262,3 +262,4 @@ cython_debug/
 .scratch/
 .claude/worktrees/
 openspec/changes/archive/2026-12-01-wet-surfaces/prototype/.vite/deps/
+image_sets/
