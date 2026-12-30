@@ -655,6 +655,7 @@ function reachOf(cut: Cut, pieces: Piece[], loose: Loose, rest: Fall["rest"]): n
  * a kill took off it, the pieces' and the blood's on the floor. */
 export class Body extends Picture {
   still = false; // the picture is the pose at rest, and nothing bleeds any more: nothing more to draw
+  limp = true; // the body itself still moves, or a piece of it, whatever bleeds
   tip = 0; // how far the card has tipped (0: at its lean, 1: flat)
   carry = 0; // how far the fall has carried the card's foot south, in the canvas's pixels
   readonly pieces: Picture[];
@@ -735,6 +736,7 @@ export class Body extends Picture {
     const bled = this.pieces.length > 0 && this.bleed(Math.max(0, t));
     const fall = fallAt(whole, entry, Math.max(0, t), lost);
     const was = this.still;
+    this.limp = !fall.still;
     this.still = fall.still && (this.bled?.done ?? true);
     if (fall.t === this.drawnAt) return bled || this.still !== was;
     this.drawnAt = fall.t;

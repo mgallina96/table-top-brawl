@@ -2071,3 +2071,78 @@ def test_one_level_in_chromium(chromium, tmp_path, monkeypatch):
         assert [page.evaluate(f"{CANVAS}.dataset.{h} || ''") for h in ("ghosts", "silhouettes", "turning")] == [""] * 3
         assert [page.evaluate(f"{CANVAS}.dataset.{h}") for h in ("solids", "calls")] == ONE_LEVEL
         assert not errors
+
+
+@pytest.mark.web
+def test_the_turn_waits_for_the_body(chromium, tmp_path, monkeypatch):
+    """Scenario "The turn waits for the body" (map-3d-ragdoll): Zoie, downed by a jab, falls while the turn is still
+    Aida's; the next one begins once she has lain still for a moment, and she isn't thrown again by it."""
+    from fights.engine import dice as D
+    from test_portraits import portrait_sheet
+
+    s = room(tmp_path, ("Aida Grassi", (4, 4)), (portrait_sheet(tmp_path, "zoie_ross", "jointed"), (5, 4)), ("Pete Rammer", (12, 8)))
+    fp = s.presenter
+    fp.session.set_status("zoie_ross", {**fp.session.state.fighters["zoie_ross"], "max_hp": 60, "hp": 1})
+    fp.board.refresh_map()
+    s = three_d(s, tmp_path, monkeypatch)
+    with opened(chromium, s) as (page, srv, errors):
+        scene(page)
+        page.wait_for_function(f"({CANVAS}.dataset.cards || '').split(';').length === 3", timeout=15000)
+        fp = srv.presenter
+        turn = fp.turn_no
+
+        def ready() -> None:
+            fp.dice = D.Scripted({"attack": 10, "defense": 1}, otherwise=5, spare=True)
+            fp.action_id = "jab"
+            fp.actions.rebuild_actions()
+
+        on_server(srv, ready)
+        page.keyboard.press("x")
+        page.wait_for_function(f"{CANVAS}.dataset.falls === 'zoie_ross,running'", timeout=15000)
+        assert fp.turn_no == turn and fp.maps["map"].playing
+        page.wait_for_function(f"{CANVAS}.dataset.falls === 'zoie_ross,rest'", timeout=15000)
+        assert fp.turn_no == turn  # the pause: the body seen at rest
+        record(page, "c.dataset.falls")
+        poll(page, lambda: fp.turn_no > turn)
+        frames(page, 5)
+        assert set(recorded(page)) == {"zoie_ross,rest"}
+        assert not errors
+
+
+@pytest.mark.web
+def test_the_camera_follows_a_turn(chromium, tmp_path, monkeypatch):
+    """Scenarios "A far target" and "Back to the player's zoom" (web-map-3d's camera of a turn): zoomed in on Aida, she
+    walks to Zoie and jabs. The camera shows both before she moves and holds her all along; then it is as close as before."""
+    from fights.engine import dice as D
+
+    s = three_d(room(tmp_path, ("Aida Grassi", (3, 5)), ("Zoie Ross", (7, 5))), tmp_path, monkeypatch)
+    with opened(chromium, s) as (page, srv, errors):
+        scene(page)
+        for _ in range(20):
+            page.keyboard.press("Control+Equal")
+        page.keyboard.press("Control+Home")
+        settled(page, lambda: hook(page, "cam"))
+        fp = srv.presenter
+        cam = lambda: [float(v) for v in page.evaluate(f"{CANVAS}.dataset.cam").split(",")]  # noqa: E731  read again each time
+        close = cam()
+        assert close[2] < 5, close  # the two don't fit
+
+        def ready() -> None:
+            fp.dice = D.Scripted({"attack": 10, "defense": 1}, otherwise=5, spare=True)
+            fp.dest = (6, 5)
+            fp.action_id = "jab"
+            fp.actions.rebuild_actions()
+
+        on_server(srv, ready)
+        record(page, "(c.dataset.cam || '') + '|' + (c.dataset.places || '')")
+        turn = fp.turn_no
+        page.keyboard.press("x")
+        poll(page, lambda: fp.turn_no > turn)
+        seen = [v.split("|", 1) for v in recorded(page)]
+        shots = [([float(v) for v in c.split(",")], place_of(p, "aida_grassi")[0]) for c, p in seen]
+        moving = next(i for i, (_, x) in enumerate(shots) if x > 3.6)
+        (x0, _, cols, _), _ = shots[moving - 1]
+        assert x0 <= 3 and x0 + cols >= 8 and cols > close[2]  # both, before she leaves
+        assert all(c[0] <= x <= c[0] + c[2] for c, x in shots[moving:])
+        page.wait_for_function(f"{CANVAS}.dataset.cam.split(',')[2] == {close[2]}", timeout=5000)
+        assert not errors

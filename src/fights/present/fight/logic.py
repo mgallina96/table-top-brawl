@@ -44,6 +44,7 @@ from fights.present.fight.turn import TurnPanel
 from fights.present.map.draw import (
     MOTION_SPEEDS,
     build_animation,
+    moment,
     callout_frames,
     fighter_flash,
     load_tileset,
@@ -1803,6 +1804,8 @@ class FightLogic:
             if before is not None
             else []
         )
+        if not anim and before is not None and self.auto_acting:
+            anim = moment(ev, before, self.chars, self.grid, self.motion_speed)
         calls = self.board.turn_callouts(ev, actor, a)
         if not anim:
             if calls:

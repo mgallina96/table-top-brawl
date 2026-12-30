@@ -69,7 +69,8 @@
   import { metrics, send, sendCursor } from "../net";
   import { MapMotion } from "../motion";
   import { Player } from "../player";
-  import type { Cell, CellPatch, Node as ServerNode, PlayedMessage, PlayFrame } from "../protocol";
+  import { around as boxRound, FallWait, focusAt, LEAD_MS, RELEASE_MS, withLead } from "../follow";
+  import type { Cell, CellPatch, Node as ServerNode, PlayedMessage, PlayFrame, PlayMessage } from "../protocol";
   import { cellsOf } from "../sizes";
   import { applyOps, around, keepCells, stale, titled, titleOf, ui, type NodeBox } from "../store.svelte";
   import { box as layoutBox, rulesOf } from "../style";
@@ -472,6 +473,22 @@
   }
   // the playing motion's frames and effects, for a level turned to in the middle of it
   let motionNow: { frames: PlayFrame[]; effects: FireEffect[]; start: number | null } | null = null;
+  // follow-camera: the playing motion's boxes to keep in view and their frames' ms; its wait for the bodies it threw
+  let following: { focus: (Rect | null)[]; ms: number[] } | null = null;
+  let fallWait: FallWait | null = null;
+  let releasing: ReturnType<typeof setTimeout> | undefined;
+  /** The camera on what matters at this display frame of the motion (the flat map: on all of it from the start). */
+  function aim(now: number): void {
+    if (following && player?.playing && idle) view.frame(focusAt(following.focus, following.ms, player.motionTime(now)));
+  }
+  /** The motion over: the next turn's look takes the camera back, or a moment with none does. */
+  function release(): void {
+    following = fallWait = null;
+    clearTimeout(releasing);
+    const v = view;
+    releasing = setTimeout(() => v.frame(null), RELEASE_MS);
+  }
+  $effect(() => () => clearTimeout(releasing));
   function startEffects(effects: FireEffect[], start: number): void {
     if (idle && map3d) return map3d.effects(effects, start); // map-3d-motion: the 3D view's own layers, on every level
     const on = leveled ? effects.filter((e) => (e as { level?: string }).level === at.n.id) : effects;
@@ -839,7 +856,10 @@
     player = new Player(
       paintFrame,
       (fn) => requestAnimationFrame(fn),
-      framePainted,
+      (now) => {
+        framePainted(now);
+        aim(now);
+      },
       (ops) => measure("frame ops", () => applyOps(ops)),
       (effects, start) => {
         if (motionNow) motionNow.start = start;
@@ -851,23 +871,38 @@
         // the frames played to their end, or ended by a view, a new play, the map gone: the server ends the motion now
         if (playing !== null) send({ type: "played", id: mine, motion: playing } satisfies PlayedMessage);
         playing = motionNow = null;
+        release();
       },
       { late: frameLate, stall: stalled, cut: motionCut },
+      (now) => !!fallWait?.waits(now),
     );
     const mine = id;
     let playing: number | null = null; // the motion number of the `play` the player plays
     maps.set(mine, {
-      play: (frames: PlayFrame[], after: CellPatch[], effects?: FireEffect[], motion?: number, speed?: number) => {
+      play: (frames: PlayFrame[], after: CellPatch[], effects?: FireEffect[], motion?: number, speed?: number, more?: Pick<PlayMessage, "focus" | "rest">) => {
         endMorph(); // a turn mid-transition: played where the transition was going
+        const solid = idle && !!map3d;
+        if (more?.rest && solid) frames = [...frames, { ms: 0, cells: [], ops: more.rest }]; // the bodies fall before the turn is over
+        let focus = more?.focus ? [...more.focus, ...(frames.length > more.focus.length ? more.focus.slice(-1) : [])] : [];
+        if (!solid) focus = focus.map(() => boxRound(more!.focus!)); // drawn anew at each zoom: one shot for it all
+        player?.finish("stale"); // before the camera leaves for this one
+        clearTimeout(releasing);
+        if (focus.length && untrack(() => view).frame(focusAt(focus, frames.map((f) => f.ms), 0))) {
+          [frames, effects] = withLead(frames, effects ?? [], LEAD_MS / (speed ?? 1));
+          focus = [focus[0], ...focus];
+        }
         motionStarted(`${mine}: ${frames.length} frames${effects?.length ? `, ${effects.length} fire` : ""}`, frames.reduce((s, f) => s + f.ms, 0));
         const shown = layered ? (effects ?? []) : [];
         map3d?.play(frames); // map-3d-motion: the cards move with the frames
         player?.play(frames, after, shown, speed ?? 1);
         motionNow = { frames, effects: player ? player.effectsNow : shown, start: null };
         playing = motion ?? null;
+        following = { focus, ms: frames.map((f) => f.ms) };
+        fallWait = more?.rest && solid ? new FallWait(() => !!map3d?.falling()) : null;
       },
       settle: (reason) => {
         endMorph();
+        if (player?.playing) release();
         player?.finish(reason);
       },
       act: (action) => {

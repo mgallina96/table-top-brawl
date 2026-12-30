@@ -761,6 +761,34 @@ subtitle SHALL say so.
 - **WHEN** following is on and an AI fighter takes its turn
 - **THEN** the window is centred on it
 
+### Requirement: The camera of a played turn
+
+While following is on, a turn's motion SHALL keep in view the actor, the target and the cells the action strikes or flies
+over, wherever its frames have them: the window moves the least that leaves a margin round them, and is seen from
+farther when they don't fit, never closer than the player's zoom nor farther than the whole map. When the window
+has to change for it, the camera SHALL get there before the first frame (a beat of 450 ms, divided by the motion speed);
+when it needn't, the motion SHALL start at once. In 3D it SHALL go along with whoever moves, closing in as they meet; the
+flat map takes one window for the whole motion. On a map with levels the level shown stays. The player's own zoom SHALL
+be untouched: the next turn's look, or a moment with none, goes back to it. A pan or a jump during the motion SHALL
+take the window over from where it is, at the player's zoom. A fixed zoom, a map shown whole and a map that doesn't follow
+SHALL stay as they are. A turn auto-play plays at someone, with no frame of its own (a miss with nobody
+moving), SHALL be animated as one `ACT_BEAT`, so the camera shows both for it too.
+
+#### Scenario: A far target
+
+- **WHEN** the map is zoomed in on the actor, who walks up to a foe outside the window and hits them
+- **THEN** both are in view, from farther, before the actor leaves their cell, and the actor is in view all along
+
+#### Scenario: A walk out of the window
+
+- **WHEN** a fighter walks alone past the edge of the zoomed window
+- **THEN** the window goes along with them, at the same zoom
+
+#### Scenario: Back to the player's zoom
+
+- **WHEN** that turn is over and the next one begins
+- **THEN** the window is centred on the next fighter, at the zoom the player had chosen
+
 ### Requirement: The expanded map
 
 `z` on the focused map SHALL hide every other pane but the log strip so the map fills the screen, with the window recomputed

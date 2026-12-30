@@ -266,7 +266,7 @@
 
   async function onMessage(msg: ServerMessage): Promise<void> {
     if (msg.type === "play") {
-      maps.get(msg.id)?.play(msg.frames, msg.after, msg.effects ?? [], msg.motion, msg.speed ?? 1);
+      maps.get(msg.id)?.play(msg.frames, msg.after, msg.effects ?? [], msg.motion, msg.speed ?? 1, msg);
       return;
     }
     if (msg.type === "press") {

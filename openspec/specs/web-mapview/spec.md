@@ -131,7 +131,10 @@ Only this client's own input (a key, a mouse press) and a new `view` SHALL end a
 than by this client's key or press (a `view`, a new `play`, the map's component replaced) SHALL still send `played`
 for its number.
 
-Once the motion time reaches the frames' total, with the last frame painted, the client SHALL send
+The `play` SHALL also hold `focus`, a box of a level's cells for each frame, which the camera keeps in view (fight-screen, "The camera
+of a played turn"), and, for a turn that throws a body, `rest` (map-3d-ragdoll, "The turn waits for the body").
+
+Once the motion time reaches the frames' total, with the last frame painted and no body to wait for, the client SHALL send
 `{"type": "played", "id": <map>, "motion": <number>}`, and the server SHALL end that motion then (a `played` for a
 motion no longer playing is ignored) and give the presenter `MotionDone`. The server SHALL keep a fallback: a motion
 the client hasn't reported SHALL end when the frames' total time plus `MOTION_SLACK` (3 s) has passed on the

@@ -215,6 +215,20 @@ late SHALL draw the pose of its own time.
 - **WHEN** a pose is drawn with no soil
 - **THEN** every pixel is a palette colour, the rim's black or nothing
 
+### Requirement: The turn waits for the body
+
+In the 3D view, a turn that throws a body SHALL go on to the next one only once the body, and every piece of it, has stopped
+moving and has lain still for 700 ms more, for 5 s at the most: the motion lasts until then, so a key or a press ends the wait
+as it ends the motion, and the auto-play delay starts after it. The blood may still spread. Where the 3D view doesn't
+show, nothing SHALL wait. The `play` of such a turn SHALL carry what lays the bodies (`rest`), and the server's fallback for
+a silent client SHALL be `FALL_SLACK` (6 s) longer.
+
+#### Scenario: The turn waits for the body
+
+- **WHEN** a fighter with parts is knocked down in 3D while auto-play runs
+- **THEN** they fall while it is still the same turn, and the next begins once they have lain still for a moment, the
+  body not falling again
+
 ### Requirement: The ragdoll keeps the card's gore
 
 A ragdoll SHALL keep every stain the standing card had, with the gore flag on (Soiled cards in 3D): blood or the fighter's

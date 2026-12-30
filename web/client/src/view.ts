@@ -69,6 +69,8 @@ const NOWHERE: LevelInfo = { z: 0, name: "", size: [1, 1], origin: [0, 0], ready
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const half = (n: number) => Math.floor(n / 2);
+/** The middle of a window's `cells` from `at`: its middle cell's own, or the window's where it holds the `full` map. */
+const middleOf = (at: number, cells: number, full: number) => (cells >= full ? at + cells / 2 : at + half(cells) + 0.5);
 
 export class MapView {
   zoom = 1;
@@ -100,6 +102,7 @@ export class MapView {
   private chosen = false; // the player moved the window since the last fit: this place is theirs
   private opening = true; // no zoom chosen yet: the node's `opens` still counts
   private grabbedAt: XY = [0, 0];
+  private shot: Rect | null = null; // what a motion wants in view (follow-camera), in the level's cells
 
   // ------------------------------------------------------------------ what the server and the page say
 
@@ -113,6 +116,7 @@ export class MapView {
     const look = f.look && f.look[0] !== this.lookedAt ? f.look : null;
     if (look) {
       this.lookedAt = look[0];
+      this.shot = null; // someone else's turn: back to the player's own zoom
       this.pending = { cell: [look[1], look[2]], kind: look[3] };
       this.asked = null;
     }
@@ -400,9 +404,70 @@ export class MapView {
     this.clampIn();
   }
 
+  // ------------------------------------------------------------------ the camera of a motion (follow-camera)
+
+  /** Keep `cells` (a level's) in view while a motion plays, on top of the player's own window and zoom, which stay as
+   * they are; null: back to them. Nothing while the view doesn't follow. Whether what shows changed. */
+  frame(cells: Rect | null): boolean {
+    const to = this.follow && !this.dragging ? cells : null;
+    if (to?.join() === this.shot?.join()) return false;
+    const was = JSON.stringify(this.layout());
+    this.shot = to;
+    if (JSON.stringify(this.layout()) === was) return false;
+    this.hooks.changed();
+    return true;
+  }
+
+  /** What `read` gives with the window and the zoom of the shot, when there is one. */
+  private staged<T>(read: () => T): T {
+    const to = this.shot && this.staging(this.shot);
+    if (!to) return read();
+    const own = [this.zoom, this.x, this.y, this.cols, this.rows] as const;
+    [this.zoom, this.x, this.y, this.cols, this.rows] = to;
+    try {
+      return read();
+    } finally {
+      [this.zoom, this.x, this.y, this.cols, this.rows] = own;
+    }
+  }
+
+  /** The shot's zoom, first cell, columns and rows: the player's window moved the least that leaves MARGIN cells round
+   * it, from farther only when it doesn't fit (never closer than the player's zoom, never past the whole map). */
+  private staging([col, row, w, h]: Rect): [number, number, number, number, number] | null {
+    const p = this.pane;
+    if (!this.f || !p || !this.sized || p.autoW || p.autoH || this.f.fixed !== null || this.fitted) return null;
+    const r = Number(this.room(this.zoom).ruler);
+    const rooms = [half(p.chars), p.lines];
+    const [at, span, full] = [[col, row], [w, h], this.lv.size];
+    const sizes = (z: number) => rooms.map((v) => Math.max(1, v / z - r));
+    const base = sizes(this.zoom);
+    const margins = base.map((size) => clamp((size - 1) / 2, 0, MARGIN));
+    const needs = span.map((s, i) => (s + 2 * margins[i] <= base[i] + 1e-6 ? 0 : s + 2 * Math.max(margins[i], 1)));
+    const wide = Math.min(this.zoom, ...needs.map((n, i) => (n ? rooms[i] / (n + r) : Infinity)));
+    const zoom = Math.max(wide, Math.min(this.zoom, this.fitZoom()));
+    const size = sizes(zoom);
+    const room = this.room(zoom);
+    const cells = [room.cols - r, room.rows - r].map((n, i) => (this.loose ? n : Math.min(n, full[i])));
+    const own = [middleOf(this.x, this.cols, full[0]), middleOf(this.y, this.rows, full[1])];
+    const first = [0, 1].map((i) => {
+      const m = Math.max(0, Math.min(margins[i], (size[i] - span[i]) / 2));
+      const [lo, hi] = [at[i] + span[i] + m - size[i] / 2, at[i] - m + size[i] / 2];
+      const middle = lo > hi ? at[i] + span[i] / 2 : clamp(own[i], lo, hi);
+      const v = middle - (cells[i] >= full[i] ? cells[i] / 2 : half(cells[i]) + 0.5);
+      return this.loose ? v : clamp(Math.round(v), 0, full[i] - cells[i]);
+    });
+    return [zoom, first[0], first[1], cells[0], cells[1]];
+  }
+
   // ------------------------------------------------------------------ the player's gestures
 
   private gesture(): void {
+    if (this.shot) {
+      const [mx, my] = this.staged(() => this.middle()); // the player takes over from where the camera is
+      this.shot = null;
+      [this.x, this.y] = [Math.round(mx) - half(this.cols), Math.round(my) - half(this.rows)];
+      this.clampIn();
+    }
     this.last = this.pending = null;
     this.asked = null;
   }
@@ -575,7 +640,7 @@ export class MapView {
     const p = this.pane;
     const side = (at: number, cells: number, full: number, room: number, auto: boolean): XY => {
       const size = auto ? cells : Math.max(1, room / this.zoom - r);
-      const middle = cells >= full ? at + cells / 2 : at + half(cells) + 0.5;
+      const middle = middleOf(at, cells, full);
       return [middle - size / 2, size];
     };
     const [w, h] = this.lv.size;
@@ -585,6 +650,10 @@ export class MapView {
   }
 
   layout(): ViewLayout {
+    return this.staged(() => this.laid());
+  }
+
+  private laid(): ViewLayout {
     const { cols, rows, ruler } = this.room(this.zoom);
     const r = Number(ruler);
     const cam: Rect = [this.x, this.y, this.cols, this.rows];
@@ -607,7 +676,7 @@ export class MapView {
     const a = this.f?.actor;
     if (!a || !this.sized) return false;
     const [x, y] = this.rel(a);
-    return !this.onLevel(a) || !inside([x, y], [this.x, this.y, this.cols, this.rows]);
+    return !this.onLevel(a) || !inside([x, y], this.staged((): Rect => [this.x, this.y, this.cols, this.rows]));
   }
 
   /** The view's own words in the pane's border. */

@@ -543,6 +543,11 @@ export class Scene3D implements Stage {
     this.run();
   }
 
+  /** Whether a body still falls (map-3d-ragdoll); its blood may go on after. */
+  get fallsNow(): boolean {
+    return this.running && this.standing.some((s) => s.fallen?.limp);
+  }
+
   /** The motion's effects from `start` (effect clock), each planned once for the scene's own pieces, on its level. */
   effects(effects: FireEffect[], start: number): void {
     if (!this.leveled) return this.level.effects(effects, start);

@@ -240,6 +240,16 @@ token: change both together (there is no generator since Textual left).
   flash shows with the map's) are applied in that same paint; `Session.beside()` takes them out of the patch and holds
   the last frame's, as for the cells. Never sync another component to a motion with server timers: the client's display
   frames drift from them.
+- **The camera of a turn is a shot over the view, never a change of it (follow-camera).** The host says what matters at each frame
+  (`focus_of()` in `draw.py`, the `play`'s `focus`), `follow.ts` picks the boxes for now and a little ahead (the glide lags a walk
+  otherwise), and MapView.frame() turns them into a window that layout() alone reads. The player's zoom and place are never
+  written, so going back is dropping the shot; the next `look` drops it, or RELEASE_MS with none (the replay asks for none).
+  Its beat before the turn is a frame put before the others, the effects shifted, so cuts and clocks need nothing new. The flat map gets one box for
+  the whole motion: each zoom draws its canvases again.
+- **The wait for a falling body is the motion's tail (map-3d-ragdoll).** The falls came with the patch after `played`, which also began the next turn. Now
+  the `play` brings the same fields (`rest`, falling_ops()), a client in 3D applies them in a last frame of 0 ms, and the player holds
+  `played` back while the scene says a body is limp. The closing patch sets them once more: a fall is the same while its entry is, so nothing falls
+  twice. Blood is not waited for: it spreads for seconds after.
 - **What may end a motion early: only this client's input and a new view.** settleMaps() (`web/client/src/maps.ts`) ends
   every map's motion on a key this client sends (App.svelte's keydown and a footer key's click: reason `key`; of the keys the map's view
   answers, only a cursor's step), a press

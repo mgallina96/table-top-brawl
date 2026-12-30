@@ -33,6 +33,7 @@ FOG = "fog"  # ... and the fog's clock
 FOG_STEP = 0.4  # how far the fog drifts (cells of the noise) at each tick ...
 FOG_TICK_S = 1.0  # ... every this many seconds, while a map with fog shows (whatever the OS says of reduced motion)
 MOTION_SLACK = 3.0  # seconds a host-paced motion waits past its frames' total for the client's `played` (a silent tab)
+FALL_SLACK = 6.0  # ... and this much more when the client waits for a body to stop falling (map-3d-ragdoll)
 TURN, FOLLOW, SHOW, LEVEL = "turn", "follow", "show", "level"  # MapState.look()'s kinds
 # the actions of a map's keys the browser does (view.ts), nothing of them the presenter's
 VIEW_ACTIONS = frozenset(("step", "pan", "page", "recentre", "jump", "fit", "zoom", "level"))
@@ -125,6 +126,8 @@ class MapState:
         self.frame_now: MD.Frame | None = None
         self.anim: list = []
         self.anim_i, self.anim_speed = 0, 1.0  # the frame playing; the speed it was built at (MD.Animation.speed)
+        self.anim_focus: tuple = ()  # what the camera keeps in view at each frame (MD.Animation.focus)
+        self.falling = False  # the host's client waits, past the last frame, for a body that falls
         self.anim_timer: object | None = None
         self.anim_done: Callable[[], None] | None = None
         self.motion = 0  # how many motions were started (a host sees a new one by it)
@@ -361,6 +364,7 @@ class MapState:
             return
         self.anim, self.anim_i, self.anim_done, self.playing = list(anim), -1, done, True
         self.anim_speed = float(getattr(anim, "speed", 1.0))  # build_animation()'s speed (a host's own effects)
+        self.anim_focus, self.falling = tuple(getattr(anim, "focus", ())), False
         self.motion += 1
         if self.whole_motion:
             self.anim_timer = self.timer(self.motion_time, MOTION)
@@ -381,8 +385,12 @@ class MapState:
 
     @property
     def motion_time(self) -> float:
-        """How long the whole-motion timer runs: the frames' total, plus MOTION_SLACK when the client ends it."""
-        return self.duration + (MOTION_SLACK if self.host_paced else 0.0)
+        """How long the whole-motion timer runs: the frames' total, plus MOTION_SLACK when the client ends it.
+
+        FALL_SLACK more when it waits for a body to stop falling first (`falling`).
+        """
+        slack = MOTION_SLACK + (FALL_SLACK if self.falling else 0.0)
+        return self.duration + (slack if self.host_paced else 0.0)
 
     def motion_played(self, motion: int) -> bool:
         """The client reports motion number `motion` played to its end: finish it if it is the one playing.

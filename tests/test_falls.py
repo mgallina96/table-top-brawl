@@ -22,6 +22,7 @@ from fights.engine import session as SS
 from fights.engine import settings as SET
 from fights.engine import state as SM
 from fights.present.map import layers as LY
+from fights.present.map import state as MS
 from test_portraits import portrait_sheet
 from test_web_mapview import act, fire_fight, map_node, motion_end, ops_of
 
@@ -435,3 +436,23 @@ def test_a_dismemberment_leaves_no_mark(tmp_path, monkeypatch):
         assert status(s, B)["fell"]["lost"]
         marks.append(s.presenter.session.state.marks)
     assert marks[0] == marks[1] and marks[0]
+
+
+def test_the_play_lays_the_body(tmp_path):
+    """Scenario "The turn waits for the body": the `play` of the turn that throws one brings what lays them (`rest`), as
+    the motion's end does, and the fallback leaves a client in 3D the time; a turn that throws nobody has none."""
+    s = fight(tmp_path, parts=True)
+    s.send = lambda _msg: None
+    changed(s, B, hp=1, max_hp=60)
+    fp = s.presenter
+    fp.board.refresh_map()
+    s.frame()
+    fp.dice = dice()
+    (play,) = act(s, "jab")
+    (rest,) = play["rest"]
+    assert (rest["op"], rest["id"]) == ("set", "map") and B in rest["f"]["falls"]
+    m = fp.maps["map"]
+    assert m.motion_time == pytest.approx(m.duration + MS.MOTION_SLACK + MS.FALL_SLACK)
+    assert len(play["focus"]) == len(play["frames"])
+    s.handle({"type": "played", "id": "map", "motion": play["motion"]})
+    assert map_node(s)["falls"] == rest["f"]["falls"] and map_node(s)["lying"] == rest["f"]["lying"]

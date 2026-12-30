@@ -14,6 +14,7 @@ import dataclasses
 import json
 import time
 from pathlib import Path
+from typing import ClassVar
 
 import pytest
 
@@ -400,7 +401,8 @@ class TestFrames:
 
     def test_a_hit_fades_over_the_cells_own_background(self, make_char, ground):
         """A fading frame's flash, (colour, share), is that colour laid at the share over the cell as drawn without it:
-        a flash, then the cell coming back, not a blink."""
+        a flash, then the cell coming back, not a blink.
+        """
         from rich.color import Color
         from rich.style import Style
 
@@ -610,7 +612,8 @@ class TestScreen:
 
     def test_the_rosters_flash_is_the_maps(self, make_char, ground, quick, monkeypatch):
         """A hit: every frame that flashes the target's cell on the map draws the target's roster lines with that
-        same flash (the map's frame timer redraws both); the roster is plain again once the motion is over."""
+        same flash (the map's frame timer redraws both); the roster is plain again once the motion is over.
+        """
         a, b = make_char("A", initiative=5), make_char("B", initiative=1)
         put([a, b], [(2, 4), (3, 4)])
         drawn = []
@@ -644,7 +647,8 @@ class TestScreen:
 
     def test_the_roster_draws_a_flash(self, make_char, ground):
         """roster_cards()'s `flash`: the fighter's card in the flash's colour; a fading one laid over the card's own
-        background at its share (the actor's, or the theme's under a card with none), as the map fades it."""
+        background at its share (the actor's, or the theme's under a card with none), as the map fades it.
+        """
         a, b = put([make_char("A"), make_char("B")], [(2, 4), (3, 4)])
 
         def bg_of(fid, flash):
@@ -777,3 +781,41 @@ class TestScreen:
             )
             assert F.main() == 0
             assert apps[-1].motion is want
+
+
+# --------------------------------------------------------------------------- follow-camera: what the camera keeps in view
+class TestFocus:
+    ROOM: ClassVar[dict] = {"w": 20, "h": 10}
+
+    def test_the_actor_and_the_target(self):
+        """Each frame's box holds both, wherever they are in it, and a big one's whole footprint."""
+        frames = [MD.Frame(0.1, {"a": (1, 2), "b": (6, 4)}), MD.Frame(0.1, {"a": (3, 2), "b": (6, 4)})]
+        assert MD.focus_of(frames, {"b": 2}, self.ROOM) == ((1, 2, 7, 4), (3, 2, 5, 4))
+
+    def test_what_the_action_strikes_from_the_start(self):
+        """The cells an action flies to or flashes are in view from the first frame, and no more once they are over; a
+        trap's flash after it only as it shows.
+        """
+        a = {"a": (1, 1)}
+        frames = [
+            MD.Frame(0.1, a, phase=MD.MOVE),
+            MD.Frame(0.1, a, flash={(8, 1): "red"}, phase=MD.ACT),
+            MD.Frame(0.1, a, phase=MD.AFTER),
+            MD.Frame(0.1, a, flash={(1, 5): "red"}, phase=MD.AFTER),
+        ]
+        assert MD.focus_of(frames, {}, self.ROOM) == ((1, 1, 8, 1), (1, 1, 8, 1), (1, 1, 1, 1), (1, 1, 1, 5))
+
+    def test_two_levels_seen_from_above(self):
+        """A box is in a level's cells: a fighter upstairs counts where they stand over the floor."""
+        frames = [MD.Frame(0.1, {"a": (1, 2), "b": (3, 2 + 11)})]
+        assert MD.focus_of(frames, {}, {**self.ROOM, "levels": 2}) == ((1, 2, 3, 1),)
+
+    def test_a_built_turn_has_one_a_frame(self, make_char, ground):
+        chars = [make_char("A"), make_char("B")]
+        put(chars, [(1, 1), (2, 1)])
+        ev = EV.Outcome(actor=R.fid(chars[0]), target=R.fid(chars[1]), action="jab", result="miss")
+        assert not MD.build_animation(ev, chars, chars, self.ROOM)
+        beat = MD.moment(ev, chars, chars, self.ROOM, 2.0)
+        assert [f.duration for f in beat] == [MD.ACT_BEAT / 2]
+        assert beat.focus == ((1, 1, 2, 1),)
+        assert not MD.moment(dataclasses.replace(ev, target=None), chars, chars, self.ROOM)

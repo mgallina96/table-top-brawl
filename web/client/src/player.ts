@@ -71,6 +71,8 @@ export class Player {
     private wall: () => number = () => performance.now(),
     private onPlayed: () => void = () => {},
     private pace: PaceHooks = {},
+    /** Whether the motion, its frames all painted and shown, waits a display frame more (a body still falling). */
+    private waits: (now: number) => boolean = () => false,
   ) {}
 
   /** Whether frames are still to be painted (or the last one is still showing). */
@@ -216,7 +218,7 @@ export class Player {
       this.show(this.frames[k]);
       this.next++;
       this.onFrame(now);
-    } else if (this.next >= n && this.t + half >= this.starts[n]) {
+    } else if (this.next >= n && this.t + half >= this.starts[n] && !this.waits(now)) {
       // the last frame has shown for its time: the motion played to its end
       this.rest(now, this.t);
       this.running = false;

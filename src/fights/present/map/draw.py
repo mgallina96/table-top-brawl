@@ -1854,18 +1854,65 @@ class Frame(NamedTuple):
 class Animation(list):
     """A resolved turn as Frames, in order (build_animation()); the real state is drawn after the last.
 
-    `speed`: the motion speed its durations were divided by (a host that draws effects of its own scales them too).
+    `speed`: the motion speed its durations were divided by (a host that draws effects of its own scales them too);
+    `focus`: what the camera keeps in view at each frame (focus_of()), empty when nobody worked it out.
     """
 
     def __init__(self, frames: Iterable[Frame] = (), *, speed: float = 1.0) -> None:
         """The frames `frames`, made at motion speed `speed`."""
         super().__init__(frames)
         self.speed = speed
+        self.focus: tuple = ()
 
     @property
     def duration(self) -> float:
         """The whole animation's length in seconds."""
         return sum(f.duration for f in self)
+
+
+def focus_of(anim: Sequence[Frame], feet: Mapping[str, int], grid: dict) -> tuple:
+    """What the camera keeps in view at each frame of `anim` (follow-camera): `(column, row, columns, rows)` or None.
+
+    The box round its fighters (the actor and the target, where the frame draws them, `feet` cells wide) and round the
+    cells the action strikes, flies over or sets on fire, from the first frame until it has. In a level's cells: a turn
+    over two levels is boxed as seen from above.
+    """
+    band = grid["h"] + 1 if grid.get("levels", 1) > 1 else 0
+    out: list = []
+    coming: set = set()
+    for f in reversed(anim):
+        own = {tuple(c) for c in (*f.flash, *f.glyphs, *f.shot[:2])}
+        own.update(tuple(c) for area in (*f.fire, *f.spray) for c in area.cells)
+        if f.phase == ACT:
+            coming |= own
+        cells = own | coming
+        cells.update(tuple(c) for who, top in f.fighters.items() for c in R.square(tuple(top), feet.get(who, 1)))
+        at = [(x, y % band if band else y) for x, y in cells]
+        if not at:
+            out.append(None)
+            continue
+        (x0, y0), (x1, y1) = (tuple(pick(c[i] for c in at) for i in (0, 1)) for pick in (min, max))
+        out.append((x0, y0, x1 - x0 + 1, y1 - y0 + 1))
+    return tuple(reversed(out))
+
+
+def _focused(anim: Animation, feet: Mapping[str, int], grid: dict) -> Animation:
+    """`anim` with its `focus` (focus_of())."""
+    anim.focus = focus_of(anim, feet, grid)
+    return anim
+
+
+def moment(ev: EV.Outcome, before: Iterable[dict], after: Iterable[dict], grid: dict, speed: float = 1.0) -> Animation:
+    """An ACT_BEAT for an action at someone that shows nothing by itself (a miss with nobody moving), else empty.
+
+    Auto-play's, so that the camera has a turn's two fighters in view before the next one's (follow-camera).
+    """
+    start = _start_cells(before)
+    out = Animation(speed=speed)
+    if ev.target and ev.target != ev.actor and ev.actor in start and ev.target in start:
+        fighters = {who: start[who] for who in (ev.actor, ev.target)}
+        out.append(Frame(max(FRAME_MIN, ACT_BEAT / speed), fighters, phase=ACT))
+    return _focused(out, {R.fid(c): R.foot(c) for c in after}, grid)
 
 
 def straight(a: Sequence[int], b: Sequence[int]) -> list:
@@ -1877,7 +1924,7 @@ def build_animation(
     ev: EV.Outcome,
     before: dict | Iterable[dict],
     after: list[dict],
-    grid: dict,  # noqa: ARG001  public signature: fight.py and the tests pass it
+    grid: dict,
     *,
     tileset: str | dict | None = None,
     objects: Iterable[dict] = (),
@@ -1983,7 +2030,7 @@ def build_animation(
     if hits:
         add(FLASH, flash=dict.fromkeys(hits, TRAP_BG))
     _puffs(ev, frames)
-    return _with_bursts(frames, gore, strikes)
+    return _focused(_with_bursts(frames, gore, strikes), feet, grid)
 
 
 def _death_segments(ev: EV.Outcome, fire: Sequence, spray: Sequence) -> list[tuple[tuple, list, list]]:

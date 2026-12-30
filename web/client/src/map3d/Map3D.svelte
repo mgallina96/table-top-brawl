@@ -135,6 +135,11 @@
     scene?.play(frames);
   }
 
+  /** Whether a body still falls. */
+  export function falling(): boolean {
+    return !!scene?.fallsNow;
+  }
+
   /** The motion's effects from `start` on the effect clock. */
   export function effects(list: FireEffect[], start: number): void {
     scene?.effects(list, start);

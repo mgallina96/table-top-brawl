@@ -122,6 +122,8 @@ export interface PlayMessage {
   speed?: number; // the motion speed the frames were made at (absent: 1): the effects' own durations scale with it
   frames: PlayFrame[];
   after: CellPatch[];
+  focus?: ([number, number, number, number] | null)[]; // follow-camera: each frame's box to keep in view, in a level's cells
+  rest?: Op[]; // map-3d-ragdoll: what lays the bodies this turn threw, for the last frame in 3D (else the next patch's)
   effects?: FireEffect[]; // web-fire-areas: a layers client's flames, each at its ms from the first frame's paint
 }
 

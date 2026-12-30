@@ -56,6 +56,7 @@ PAGE_KEYS = frozenset({"pageup", "pagedown"})
 MAP_ACTIONS = frozenset({"down", "up", "move", "leave", "cursor"})
 BESIDE_FIELDS = ("text", "cards")  # what a motion's frames change on another component (tree.beside_field())
 # held back while its motion plays (hold_ground()): the spills too, so a puddle lands as the spray ends
+FALLEN = ("living", "lying", "covered", "falls", "lost")  # the fields that lay a body (falling_ops())
 HELD_LAYERS = frozenset({"ground", "round", "fresh_from", "lying", "covered", "falls", "lost", "spills"})
 # the GIL's switch interval while a worker runs (Python's is 0.005): a CPU-bound worker (a scenario's rating) kept
 # the GIL for the whole interval each time the loop's thread gave it up for a system call, so a frame of a few
@@ -905,6 +906,7 @@ class Session:
     ) -> list[dict]:
         """motion_messages(): the `play` of map `comp`'s new motion, its frames on each of `parts` (its levels)."""
         out: list[dict] = [{"ms": ms, "cells": []} for _, ms in parts[0].frames]
+        rest = self.falling_ops(parts, new, held)  # before the nodes take what the client holds
         self.beside(comp, new, held, out, ops)
         effects: list[dict] = []
         for p in parts:
@@ -932,7 +934,7 @@ class Session:
             node["cells"] = before  # what the client holds once the frames are painted
             self.played[pid] = touched
             ops[:] = [op for op in ops if not (op["op"] == "cells" and op["id"] == pid)]
-        play = self.play_message(comp.id or "", max(p.motion for p in parts), out)
+        play = self.play_message(comp.id or "", max(p.motion for p in parts), out, rest)
         if effects:  # web-fire-areas: a layers client's flames, on the motion's own clock
             play["effects"] = effects
         self.plays.append(play)
@@ -957,13 +959,33 @@ class Session:
         if not have["cells"]:
             ops.remove(have)
 
-    def play_message(self, cid: str, motion: int, frames: list[dict]) -> dict:
+    def falling_ops(self, parts: Sequence[K.MapLayers], new: dict, held: dict) -> list[dict]:
+        """The `set`s that lay the bodies a motion's turn threw (map-3d-ragdoll), when one falls that didn't before.
+
+        The motion's end brings them anyway (hold_ground()); a client in 3D takes them at the last frame, so that the
+        turn goes on only once the bodies lie still.
+        """
+        s = len(self.sent.screens) - 1 if self.sent else 0
+        nodes = [(p.id or "", T.find(new, p.id or "") or {}) for p in parts]
+        known = [e for pid, _ in nodes for e in (held[pid].get("falls") or {}).items()]
+        if all(e in known for _, node in nodes for e in (node.get("falls") or {}).items()):
+            return []
+        sets = [(pid, {k: node[k] for k in FALLEN if k in node}) for pid, node in nodes]
+        return [{"op": "set", "s": s, "id": pid, "f": f} for pid, f in sets if f]
+
+    def play_message(self, cid: str, motion: int, frames: list[dict], rest: Sequence[dict] = ()) -> dict:
         """Map `cid`'s `play` of motion number `motion`: its frames, the speed they were made at (when not 1).
 
         The client ends the motion (client_paced()); the speed scales the effects' own durations on the client.
+        `focus`: what its camera keeps in view at each frame (follow-camera); `rest`: falling_ops().
         """
         play: dict = {"type": "play", "id": cid, "motion": motion, "frames": frames, "after": []}
+        if rest:
+            play["rest"] = list(rest)
         if (state := self.presenter.maps.get(cid)) is not None:
+            if len(state.anim_focus) == len(frames):
+                play["focus"] = [box and list(box) for box in state.anim_focus]
+            state.falling = bool(rest)
             self.client_paced(state)
             if state.anim_speed != 1:
                 play["speed"] = state.anim_speed

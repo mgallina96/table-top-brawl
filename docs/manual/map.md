@@ -106,6 +106,10 @@ The window centres on the fighter whose turn it is at the start of each of your 
 following. Panning or jumping stops it following AI turns; ctrl+home turns it back on. While the actor is outside the window
 the pane says so.
 
+While it follows, a turn is shown whole: before the action plays, the window moves, and zooms out if it must, to hold both the
+fighter and their target, and it goes along with whoever moves. The next turn starts from your own zoom again. When nobody is out of
+view, or the whole map shows, nothing moves.
+
 ### Levels
 
 A map with [levels](maps.md#levels) (a mezzanine over a bar, a balcony) is drawn one level at a time, the one the

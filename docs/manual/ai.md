@@ -42,6 +42,8 @@ The AI waits a moment before each of its turns so you can follow: 0.8 seconds un
   "AI delay 0.8 s" while anyone is AI-played. The change applies from the next AI turn.
 - The delay counts from the start of the AI's turn, and the time the AI takes to pick counts toward it: a turn plays
   once its pick is in and the delay has passed, so a pick slower than the delay plays as soon as it lands.
+- In the 3D view a turn that knocks someone down lasts until the body lies still, and a moment more; the delay comes after it. Any key skips
+  the wait.
 - `--delay SECONDS` sets it at the start (0 plays as fast as the screen can).
 - `p` pauses the AI and resumes it.
 - `.` plays exactly one AI turn, also while paused.
