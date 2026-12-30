@@ -546,6 +546,28 @@ def test_the_stains_on_the_cards(tmp_path, text, want):
     assert got == (defaults if want is None else (want, want))
 
 
+@pytest.mark.parametrize(
+    ("text", "want"),
+    [
+        ("0", 0.0),
+        ("0.5", 0.5),
+        ("3", 3.0),
+        ("5", None),
+        ("-1", None),
+        ('"2"', None),
+        ("true", None),
+        ("NaN", None),
+        (None, None),
+    ],
+)
+def test_the_tears(tmp_path, text, want):
+    """Scenario "Not a number of these" (torn-clothes): from 0 to 3 is read, left out or anything else is the default."""
+    assert (SET.tearing(tmp_path), SET.shoes_slip(tmp_path)) == (SET.TEARING, SET.SHOES_SLIP) == (2.0, 1.0)
+    body = "" if text is None else f'"tearing": {text}, "shoes_slip": {text}'
+    (tmp_path / "settings.json").write_text(f"{{{body}}}", encoding="utf-8")
+    assert (SET.tearing(tmp_path), SET.shoes_slip(tmp_path)) == ((2.0, 1.0) if want is None else (want, want))
+
+
 def test_the_same_fight_either_way(make_char, fight, tmp_path, monkeypatch):
     """Scenario "The same fight either way": a fight folder replayed with gore on and off: equal states, marks too."""
     from test_marks import OPEN, bleed_and_die, room

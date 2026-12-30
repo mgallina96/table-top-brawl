@@ -16,13 +16,14 @@ from fights.engine import ai as AI
 from fights.engine import marks as MK
 from fights.engine import playout as PO
 from fights.engine import resolve as R
+from fights.engine import rips as RP
 from fights.engine import settings as SET
 from fights.engine.state import copy_status
 from fights.engine.steps import query as Q
 from fights.present.fight.keys import MAP
 from fights.present.kit import LEVEL_MARK
 from fights.present.map.describe import describe_cell
-from fights.present.map.layers import calls_of, ground_layers, remember_sides, solid_field
+from fights.present.map.layers import calls_of, ground_layers, layered, remember_sides, solid_field
 from fights.present.fight.text import is_self
 from fights.present.map.draw import (
     OVERLAYS,
@@ -109,7 +110,7 @@ class MapKey(NamedTuple):
     tileset: object
     fog_phase: float
     motion: int  # the motion playing (0: none): its effects, frames and the previews it was chosen with
-    gore: tuple  # settings.json's gore settings
+    gore: tuple  # settings.json's gore settings, and the tears'
 
 
 KEYS_KEPT = 2  # the MapKeys whose levels' keys are kept: the text's (no paths in it) and the layers'
@@ -528,6 +529,7 @@ class Board:
             [s for s in state.spills if s.get("at") and shows(tuple(s["at"]))],
             repr(f.traps),
             MK.round_of(state),
+            [(R.fid(c), RP.rips_of(R.st(c))) for c in f.chars if layered(c)],  # a shoe may lie on another's level
         )
 
     def frame_key(self, frame: Frame, chars: list, z: int) -> tuple:
@@ -568,7 +570,10 @@ class Board:
             tileset=f.tileset if isinstance(f.tileset, str | None) else Same(f.tileset),
             fog_phase=view.fog_phase,
             motion=view.motion if view.playing else 0,
-            gore=(SET.gore(), SET.gore_overkill(), SET.gore_most_covered(), SET.gore_spare_face()),
+            gore=(
+                *(SET.gore(), SET.gore_overkill(), SET.gore_most_covered(), SET.gore_spare_face()),
+                *(SET.tearing(), SET.shoes_slip()),
+            ),
         )
 
     def foot(self, actor: dict | None) -> int:

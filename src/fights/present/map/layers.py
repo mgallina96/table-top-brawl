@@ -19,6 +19,7 @@ from fights.engine import portraits as PT
 from fights.engine import light as LT
 from fights.engine import marks as MK
 from fights.engine import resolve as R
+from fights.engine import rips as RP
 from fights.engine import settings as SET
 from fights.engine import soil as SOIL
 from fights.engine.tilesets import load_tileset, marks_of
@@ -112,9 +113,10 @@ def ground_layers(
     and its last, the fighter's material and colour when not plain blood (stain_look()), `cold` the cells whose tile is
     cold (as `flames`), `gore` the data root's flag (settings.gore()) and `gore_overkill` the one that raises its caps
     (settings.gore_overkill()), `gore_most_covered` and `gore_spare_face` how the 3D cards are stained; a motion's
-    gore bursts are `effects` too (gore_effects()). `spills` (spills): the
-    state's spills, sent as `spills` (spill_cells()); a motion's sprays and burns are `effects` (spray_effects()).
-    Side-overlay: each living entry's 5th element is its material and colour ("" for plain blood), its 6th the fighter's
+    gore bursts are `effects` too (gore_effects()). `rips` (torn-clothes): {fighter id: rips_on()} of those whose
+    portrait has layers, with `tearing` and `shoes_slip` (settings.tearing(), settings.shoes_slip()). `spills`
+    (spills): the state's spills, sent as `spills` (spill_cells()); a motion's sprays and burns are `effects`
+    (spray_effects()). Side-overlay: each living entry's 5th element is its material and colour ("" for plain blood), its 6th the fighter's
     side colour as a hex (side_hex()) and its 7th their label (overlay_label()). Map-3d-motion:
     `living_frames` the `living` entries at each frame of `anim` (living_of() with the frame's `fighters`), and
     `strikes` each frame's strike and the flashes on the fighters' cells (strikes_of(); `actor`: the id of the turn's
@@ -199,6 +201,7 @@ def ground_layers(
         frames = tuple(figures_of(grid, chars, look, (dx0, dy0), near, moved=frame.fighters) for frame in anim)
     icon_names = sorted({f[4] for f in (*figures, *(f for fr in frames for f in fr))})
     shown = {e[2] for es in (living, *living_frames) for e in es} | {e[2] for e in (*lying, *covered)}
+    shown |= {f for f, c in by_id.items() if layered(c)}  # one off the map may have left a shoe on it
     portraits, portrait_of = portraits_of(by_id[f] for f in sorted(shown) if f in by_id)
     style = marks_of(load_tileset(tileset))
     return {
@@ -245,6 +248,11 @@ def ground_layers(
         "gore_overkill": SET.gore_overkill(),
         "gore_most_covered": SET.gore_most_covered(),
         "gore_spare_face": SET.gore_spare_face(),
+        "rips": {
+            f: torn for f in sorted(shown) if f in by_id and (torn := rips_on(by_id[f], (win_x, win_y, cols, rows)))
+        },
+        "tearing": SET.tearing(),
+        "shoes_slip": SET.shoes_slip(),
         "paths": tuple((kind, tuple((c[0] + dx0, c[1] + dy0) for c in cells)) for kind, cells in paths),
         "path_frames": path_frames(anim, turn_paths, (dx0, dy0)),
         "light": light_field(grid, tileset, window, (dx0, dy0)),
@@ -673,6 +681,33 @@ def portraits_of(chars: Iterable[dict]) -> tuple[dict[str, dict], dict[str, str]
             continue
         of[R.fid(c)] = name
     return portraits, of
+
+
+def layered(c: dict) -> bool:
+    """Whether `c` has rips and a portrait whose garments they tear (its `layers`: fighter-portraits)."""
+    if not RP.rips_of(R.st(c)) or not c.get("portrait"):
+        return False
+    try:
+        return "layers" in (PT.load(c["portrait"]).parts or {})
+    except PT.PortraitError:
+        return False
+
+
+def rips_on(c: dict, window: tuple[int, int, int, int]) -> tuple[tuple, ...]:
+    """`c`'s rips on the wire (torn-clothes): `(kind, hp, seed, part, side, cell)` each; () when nothing shows them.
+
+    `cell` is where they stood as `(col, row)` of the window (`x0, y0, cols, rows`), None when it isn't in it (another
+    level's: that one's node has it) or when the rip has none.
+    """
+    if not layered(c):
+        return ()
+    x0, y0, cols, rows = window
+
+    def cell(at: Sequence[int] | None) -> tuple[int, int] | None:
+        inside = at is not None and x0 <= at[0] < x0 + cols and y0 <= at[1] < y0 + rows
+        return (at[0] - x0, at[1] - y0) if inside else None
+
+    return tuple((r["kind"], r["hp"], r["seed"], r["part"], r["side"], cell(r.get("at"))) for r in RP.rips_of(R.st(c)))
 
 
 def figures_of(

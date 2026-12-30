@@ -139,6 +139,7 @@ class StepCtx:
     compel_target: dict | None = None
     aim: tuple[int, int] | None = None  # the cell an area action is aimed at
     content: int | None = None  # what a loot takes: an index into the contents of the container `obj`
+    spot: str | None = None  # where the blow is aimed, in words (the command's): no rule reads it, the tears do
     sa: dict = field(default_factory=dict)  # the actor's status
     hit: bool = True
     crit: bool = False

@@ -23,6 +23,14 @@
       "type": "number",
       "description": "With gore: how much the face on a 3D card is spared by the stains, 0 (not at all) to 1 (default 0.6)."
     },
+    "tearing": {
+      "type": "number",
+      "description": "How much a hit tears clothes in the 3D view, on a portrait with layers: 0 (never) to 3 (default 2)."
+    },
+    "shoes_slip": {
+      "type": "number",
+      "description": "How easily their shoes come off in the 3D view: 0 (never) to 3 (default 1)."
+    },
     "map_3d": {
       "type": "boolean",
       "description": "Whether fights open with the map in 3D (the fight screen's 3 key writes it; default true)."

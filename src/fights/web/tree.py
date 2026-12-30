@@ -414,6 +414,9 @@ class Serializer:
                 "gore_overkill": bool(c.gore_overkill),  # overkill-unbound: its raised caps
                 "gore_most_covered": float(c.gore_most_covered),  # web-map-3d: the stains on the cards
                 "gore_spare_face": float(c.gore_spare_face),
+                "rips": {f: [list(r) for r in rips] for f, rips in (c.rips or {}).items()},  # torn-clothes
+                "tearing": float(c.tearing),
+                "shoes_slip": float(c.shoes_slip),
                 "paths": [{"kind": k, "cells": [list(x) for x in cells]} for k, cells in c.paths],
                 "figures": [list(f) for f in c.figures],  # creature-icons
                 "icons": {

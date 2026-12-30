@@ -33,6 +33,7 @@ from fights.engine import filenames as FN
 from fights.engine import resolve as R
 from fights.engine import rest as RS
 from fights.engine import settings as SET
+from fights.engine import rips as RIPS
 from fights.engine import soil as SOIL
 from fights.engine import schema as S
 
@@ -349,6 +350,7 @@ def recover(status: dict, *, start: int | None = None, who: str = "") -> dict:
     s["low_hp_checked"] = False
     for key in (*RESET_KEYS, *RECHARGED):
         s.pop(key, None)
+    RIPS.lift(s)  # the tears stay, the cells they were made on don't
     return R.drop_grapple_keys(s)
 
 

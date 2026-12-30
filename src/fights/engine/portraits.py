@@ -6,8 +6,9 @@ by `fights.present.map.layers.ground_layers()`. The file is made by `fights-port
 `raised` (how many of the rows are above the head: an arm held up, which must not make the fighter smaller),
 `parts` (map-3d-ragdoll: the body in ten PIECES at SCALE times the detail, with the JOINTS between them, and maybe the
 `garments` over its legs, a skirt or a coat's panels, for the 3D view's falls, and its `back`, the same seen from
-behind, for the bodies dragged about: map-3d-drag) and `source` (the hints it was made with, which only the importer
-reads).
+behind, for the bodies dragged about: map-3d-drag, and its `layers`, the same pictures with one garment less each, for
+the clothes its rips tear, with the `shoes` and the `pose` they need: torn-clothes) and `source` (the hints it was made
+with, which only the importer reads).
 
 Display only, and read with the standard library alone: the importer's packages never load in a game.
 """
@@ -27,7 +28,8 @@ PORTRAITS_PATH = paths.PORTRAITS  # settings.activate() points it at the active 
 SUFFIX = ".json"
 MAX_SIDE = 128  # a portrait's width, and its height from the head's top down, at most, in pixels
 MAX_RAISED = 64  # its rows above the head, at most
-DIGITS = "0123456789abcdefghijklmnopqrstuv"  # a pixel's colour, by its number (capitals read the same)
+OWN_COLOURS = 32  # the most a portrait's own picture is made with; up to here a capital reads as its small letter
+DIGITS = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"  # a pixel's colour, by its number
 MAX_COLOURS = len(DIGITS)  # one digit a pixel
 EMPTY = "."  # a pixel of nothing
 COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
@@ -45,6 +47,9 @@ FOLLOWS = (*SIDES, "both")  # the thighs a garment hangs on
 GARMENT = {"x", "y", "rows", "follow"}  # what a garment must have; GARMENT_FLAGS may follow
 GARMENT_FLAGS = ("behind", "closed")
 PICTURE = ("x", "y", "rows")  # a picture among the parts: its place and its rows
+LAYERS = range(2, 7)  # how many layers a body may have, the outermost first
+COVERED = "1"  # a pixel its layer's garment covers, in `covers`
+POSE_JOINTS = (*JOINTS, *(f"{side}_{j}" for side in SIDES for j in ("wrist", "ankle")))  # the portrait's own
 _CACHE: dict[tuple[str, int], Portrait] = {}  # (file, mtime) -> the portrait
 
 
@@ -56,8 +61,8 @@ class PortraitError(ValueError):
 class Portrait:
     """A portrait: its size in pixels, its colours, its rows from the top, its parts and the hints it was made with.
 
-    `parts` as in the file (None: none): `scale`, `joints`, `stand`, `pieces`, `garments` and `back`. `raised`: its rows
-    above the head.
+    `parts` as in the file (None: none): `scale`, `joints`, `stand`, `pieces`, `garments`, `back`, `layers`, `shoes` and
+    `pose`. `raised`: its rows above the head.
     """
 
     width: int
@@ -72,6 +77,15 @@ class Portrait:
         """What a client draws it from (the file without its `source`)."""
         out = {"width": self.width, "height": self.height, "palette": list(self.palette), "rows": list(self.rows)}
         return out | {k: v for k, v in (("raised", self.raised), ("parts", self.parts)) if v}
+
+
+def digits_of(colours: int) -> dict[str, int]:
+    """The digits of a palette of so many `colours`, each with its colour's number.
+
+    A capital is a colour of its own, but in a palette of OWN_COLOURS or fewer, where it reads as its small letter.
+    """
+    known = {d: i for i, d in enumerate(DIGITS[:colours])}
+    return known | {d.upper(): i for d, i in known.items()} if colours <= OWN_COLOURS else known
 
 
 def find(name: str) -> Path | None:
@@ -140,6 +154,7 @@ def _problem(data: object) -> str | None:
         or _palette_problem(data["palette"])
         or _rows_problem(data["rows"], data["width"], data["height"], len(data["palette"]))
         or ("parts" in data and _parts_problem(data["parts"], len(data["palette"])))
+        or ("layers" in data.get("parts", {}) and _layers_problem(data))
         or None
     )
 
@@ -168,7 +183,7 @@ def _rows_problem(rows: object, width: int, height: int, colours: int) -> str | 
     """What is wrong with a portrait's rows (None: nothing), naming the row, counted from 1."""
     if not isinstance(rows, list) or len(rows) != height:
         return f"rows must be a list of {height} strings (the height)"
-    known = {EMPTY, *DIGITS[:colours], *DIGITS[:colours].upper()}
+    known = {EMPTY, *digits_of(colours)}
     for n, row in enumerate(rows, 1):
         if not isinstance(row, str) or len(row) != width:
             return f"row {n} must be a string of {width} characters (the width)"
@@ -177,11 +192,17 @@ def _rows_problem(rows: object, width: int, height: int, colours: int) -> str | 
     return None
 
 
-def _parts_problem(parts: object, colours: int) -> str | None:
+def _parts_problem(parts: object, colours: int) -> str | None:  # noqa: PLR0911  one return a problem
     """What is wrong with a portrait's parts (None: nothing), naming the piece, the joint or the garment."""
     known = {"scale", "joints", "pieces"}
-    if not isinstance(parts, dict) or set(parts) - {"stand", "garments", "back"} != known or parts["scale"] != SCALE:
-        return f"parts must have scale ({SCALE}), joints and pieces, maybe stand, garments and back, and nothing else"
+    maybe = {"stand", "garments", "back", "layers", "shoes", "pose"}
+    if not isinstance(parts, dict) or set(parts) - maybe != known or parts["scale"] != SCALE:
+        return (
+            f"parts must have scale ({SCALE}), joints and pieces, maybe stand, garments, back, layers, shoes and pose, "
+            "and nothing else"
+        )
+    if "layers" not in parts and (alone := {"shoes", "pose"} & set(parts)):
+        return f"parts: {', '.join(sorted(alone))} without layers"
     joints, stand, pieces = parts["joints"], parts.get("stand", {}), parts["pieces"]
     if problem := _names_problem("joint", joints, JOINTS) or _names_problem("piece", pieces, PIECES):
         return problem
@@ -214,6 +235,99 @@ def _back_problem(back: object, garments: int, colours: int) -> str | None:
     for what, picture in pictures:
         if problem := _piece_problem(picture, colours):
             return f"parts: back: {what}: {problem}"
+    return None
+
+
+def _layers_problem(data: dict) -> str | None:  # noqa: PLR0911  the same
+    """What is wrong with the layers of a portrait's parts, its shoes or its pose (None: nothing); the rest is sound."""
+    parts, colours = data["parts"], len(data["palette"])
+    layers = parts["layers"]
+    if not isinstance(layers, list) or len(layers) not in LAYERS:
+        return f"parts: layers must be a list of {LAYERS[0]} to {LAYERS[-1]}, from the outermost in"
+    fronts = {n: (len(p["rows"][0]), len(p["rows"])) for n, p in parts["pieces"].items()}
+    backs = {n: (len(p["rows"][0]), len(p["rows"])) for n, p in parts.get("back", {}).get("pieces", {}).items()}
+    sizes = {"rows": (data["width"], data["height"]), "pieces": fronts} | ({"back": backs} if backs else {})
+    for n, layer in enumerate(layers, 1):
+        where = f"parts: layer {n}"
+        if not isinstance(layer, dict) or not isinstance(layer.get("name", ""), str):
+            return f"{where} must be an object, its name a string"
+        if extra := sorted(set(layer) - {"name", "covers", *sizes}):
+            return f"{where}: unknown {', '.join(extra)}"
+        needed = {} if n == 1 else sizes  # the first's are the portrait's own
+        if problem := _layer_pictures(layer, {k: v for k, v in sizes.items() if k in needed or k in layer}, colours):
+            return f"{where}: {problem}"
+        if n == len(layers):
+            if "covers" in layer:
+                return f"{where}: covers: the innermost never tears, so it has none"
+        elif not isinstance(layer.get("covers"), dict) or set(layer["covers"]) != {"rows", "pieces"}:
+            return f"{where}: no covers, or not its rows and its pieces alone"
+        elif problem := _layer_pictures(layer["covers"], {k: sizes[k] for k in ("rows", "pieces")}, None):
+            return f"{where}: covers: {problem}"
+    return _shoes_problem(parts.get("shoes")) or _pose_problem(parts.get("pose"), data["width"], data["height"])
+
+
+def _layer_pictures(  # noqa: PLR0911  the same
+    layer: dict, sizes: dict, colours: int | None
+) -> str | None:
+    """What is wrong with the pictures, sized as `sizes`, of a layer or its covers (`colours` None); None: nothing."""
+    for what, size in sizes.items():
+        found = layer.get(what)
+        if what == "rows":
+            if found is None:
+                return "no rows"
+            if problem := _picture_problem(found, size, colours):
+                return problem
+            continue
+        side = "the back's piece" if what == "back" else "the piece"
+        if not isinstance(found, dict):
+            return f"no {what}"
+        if missing := [name for name in PIECES if name not in found]:
+            return f"no {side[4:]} {', '.join(missing)}"
+        if extra := sorted(set(found) - set(PIECES)):
+            return f"unknown {side[4:]} {', '.join(extra)}"
+        for name, rows in found.items():
+            if problem := _picture_problem(rows, size[name], colours):
+                return f"{side} {name}: {problem}"
+    return None
+
+
+def _picture_problem(rows: object, size: tuple[int, int], colours: int | None) -> str | None:
+    """What is wrong with rows of the palette's `colours`, or of COVERED (None), sized `size` (None: nothing)."""
+    if colours is not None:
+        return _rows_problem(rows, *size, colours)
+    width, height = size
+    if not isinstance(rows, list) or [isinstance(r, str) and len(r) for r in rows] != [width] * height:
+        return f"must be {height} rows of {width} characters"
+    if set("".join(rows)) - {EMPTY, COVERED}:
+        return f"its rows hold only {COVERED!r}, where the garment is, and {EMPTY!r}"
+    return None
+
+
+def _shoes_problem(shoes: object) -> str | None:
+    """What is wrong with the shoes of a portrait's parts (None: nothing, or none)."""
+    if shoes is None:
+        return None
+    if not isinstance(shoes, dict) or "from" not in shoes or set(shoes) - {"from", "fit"}:
+        return "parts: shoes must have from, maybe fit, and nothing else"
+    if type(shoes["from"]) is not int or not 0 <= shoes["from"] <= MAX_PART:
+        return f"parts: shoes: from must be a row of the parts, from 0 to {MAX_PART}"
+    if not _number(shoes.get("fit", 1)) or shoes.get("fit", 1) <= 0:
+        return "parts: shoes: fit must be a number above 0"
+    return None
+
+
+def _pose_problem(pose: object, width: int, height: int) -> str | None:
+    """What is wrong with the joints of the portrait's own pose, that its layers need (None: nothing)."""
+    if not isinstance(pose, dict):
+        return "parts: no pose, which the layers need"
+    if problem := _names_problem("joint", pose, POSE_JOINTS):
+        return problem.replace("parts:", "parts: pose:", 1)
+    for name, at in pose.items():
+        inside = isinstance(at, list) and [
+            _number(v) and 0 <= v <= m for v, m in zip(at, (width, height), strict=False)
+        ]
+        if inside != [True, True] or len(at) != len(inside):
+            return f"parts: pose: the joint {name} must be [x, y], in the portrait's pixels"
     return None
 
 
