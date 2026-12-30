@@ -26,7 +26,7 @@
 
 ## 5. The fighters
 
-- [ ] 5.1 Import Daisy Murray (2 layers) and Marie-Claire Girardot (3) from `image_sets/`, L2 and L3 as they are, previews shown to the user first; the pictures themselves aren't committed
+- [x] 5.1 Import Daisy Murray (2 layers) and Marie-Claire Girardot (3) from `image_sets/`, L2 and L3 as they are, previews shown to the user first; the pictures themselves aren't committed
 
 ## 6. Look at it
 
@@ -34,6 +34,6 @@
 
 ## 7. Docs
 
-- [ ] 7.1 (all but the screenshot, which needs 5.1's portraits) The manual: `map.md` (torn clothes, shoes), `settings.md` (the two settings), `command-line.md` (`--layer`, its hints, how to export a set of pictures), with a screenshot of a torn fighter as a new recipe of `docs/manual/screenshots.py`; `uv run python docs/manual/generate.py`
+- [x] 7.1 The manual: `map.md` (torn clothes, shoes), `settings.md` (the two settings), `command-line.md` (`--layer`, its hints, how to export a set of pictures), with a screenshot of a torn fighter as a new recipe of `docs/manual/screenshots.py`; `uv run python docs/manual/generate.py`
 - [x] 7.2 `docs/dev/engine.md`: why the rips are a list and where the seeds come from; `docs/dev/web.md`: every place a pixel of the T-pose, the order of a hit's places, the shoe's line and who is under it, the approved numbers, the hooks
 - [x] 7.3 `uv run ruff format . && uv run ruff check --fix .`, `npm test` in `web/client/`, `uv run python tests/select.py --touched --run`

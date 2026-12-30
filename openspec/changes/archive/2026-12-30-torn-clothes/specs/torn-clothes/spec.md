@@ -89,7 +89,7 @@ No garment SHALL lose more than 40% of what it covers on either side, however ma
 #### Scenario: A slit and a hole
 
 - **WHEN** a fighter in one garment takes 6 slashing damage, and another 6 piercing
-- **THEN** the first's tear is at least three times longer than wide, and the second's has fewer pixels, with a smaller hole on the other side
+- **THEN** the first's tear, where it lies wholly on the body, is at least three times longer than wide (one that runs off the body's edge is cut short there), and the second's has fewer pixels, with a smaller hole on the other side
 
 #### Scenario: Never undressed
 

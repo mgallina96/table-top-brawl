@@ -290,6 +290,8 @@ In the 3D view a fight shows on what the fighters wear, if their portrait was ma
   [aimed](fight-screen.md#the-turn-panel) at a part of the body lands there; the others land where chance has it, one in seven on the head.
 - With gore on, a hit marks what is round it as well: blood, char, acid, a bruised face. With it off only the tears show.
 
+![Two fighters in 3D after a few hard hits: a cut hoodie, a torn dress over tights, a shoe on the floor](images/map-3d-torn.png)
+
 It is battle damage and no more than that: the innermost layer never tears, and nothing loses more than two fifths of its front or of its back.
 The same tears are on the card, on the body as it falls, and on both its sides when you turn it over.
 

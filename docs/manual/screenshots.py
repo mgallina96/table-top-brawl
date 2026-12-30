@@ -43,6 +43,7 @@ from fights.engine import filenames as FN  # noqa: E402
 from fights.engine import objectives as OB  # noqa: E402
 from fights.engine import paths  # noqa: E402
 from fights.engine import resolve as R  # noqa: E402
+from fights.engine import rips as RIPS  # noqa: E402
 from fights.engine import settings as SET  # noqa: E402
 from fights.engine import tournament as T  # noqa: E402
 from fights.engine import world as W  # noqa: E402
@@ -457,6 +458,33 @@ def a_bloody_wall(s: Shot) -> None:
     session.set_status(aida, {**aida.status, "holding": dict(bottle)})
     lob = R.Command(actor=aida, action="lob_firebomb", aim=(7, 1), others=())
     session.act(lob, D.Scripted({"attack": 9}, otherwise=1), forced=SHOT)
+    fight.board.refresh_map()
+
+
+def a_torn_dress(s: Shot) -> None:
+    """On the Dive Bar: Daisy and Marie-Claire side by side after a few hard hits (their rips written as hits do)."""
+    fight = fight_of(s)
+    session = fight.session
+    hits = {
+        "Daisy Murray": ((9, 4), [("slashing", 6, "the belly"), ("slashing", 5, "the arm"), ("blunt", 4, "the jaw")]),
+        "Marie-Claire Girardot": (
+            (11, 4),
+            [
+                ("slashing", 9, "the thigh"),
+                ("fire", 5, "the arm"),
+                ("slashing", 7, "the knee"),
+                ("blunt", 4, "the eye"),
+            ],
+        ),
+    }
+    for c in list(fight.chars):
+        if c["name"] in hits:
+            cell, taken = hits[c["name"]]
+            session.place(c, cell)
+            status = {**c.status}
+            for kind, hp, spot in taken:
+                RIPS.rip(status, [(kind, hp)], R.fid(c), spot=spot)
+            session.set_status(c, status)
     fight.board.refresh_map()
 
 
@@ -924,6 +952,15 @@ RECIPES = [
         free_fight("Dive Bar", *BAR_FOUR, sides=TWO_SIDES),
         steps=[Wait(users_turn, "the first turn"), Do(a_bloody_wall)],
         keys=("m", "z", *("Control+Equal",) * 3),
+        gpu=True,
+        gore=True,
+    ),
+    Recipe(
+        "map-3d-torn",
+        "Daisy Murray and Marie-Claire Girardot in 3D after a few hard hits: torn clothes and what is under them, gore on",
+        free_fight("Dive Bar", "Daisy Murray", "Marie-Claire Girardot"),
+        steps=[Wait(users_turn, "the first turn"), Do(a_torn_dress)],
+        keys=("m", "z", *("Control+Equal",) * 5),
         gpu=True,
         gore=True,
     ),
