@@ -9,7 +9,7 @@ tick grows the last rip of its type, so the list stays short.
 
 from __future__ import annotations
 
-import random
+import hashlib
 import zlib
 from typing import TYPE_CHECKING
 
@@ -32,6 +32,7 @@ PARTS = (HEAD, TORSO, *(f"{side}_{name}" for side in (LEFT, RIGHT) for limb in L
 HEAD_SHARE = 0.15  # of the hits with no aim
 TRUNK_SHARE, ARM_SHARE = 0.46, 0.2  # of the others: the torso's and the two arms'; the legs take the rest
 FRONT_SHARE = 0.65  # on the front
+HALF = 0.5  # of a limb's, on the left one
 
 AIMS = {  # vocab.SPOTS: the part each names; a limb's with no side (the seed picks it)
     "the face": HEAD,
@@ -73,25 +74,31 @@ def seed_of(who: str, count: int, kind: str, hp: int) -> int:
 
 def place_of(seed: int, spot: str | None = None) -> tuple[str, str]:
     """(part, side) of the rip of `seed`, aimed at `spot` (one of vocab.SPOTS; None or other words: by chance)."""
-    pick = random.Random(seed)
+    on_the_front, on_the_head, limb, along, which = _chances(seed)
     part = AIMS.get(spot) if spot else None
     if part is not None:
         side = BACK if spot in BEHIND else FRONT
     else:
-        side = FRONT if pick.random() < FRONT_SHARE else BACK
-        part = _anywhere(pick)
-    return (part if part in PARTS else f"{pick.choice((LEFT, RIGHT))}_{part}"), side
+        side = FRONT if on_the_front < FRONT_SHARE else BACK
+        part = HEAD if on_the_head < HEAD_SHARE else _under_the_head(limb, along)
+    return (part if part in PARTS else f"{LEFT if which < HALF else RIGHT}_{part}"), side
 
 
-def _anywhere(pick: random.Random) -> str:
-    """The part a hit with no aim is on, a limb's with no side."""
-    if pick.random() < HEAD_SHARE:
-        return HEAD
-    where = pick.random()
-    if where < TRUNK_SHARE:
+def _chances(seed: int) -> tuple[float, ...]:
+    """Five numbers from 0 to 1 made of `seed` alone: no random generator, which the AI's playouts must not use."""
+    digest = hashlib.blake2b(str(seed).encode(), digest_size=20).digest()
+    return tuple(int.from_bytes(digest[i : i + 4]) / 2**32 for i in range(0, 20, 4))
+
+
+def _under_the_head(limb: float, along: float) -> str:
+    """The part a hit with no aim is on when it isn't the head, by two numbers from 0 to 1; a limb's with no side."""
+    if limb < TRUNK_SHARE:
         return TORSO
-    limb = LIMB["arm" if where < TRUNK_SHARE + ARM_SHARE else "leg"]
-    return pick.choices([name for name, _ in limb], weights=[share for _, share in limb])[0]
+    for name, share in LIMB["arm" if limb < TRUNK_SHARE + ARM_SHARE else "leg"]:
+        if along < share:
+            return name
+        along -= share
+    return name
 
 
 def rip(
