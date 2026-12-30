@@ -70,3 +70,5 @@ The numbers, approved by the user by eye (don't tune them without looking):
 - **A foot without its shoe keeps the shoe's outline.** The border, the rim and the click stay those of the whole clothes, as the spec says, so there is a little more black round it.
 - **A shoe off a hit leaves slower when it would end beyond the next cell,** as one off a table did, so it always lies in or beside the rip's cell.
 - **5.1 waits for the user's eye:** the pictures were imported in a copy of the data and looked at there. The shipped portraits have no layers yet, so the manual has no picture of a torn fighter.
+- **An aim now changes a state,** the place of the rip. narration-output said an aimed hit leaves the same state as another, so this change has a delta for it too.
+- **A rip's place uses no random generator,** only a hash of its seed: the AI's playouts play hits, and must draw no random number.
