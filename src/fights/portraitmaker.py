@@ -190,11 +190,25 @@ def to_rgb(lab: np.ndarray) -> np.ndarray:
 
 
 # the hints both pictures take
-LOOK = ("face", "face_outline", "cloth", "skin", "own_skin", "dark_hair", "sheen", "plain_hair", "grey", "shade")
+LOOK = (
+    "face",
+    "face_outline",
+    "face_light",
+    "cloth",
+    "skin",
+    "own_skin",
+    "lit_skin",
+    "dark_hair",
+    "sheen",
+    "plain_hair",
+    "grey",
+    "shade",
+)
 BEHIND = (
     "cloth",
     "skin",
     "own_skin",
+    "lit_skin",
     "dark_hair",
     "sheen",
     "plain_hair",
@@ -213,13 +227,14 @@ def _listed(names: Iterable[str]) -> str:
 def check_hints(hints: object) -> dict:
     """A hints file's content, checked and rounded as `source` keeps it.
 
-    `face`: the face's rough box, [left, top, right, bottom], and `face_outline`: exactly where it is; outlines are
-    lists of [x, y]; `cloth`: outlines round the cloth pale enough to be taken for skin, or `skin`: round the bare
-    skin but the face's, everything else being cloth; `own_skin`: true, with `skin`: it keeps its own colour;
-    `dark_hair`: outlines round hair so dark that its sheen and its strands are lost: they are brought out,
-    by the share `sheen` (0 to 1; 1) of the usual; `shade`: round cloth so bright that its folds are lost, brought out;
-    `plain_hair`: round dark hair that the scalp or the backdrop shows through in thin lines: they become hair; `grey`:
-    round what has no colour of its own, which the lens tinted;
+    `face`: the face's rough box, [left, top, right, bottom], and `face_outline`: exactly where it is; `face_light`:
+    how light a dim one is made (0 to 1; FACE_LIT); outlines are lists of [x, y]; `cloth`: outlines round the cloth
+    pale enough to be taken for skin, or `skin`: round the bare skin but the face's, everything else being cloth;
+    `own_skin`: true, with `skin`: it keeps its own colour; `lit_skin`: true: skin so lit that the picture has it white
+    is skin too, so no white cloth may be in its outlines; `dark_hair`: outlines round hair so dark that its sheen and
+    its strands are lost: they are brought out, by the share `sheen` (0 to 1; 1) of the usual; `shade`: round cloth so
+    bright that its folds are lost, brought out; `plain_hair`: round dark hair that the scalp or the backdrop shows
+    through in thin lines: they become hair; `grey`: round what has no colour of its own, which the lens tinted;
     `t_pose`: the second picture's, and under it the third's, `back` (portraitparts.py); `layers`, `shoes` and `pose`:
     those of the sets of pictures with one garment less (portraitlayers.py). All places are fractions of the figure's
     box. PictureError: anything else.
@@ -254,11 +269,13 @@ def check_hints(hints: object) -> dict:
 def _layer_hint(hint: object, n: int, of: int) -> dict:
     """The hints of layer `n` of so many: its `name`, what its garment `covers` in the portrait and in the T-pose.
 
-    A layer but the first may have its own `cloth` or `skin` in each picture (without: the first's). PictureError names
-    the layer.
+    A layer but the first may have its own `cloth` or `skin` in each picture (without: the first's), and one between
+    the first and the last `shoes`, round those it still wears, in both (and in the `back`, if they differ there).
+    PictureError names the layer.
     """
     where = f"layer {n}"
     look = () if n == 1 else ("cloth", "skin")
+    shod = ("shoes",) if 1 < n < of else ()
 
     def place(given: object, what: str, more: tuple[str, ...]) -> dict:
         if not isinstance(given, dict) or set(given) - {*look, *more}:
@@ -273,12 +290,17 @@ def _layer_hint(hint: object, n: int, of: int) -> dict:
                 msg = f"hints: {what} has no covers, the outlines of what its garment covers"
                 raise PictureError(msg)
             out["covers"] = [_outline(o, f"{what}'s covers") for o in _some(given["covers"], what, "covers")]
+        if given.get("shoes"):
+            out["shoes"] = [_outline(o, f"{what}'s shoes") for o in _some(given["shoes"], what, "shoes")]
         return out
 
-    out = place(hint, where, ("name", "covers", "t_pose"))
-    out["t_pose"] = place(hint.get("t_pose", {}), f"{where}'s t_pose", ("covers", "back"))
+    out = place(hint, where, ("name", "covers", "t_pose", *shod))
+    out["t_pose"] = place(hint.get("t_pose", {}), f"{where}'s t_pose", ("covers", "back", *shod))
+    if ("shoes" in out) != ("shoes" in out["t_pose"]):
+        msg = f"hints: {where} needs shoes in the portrait and in its t_pose"
+        raise PictureError(msg)
     if look and "back" in hint.get("t_pose", {}):
-        out["t_pose"]["back"] = place(hint["t_pose"]["back"], f"{where}'s back", ())
+        out["t_pose"]["back"] = place(hint["t_pose"]["back"], f"{where}'s back", shod)
     if "name" in hint:
         if not isinstance(hint["name"], str):
             msg = f"hints: {where}: its name must be a string"
@@ -329,13 +351,19 @@ def _look_hints(hints: dict) -> dict:
             msg = f"hints: {key} must be a list of outlines"
             raise PictureError(msg)
         out[key] = [_outline(o, key) for o in hints[key]]
-    if "sheen" in hints:
-        [out["sheen"]] = _fractions([hints["sheen"]], 1, "sheen")
+    for key in ("sheen", "face_light"):
+        if key in hints:
+            [out[key]] = _fractions([hints[key]], 1, key)
     if "own_skin" in hints:
         if not isinstance(hints["own_skin"], bool) or "skin" not in hints:
             msg = "hints: own_skin is true or false, and needs skin, the outlines of the bare skin"
             raise PictureError(msg)
         out["own_skin"] = hints["own_skin"]
+    if "lit_skin" in hints:
+        if not isinstance(hints["lit_skin"], bool):
+            msg = "hints: lit_skin is true or false"
+            raise PictureError(msg)
+        out["lit_skin"] = hints["lit_skin"]
     return out
 
 
@@ -726,19 +754,27 @@ def look(
     own = within(fig, [hints["face_outline"]]) & (fig.cover > 0.5) if "face_outline" in hints else None  # noqa: PLR2004  mostly figure
     if "skin" in hints:
         area = own if own is not None else face_area(fig, face)
-        return _outlined(fig, within(fig, hints["skin"]), area, own=hints.get("own_skin", False), hue=hue), area
+        how = {"own": hints.get("own_skin", False), "white": hints.get("lit_skin", False)}
+        how["face_light"] = hints.get("face_light", FACE_LIT)
+        return _outlined(fig, within(fig, hints["skin"]), area, hue=hue, **how), area
     colours = tones(fig, hints, face, hue)
     return colours, own if own is not None else face_area(Figure(colours, fig.cover), face)
 
 
 def look_beside(
-    fig: Figure, cloth: Sequence, area: np.ndarray | None, hue: float | None = None, *, own: bool = False
+    fig: Figure,
+    cloth: Sequence,
+    area: np.ndarray | None,
+    hue: float | None = None,
+    *,
+    own: bool = False,
+    white: bool = False,
 ) -> np.ndarray:
     """The figure's colours when the hints say where cloth is (`cloth`, outlines): all else of skin's colour is skin.
 
-    `own`: it keeps its own colour.
+    `own`: it keeps its own colour; `white`: it is skin where the light leaves it no colour too.
     """
-    return _outlined(fig, ~within(fig, cloth), area, own=own, hue=hue)
+    return _outlined(fig, ~within(fig, cloth), area, own=own, hue=hue, white=white)
 
 
 def _ramp(light: np.ndarray, hue: float) -> np.ndarray:
@@ -754,13 +790,21 @@ def _hue(colour: np.ndarray) -> float:
 
 
 def _outlined(
-    fig: Figure, places: np.ndarray, area: np.ndarray | None, *, own: bool = False, hue: float | None = None
+    fig: Figure,
+    places: np.ndarray,
+    area: np.ndarray | None,
+    *,
+    own: bool = False,
+    hue: float | None = None,
+    white: bool = False,
+    face_light: float = FACE_LIT,
 ) -> np.ndarray:
     """The figure's colours when the hints say where skin is.
 
     The skin of `places` and the face, `area`, go on skin's tones, everything else keeps its own colour. Those tones
     are a fair skin's: with `own` skin keeps its colour too, and the face is of its own, no lighter. `hue`: the skin's
-    where there is no face.
+    where there is no face. `white`: what the light left without a colour in `places` is skin too, not a cuff.
+    `face_light`: a dimmer face is lifted to it.
 
     What is darker than the face's skin about it (eyes, brows, glasses) keeps only a shade of it, softly: no feature is
     drawn, and the face isn't flat.
@@ -775,9 +819,11 @@ def _outlined(
         hue, tint = _hue(middle), np.median(calm[lit], 0)[A:]
         some = lit[..., None] * 1.0
         even = (_blur(light[..., None] * some, EVEN) / np.maximum(_blur(some, EVEN), 1e-3))[..., 0]
-        lift = 0 if own else min(max(FACE_LIT - middle[LIGHTNESS], 0), FACE_RAISE)
+        lift = 0 if own else min(max(face_light - middle[LIGHTNESS], 0), FACE_RAISE)
         light = np.where(face, np.maximum(light, even - DEEPEST) + lift, light)
-    bare = places & (light > (OWN_L if own else SKIN_L)) & (a > SKIN_A) & (np.hypot(a, b) > HAND_CHROMA)
+    bare = places & (light > (OWN_L if own else SKIN_L))
+    if not white:
+        bare &= (a > SKIN_A) & (np.hypot(a, b) > HAND_CHROMA)
     if own:
         if bare.any():  # a face lit in a stronger colour than the body's is brought to its
             tint = tint * min(1, np.median(np.hypot(*calm[bare][:, A:].T)) / max(np.hypot(*tint), 1e-3))

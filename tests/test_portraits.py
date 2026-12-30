@@ -868,6 +868,33 @@ def test_shaded_cloth():
     assert np.ptp(PM.plain(PM.Figure(lab, np.ones((80, 80))), hints).lab[..., 0]) < 0.01  # noqa: PLR2004
 
 
+def test_lit_skin():
+    """Scenario "Skin lit white": white in the outline of `skin` is skin's colour with `lit_skin`, and a cuff without."""
+    lab = np.tile([0.85, 0.03, 0.03], (60, 60, 1))
+    lab[20:40, 20:40] = [0.99, 0, 0]
+    fig, hints = PM.Figure(lab, np.ones((60, 60))), {"skin": [[[0, 0], [1, 0], [1, 1], [0, 1]]]}
+    lit, cuff = (PM.look(fig, hints | {"lit_skin": on}, None)[0][30, 30] for on in (True, False))
+    assert np.hypot(*lit[1:]) > 0.03 and np.hypot(*cuff[1:]) < 0.01  # noqa: PLR2004  a skin's chroma, and none
+
+
+def test_the_faces_light():
+    """Scenario "A face paler than the body": a dim face is lifted less with a lower `face_light`, a lit one never."""
+    whole = [[0, 0], [1, 0], [1, 1], [0, 1]]
+
+    def seen(light: float, **more: float) -> float:
+        fig = PM.Figure(np.tile([light, 0.04, 0.045], (60, 60, 1)), np.ones((60, 60)))
+        return PM.look(fig, {"skin": [], "face_outline": whole} | more, None)[0][30, 30, 0]
+
+    assert seen(0.63) > seen(0.63, face_light=0.72) > seen(0.63, face_light=0.6)
+    assert seen(0.85) == pytest.approx(seen(0.85, face_light=0.72))
+
+
+def test_a_lit_skin_that_isnt_one():
+    """`lit_skin` is true or false."""
+    with pytest.raises(PM.PictureError, match="lit_skin"):
+        PM.check_hints({"lit_skin": 1})
+
+
 def test_an_outline_that_isnt_one(importer, tree, tmp_path):
     """Scenario "An outline that isn't one": a `skin` outline of two points: it names `skin` and writes nothing."""
     hints = write(tmp_path / "hints.json", {"skin": [[[0, 0], [1, 1]]]})
@@ -1571,6 +1598,48 @@ def test_layers_imported(layers_in, tree):
     assert layers_in()[0] == 0 and portrait_file(tree).read_bytes() == first
 
 
+def shod(path: Path, layer: int) -> None:
+    """The second layer's pictures with the first's shoes still on."""
+    if layer == 2:  # noqa: PLR2004  the tights
+        x = 190 if path.name.startswith("z") else 390
+        with Image.open(path) as im:
+            for x0 in (x, x + 64):
+                ImageDraw.Draw(im).rectangle((x0, ANKLES, x0 + 56, FEET - 1), fill=SHOES)
+            im.save(path)
+
+
+def shod_hints(behind: list | None = None) -> dict:
+    """layer_hints() with the outlines of the second layer's shoes; `behind`: another outline for the back."""
+    hints = layer_hints()
+    tights = hints["layers"][1]
+    tights["shoes"] = [boxed(FIGURE_BOX, 185, ANKLES, 315, FEET)]
+    tights["t_pose"]["shoes"] = [t_fractions((385, ANKLES), (515, ANKLES), (515, FEET), (385, FEET))]
+    if behind:
+        tights["t_pose"]["back"] = {"shoes": [behind]}
+    return hints
+
+
+def test_shoes_kept_on(layers_in, tree):
+    """Scenario "Shoes kept on": with their outlines the second layer is barefoot, in the portrait too."""
+    code, said = layers_in(spoilt=shod, hints=shod_hints())
+    assert code == 0, said
+    p = PT.read(portrait_file(tree))
+    three_layers(p)
+    in_shoes(p)
+    assert near(p, commonest(p.parts["layers"][1]["rows"][-5:])[0], SKIN, 60)
+
+
+def test_shoes_kept_on_behind(layers_in, tree):
+    """The back's own outline: one round the left foot alone leaves the shoe on the right one."""
+    left = t_fractions((385, ANKLES), (449, ANKLES), (449, FEET), (385, FEET))
+    assert layers_in(spoilt=shod, hints=shod_hints(left))[0] == 0
+    p = PT.read(portrait_file(tree))
+    back = p.parts["layers"][1]["back"]
+    foot = slice(p.parts["shoes"]["from"] - p.parts["pieces"]["left_lower_leg"]["y"] + 2, None)
+    assert near(p, commonest(back["left_lower_leg"][foot])[0], SKIN, 60)
+    assert near(p, commonest(back["right_lower_leg"][foot])[0], SHOES)
+
+
 def necked() -> tuple[dict[str, np.ndarray], np.ndarray, np.ndarray]:
     """A small T-pose's masks, colours (0 hair, 1 skin, 2 cloth) and face: a neck 6 wide, a lock at each side of it."""
     masks = {n: np.zeros((60, 60), bool) for n in PT.PIECES}
@@ -1749,6 +1818,8 @@ def test_layers_without_a_back(layers_in, tree):
         (lambda h: h["layers"][0].pop("covers"), "layer 1"),
         (lambda h: h["layers"][1]["t_pose"].pop("covers"), "layer 2"),
         (lambda h: h["shoes"].pop("from"), "shoes"),
+        (lambda h: h["layers"][1].update(shoes=[[[0, 0.9], [1, 0.9], [1, 1]]]), "layer 2 needs shoes"),
+        (lambda h: h["layers"][2].update(shoes=[[[0, 0.9], [1, 0.9], [1, 1]]]), "layer 3"),
     ],
 )
 def test_bad_hints_for_the_layers(layers_in, tree, change, named):

@@ -56,6 +56,13 @@ class Head(NamedTuple):
     x: int
 
 
+class Under(NamedTuple):
+    """The next layer's three pictures, levelled, and where its figure is in each."""
+
+    pictures: list[np.ndarray]
+    masks: list[np.ndarray]
+
+
 class First(NamedTuple):
     """What of the first layer's pictures the others are cut by."""
 
@@ -115,7 +122,7 @@ def of_files(
         raise PM.PictureError(msg)
     first = first_of([PM.open_picture(p) for p in paths], *cut)
     sets: list[Set] = []
-    under = None
+    under: Under | None = None
     for n, own in reversed(list(enumerate(further, 2))):  # from the innermost: its body is in all of those over it
         made, under = opened([PM.open_picture(p) for p in own], n, first, hints, under)
         sets.insert(0, made)
@@ -123,11 +130,12 @@ def of_files(
 
 
 def opened(
-    pictures: Sequence[np.ndarray], n: int, first: First, hints: Mapping, under: Sequence[np.ndarray] | None = None
-) -> tuple[Set, list[np.ndarray]]:
-    """Layer `n` (from 1) from its three pictures, with the hints, and where its figure is in each of them, levelled.
+    pictures: Sequence[np.ndarray], n: int, first: First, hints: Mapping, under: Under | None = None
+) -> tuple[Set, Under]:
+    """Layer `n` (from 1) from its three pictures, with the hints, and the pictures levelled, for the one over it.
 
-    `under`: where the next layer's is, which is this one's too: cloth of the backdrop's colour would leave holes.
+    `under`: the next layer's. Its figure is this one's too: cloth of the backdrop's colour would leave holes. Where the
+    hints say that this layer still wears its `shoes`, its feet are the next one's: shoes come off the first layer.
     PictureError naming it: of another size.
     """
     if [p.shape[:2] for p in pictures] != list(first.sizes):
@@ -139,7 +147,12 @@ def opened(
     card, front, back = levelled = [level(p, *z) for p, *z in zip(pictures, first.heads, first.boxes, strict=True)]
     masks = [PM.cut_out(p) for p in levelled]
     if under is not None:
-        whole = [_filled(*z) for z in zip(masks, under, strict=True)]
+        if "shoes" in given:
+            shod = [_shod(m.shape, *z) for m, *z in zip(masks, first.boxes, _worn_shoes(given), strict=True)]
+            masks = [np.where(*z) for z in zip(shod, under.masks, masks, strict=True)]
+            levelled = [np.where(s[..., None], *z) for s, *z in zip(shod, under.pictures, levelled, strict=True)]
+            card, front, back = levelled
+        whole = [_filled(*z) for z in zip(masks, under.masks, strict=True)]
         levelled = [_painted(*z) for z in zip(levelled, masks, whole, strict=True)]
         masks, (card, front, back) = whole, levelled
     looks = (hints, shape, shape.get("back", {}))
@@ -163,7 +176,23 @@ def opened(
         PP.on_grid(PM.reduce(toned[1], none, none, skins[1], PP.TALL), first.pose),
         PP.on_grid(PM.reduce(toned[2], none, none, skins[2], PP.TALL), first.pose),
     )
-    return made, masks
+    return made, Under(levelled, masks)
+
+
+def _worn_shoes(given: Mapping) -> tuple[Sequence, Sequence, Sequence]:
+    """The outlines of a layer's shoes in its three pictures: from behind its own or the T-pose's, both mirrored."""
+    shape = given["t_pose"]
+    behind = shape.get("back", {}).get("shoes", shape["shoes"])
+    return given["shoes"], shape["shoes"], [[(1 - x, y) for x, y in o] for o in behind]
+
+
+def _shod(shape: tuple[int, int], box: PM.Box, outlines: Sequence) -> np.ndarray:
+    """What the outlines (fractions of the figure's `box`) hold of a picture of this `shape`."""
+    tall, wide = box.y1 - box.y0, box.x1 - box.x0
+    out = np.zeros(shape, bool)
+    scale = np.array([wide, tall])
+    out[box.y0 : box.y1, box.x0 : box.x1] = np.any([PP.filling(o, scale, (tall, wide)) for o in outlines], 0)
+    return out
 
 
 def _filled(mask: np.ndarray, under: np.ndarray) -> np.ndarray:
@@ -191,13 +220,19 @@ def _toned(fig: PM.Figure, look: Mapping, own: Mapping, *, behind: bool = False,
 
     From `behind` no face is looked for, and `hue` is the skin's.
     """
-    faced = {k: look[k] for k in ("face", "face_outline", "dark_hair", "sheen", "plain_hair") if k in look}
-    own_skin = look.get("own_skin", False)
+    faced = {
+        k: look[k] for k in ("face", "face_outline", "face_light", "dark_hair", "sheen", "plain_hair") if k in look
+    }
+    own_skin, lit = look.get("own_skin", False), look.get("lit_skin", False)
     face = None if behind else PM.face_box(fig, faced.get("face"))
     if "cloth" in own:
         _, area = PM.look(fig, faced | {"skin": []}, face)
-        return PM.Figure(PM.look_beside(PM.combed(fig, faced), own["cloth"], area, hue, own=own_skin), fig.cover)
-    colours, _ = PM.look(fig, (faced | own | {"own_skin": own_skin}) if "skin" in own else look, face, hue)
+        return PM.Figure(
+            PM.look_beside(PM.combed(fig, faced), own["cloth"], area, hue, own=own_skin, white=lit), fig.cover
+        )
+    colours, _ = PM.look(
+        fig, (faced | own | {"own_skin": own_skin, "lit_skin": lit}) if "skin" in own else look, face, hue
+    )
     return PM.Figure(colours, fig.cover)
 
 

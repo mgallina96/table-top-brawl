@@ -285,6 +285,22 @@ SHALL NOT draw any that the picture has not. Without the hint nothing SHALL chan
 - **WHEN** the hints have a `sheen` of 0.5 beside `dark_hair`
 - **THEN** the sheen is made lighter by half as much, and with 0 it stays as it is in the picture
 
+### Requirement: Skin lit white
+
+The hints of each picture SHALL take `lit_skin`, true when the outlines of its skin hold nothing white but skin: what the light leaves there without a colour SHALL be of the skin's lightest tones. Without it that SHALL be cloth, as a cuff is.
+
+#### Scenario: Skin lit white
+- **WHEN** the skin in an outline of `skin` has a patch that the light made white
+- **THEN** with `lit_skin` the patch is of a light skin's colour, and without it white
+
+### Requirement: The face's light
+
+With `skin` in the hints, a face dimmer than a fair skin SHALL be made as light as one. `face_light`, 0 to 1, SHALL set how light instead, in each picture whose hints have it; a face that is lighter already SHALL stay as it is.
+
+#### Scenario: A face paler than the body
+- **WHEN** the hair shades the face of a tanned fighter, and the hints have a `face_light` lower than a fair skin's
+- **THEN** the face is less light than without it, and a face lighter than that is unchanged
+
 ### Requirement: Shaded cloth
 
 The hints of each picture SHALL take `shade`, outlines round cloth so bright that its folds are lost: inside each the small differences of light that the
@@ -361,7 +377,7 @@ piece of its own, and what it covered of the torso SHALL be filled in from besid
 
 `--layer PORTRAIT T_POSE T_POSE_BACK`, given once for each further layer from the outside in, SHALL add `layers`: the same three pictures with one garment less, in the same pose, size and light. It SHALL need `--t-pose` and `--t-pose-back`. A layer's picture whose figure stands higher or lower than the first's, by up to 6% of its height (heels or thick soles are off), SHALL be moved level with it by the
 head. What the figure of a layer covers SHALL be covered in the one over it too (but the first), if that covers nine tenths of it by itself. All the pictures SHALL be cut by the first layer's figure and outlines and
-share one palette. The hints' `layers` SHALL give for each its `name` and the outlines of what its garment covers, in the portrait and in the T-pose, and maybe its own `cloth` or `skin`; the hints' `shoes` SHALL give how far down the T-pose they start and their `fit`. What a closed garment hides of
+share one palette. The hints' `layers` SHALL give for each its `name` and the outlines of what its garment covers, in the portrait and in the T-pose, and maybe its own `cloth` or `skin`; the hints' `shoes` SHALL give how far down the T-pose they start and their `fit`. A layer between the first and the last whose pictures still have the shoes on SHALL take `shoes` too, the outlines round them in the portrait and in the T-pose (and in its `back`, if they differ there): inside them its pictures SHALL be the next layer's. What a closed garment hides of
 the legs SHALL be taken from the next layer, not made up. The head SHALL be the first layer's in all, and so SHALL all of the portrait over the neck but what the garments already off covered. A layer whose figure covers less than nine tenths of the first layer's body, or hints without the outlines of a garment, SHALL be an error naming the layer, and
 nothing is written. With layers the preview SHALL show each of them, front and back.
 
@@ -378,6 +394,11 @@ nothing is written. With layers the preview SHALL show each of them, front and b
 
 - **WHEN** the first set has black shoes, the second bare feet, and the hints say where the shoes start
 - **THEN** the first layer's lower legs end in black and the second's in skin
+
+#### Scenario: Shoes kept on
+
+- **WHEN** the second set still has the first's black shoes, the third bare feet, and the second layer's hints have the outlines of its `shoes`
+- **THEN** the second layer's feet are of skin, in the portrait and on both sides of the T-pose
 
 #### Scenario: Heels off
 
