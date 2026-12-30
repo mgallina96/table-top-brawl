@@ -971,10 +971,13 @@ def test_a_knockdown_in_chromium(chromium, tmp_path, monkeypatch):
         record(page, "(c.dataset.falls || '') + '|' + (c.dataset.places || '')")
         fp = srv.presenter
 
-        def jab() -> None:
+        def ready() -> None:
             fp.dice = D.Scripted({"attack": 10, "defense": 1}, otherwise=5, spare=True)
             fp.action_id = "jab"
             fp.actions.rebuild_actions()
+
+        def jab() -> None:
+            on_server(srv, ready)  # after what the server is answering, which may choose an action itself
             page.keyboard.press("x")
 
         jab()
@@ -985,7 +988,7 @@ def test_a_knockdown_in_chromium(chromium, tmp_path, monkeypatch):
         jab()
         poll(page, lambda: zoie()["hp"] < hp and not srv.presenter.maps["map"].playing)
         assert zoie()["fell"] == thrown and hook(page, "falls") == ["zoie_ross,rest"]
-        fp.session.set_status("zoie_ross", {**zoie(), "hp": 1 - zoie()["max_hp"] // 2})
+        on_server(srv, lambda: fp.session.set_status("zoie_ross", {**zoie(), "hp": 1 - zoie()["max_hp"] // 2}))
         jab()
         poll(page, lambda: "after" in zoie()["fell"])
         page.wait_for_function(f"{CANVAS}.dataset.falls === 'zoie_ross,running'", timeout=15000)
