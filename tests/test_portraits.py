@@ -302,7 +302,9 @@ def test_layers_on_the_wire(tmp_path):
     """Scenario "Layers", sent with the map: the layers, the shoes and the pose go with the parts."""
     who = (portrait_sheet(tmp_path, "aida_grassi", "layered"), (4, 3))
     sent = map_node(fire_fight(tmp_path, who, ("Zoie Ross", (8, 3))))["portraits"]["layered"]["parts"]
-    assert {k: sent[k] for k in ("layers", "shoes", "pose")} == {k: layered()["parts"][k] for k in ("layers", "shoes", "pose")}
+    assert {k: sent[k] for k in ("layers", "shoes", "pose")} == {
+        k: layered()["parts"][k] for k in ("layers", "shoes", "pose")
+    }
 
 
 def with_layer(n: int, **changes) -> dict:
@@ -697,7 +699,10 @@ BROWN, RED = (124, 82, 52), (176, 30, 34)  # as light as each other
 
 
 def coated(
-    path: Path, coat: tuple[int, int, int], jumper: tuple[int, int, int] | None = None, skin: tuple[int, int, int] = SKIN
+    path: Path,
+    coat: tuple[int, int, int],
+    jumper: tuple[int, int, int] | None = None,
+    skin: tuple[int, int, int] = SKIN,
 ) -> Path:
     """A person in a coat with sleeves down to their hands, open over a jumper."""
     im = Image.new("RGB", (500, 960), GREY)
@@ -786,6 +791,35 @@ def test_a_dark_skin(importer, tree, tmp_path):
     face, hands = lights(own_skin=True)
     assert abs(face - sum(dark)) < 120 and abs(hands - sum(dark)) < 120  # noqa: PLR2004  40 a channel
     assert lights()[0] > face + 150  # noqa: PLR2004  a fair skin's
+
+
+def dark_haired(path: Path, sheen: tuple[int, int, int] | None) -> Path:
+    """figure() with black hair and maybe a band of `sheen` across it."""
+    with Image.open(figure(path)) as im:
+        a = np.asarray(im).copy()
+        a[(a == np.array(HAIR)).all(-1)] = (0, 0, 0)
+        if sheen:
+            band = np.zeros(a.shape[:2], bool)
+            band[48:58, 225:275] = True
+            a[band & (a == 0).all(-1)] = sheen
+        Image.fromarray(a).save(path)
+    return path
+
+
+@pytest.mark.parametrize(
+    ("sheen", "hinted", "apart"), [((9, 8, 8), True, True), ((9, 8, 8), False, False), (None, True, False)]
+)
+def test_dark_hair(importer, tree, tmp_path, sheen, hinted, apart):
+    """Scenarios "Black hair with a sheen" and "Black hair with none": `dark_hair` brings out what is there, only."""
+    hints = {"face": HINTS["face"], "face_outline": OUTLINE, "skin": []}
+    if hinted:
+        hints["dark_hair"] = [[[0, 0], [1, 0], [1, 0.16], [0, 0.16]]]
+    picture = dark_haired(tmp_path / "zoya.png", sheen)
+    code, said = importer(picture, "--hints", str(write(tmp_path / "hints.json", hints)))
+    assert code == 0, said
+    p = PT.read(portrait_file(tree))
+    band, rest = lightness(p, pixel(p, 250, 53) + pixel(p, 250, 36))
+    assert (band > rest + 0.06) == apart  # noqa: PLR2004  seen at a glance
 
 
 def test_an_outline_that_isnt_one(importer, tree, tmp_path):
@@ -998,6 +1032,52 @@ def test_front_and_back(importer, tree, tmp_path):
     assert importer(picture, *args)[0] == 0 and portrait_file(tree).read_bytes() == first
 
 
+def hues(p: PT.Portrait, rows: Iterable[str]) -> float:
+    """The middle hue of those rows, in degrees."""
+    lab = PM.to_lab(np.array(rgb_of(p, "".join(rows).replace(".", "")), float))
+    return float(np.degrees(np.arctan2(np.median(lab[:, PM.B]), np.median(lab[:, PM.A]))))
+
+
+def test_the_same_skin(importer, tree, tmp_path):
+    """Scenario "The same skin": the arms behind have the front's hue, in a further layer too, whatever skin is at the
+    head's place there (a yellower neck)."""
+    whole = [[[0, 0], [1, 0], [1, 1], [0, 1]]]
+    face = fraction(T_BOX, (426, 60), (474, 60), (474, 130), (426, 130))
+    chest = [[[0.4, 0.15], [0.6, 0.15], [0.6, 0.35], [0.4, 0.35]]]
+    under = {"name": "top", "cloth": [], "t_pose": {"cloth": [], "back": {"cloth": []}}}
+    hints = {
+        "t_pose": {"skin": whole, "face_outline": face, "back": {"skin": whole}},
+        "layers": [{"name": "shirt", "covers": chest, "t_pose": {"covers": chest}}, under],
+    }
+    picture, front, back = figure(tmp_path / "zoya.png"), t_pose(tmp_path / "t.png"), t_pose(tmp_path / "b.png")
+    for path in (front, back):
+        with Image.open(path) as im:
+            a = np.asarray(im).copy()
+        skin = (a == np.array(SKIN)).all(-1)
+        a[skin] = (240, 190, 178)
+        if path == back:
+            skin[160:] = False
+            a[skin] = (232, 196, 140)
+        Image.fromarray(a).save(path)
+    seen = PP.mosaic_of(PM.open_picture(front), hints["t_pose"])
+    behind = PP.behind(PM.open_picture(back), hints["t_pose"]["back"], seen)
+    for m in (seen.mosaic, behind):  # before the palette, which may bring two near hues together
+        arm = m.v[m.on & (m.v[..., PM.LIGHTNESS] > 0.75)]  # noqa: PLR2004  the lit skin
+        hue = np.degrees(np.arctan2(np.median(arm[:, PM.B]), np.median(arm[:, PM.A])))
+        assert abs(hue - np.degrees(seen.hue)) < 3  # noqa: PLR2004  not to be seen
+    paths = [str(p) for p in (picture, front, back)]
+    path = write(tmp_path / "hints.json", hints)
+    code, said = importer(
+        picture, "--t-pose", paths[1], "--t-pose-back", paths[2], "--hints", str(path), "--layer", *paths
+    )
+    assert code == 0, said
+    p = PT.read(portrait_file(tree))
+    ahead = hues(p, p.parts["pieces"]["left_lower_arm"]["rows"])
+    inner = p.parts["layers"][1]["back"]["left_lower_arm"]
+    for rows in (p.parts["back"]["pieces"]["left_lower_arm"]["rows"], inner):
+        assert abs(hues(p, rows) - ahead) < 3  # noqa: PLR2004  not to be seen
+
+
 def test_mirrored(importer, tree, tmp_path):
     """Scenario "Mirrored": a green glove on the right hand, at the picture's left from the front and right from behind."""
     front = dyed(t_pose(tmp_path / "t.png"), FRONT_RED, glove=(0, 160))
@@ -1008,7 +1088,9 @@ def test_mirrored(importer, tree, tmp_path):
     p = PT.read(portrait_file(tree))
 
     def gloved(pieces: dict) -> list[str]:
-        green = {PT.DIGITS[i] for i, (r, g, b) in enumerate(rgb_of(p, PT.DIGITS[: len(p.palette)])) if g > 1.5 * max(r, b)}
+        green = {
+            PT.DIGITS[i] for i, (r, g, b) in enumerate(rgb_of(p, PT.DIGITS[: len(p.palette)])) if g > 1.5 * max(r, b)
+        }
         return [n for n, piece in pieces.items() if green & set("".join(piece["rows"]))]
 
     assert gloved(p.parts["pieces"]) == gloved(p.parts["back"]["pieces"]) == ["left_lower_arm"]
@@ -1059,7 +1141,14 @@ def test_imported_again_without_the_back(importer, tree, tmp_path):
 
 
 @pytest.mark.parametrize(
-    "hints", [[], {"face": [0, 0, 1, 1]}, {"hair": [[0, 0], [1, 1]]}, {"own_skin": True}, {"hair": [[0, 0.8], [0.1, 0.8], [0, 0.9]]}]
+    "hints",
+    [
+        [],
+        {"face": [0, 0, 1, 1]},
+        {"hair": [[0, 0], [1, 1]]},
+        {"own_skin": True},
+        {"hair": [[0, 0.8], [0.1, 0.8], [0, 0.9]]},
+    ],
 )
 def test_bad_hints_for_the_back(importer, tree, tmp_path, hints):
     """The back's hints out of shape, or an outline that holds no hair: a message, nothing written."""
@@ -1321,7 +1410,9 @@ def layer_hints() -> dict:
 def layers_in(importer, tmp_path):
     """Import the drawn figure with its layers (`bad`: the number of one whose T-pose has its arms down)."""
 
-    def run(*more: str, bad: int = 0, hints: dict | None = None, back: bool = True, inner: bool = True) -> tuple[int, str]:
+    def run(
+        *more: str, bad: int = 0, hints: dict | None = None, back: bool = True, inner: bool = True
+    ) -> tuple[int, str]:
         sets = []
         for n in (1, 2, 3):
             pose = [dressed_pose(tmp_path / f"{side}{n}.png", n, level=n != bad) for side in ("t", "b")]

@@ -221,6 +221,20 @@ false, SHALL be an error naming it.
 - **WHEN** the hints' `skin` has an outline of two points
 - **THEN** the command fails naming `skin`, and writes nothing
 
+### Requirement: Dark hair
+
+The hints of each picture SHALL take `dark_hair`, outlines round hair nearly black in the picture: inside them, but for the face and what is lighter
+than such hair, the importer SHALL bring out the sheen and the strands the picture has, near neutral, so that the hair is of more than one tone. It
+SHALL NOT draw any that the picture has not. Without the hint nothing SHALL change. An outline of fewer than three points SHALL be an error naming `dark_hair`.
+
+#### Scenario: Black hair with a sheen
+- **WHEN** a figure whose black hair has a sheen a little lighter is imported with `dark_hair` round it
+- **THEN** the sheen is clearly lighter than the rest of the hair, and without the hint it is not
+
+#### Scenario: Black hair with none
+- **WHEN** the hair is one black
+- **THEN** with `dark_hair` round it, it is still of one tone
+
 ### Requirement: Garments from the T-pose
 
 The importer SHALL cut the `garments` the T-pose's hints give, each an `outline`, `follow`, and maybe `behind`, `closed` and `fill` (a box of the picture), with
@@ -245,7 +259,8 @@ naming it, and nothing is written.
 
 With `--t-pose-back` the importer SHALL make `parts.back` from a picture of the same T-pose seen from behind: mirrored, as tall as the front's figure, in the portrait's palette, which SHALL then be chosen from all the
 pictures given. It SHALL be cut along the front's outlines and joints, each piece moved by the few pixels (at most 7 each way) that make it cover its front best. A piece that covers less than half of its front SHALL be an error naming it, and nothing is
-written. Skin and cloth SHALL be told apart by the hints' `t_pose.back` (`cloth`, `skin`, `own_skin`), and no face SHALL be looked for. With an outline `hair` in those hints, the hair inside it SHALL be a
+written. Skin and cloth SHALL be told apart by the hints' `t_pose.back` (`cloth`, `skin`, `own_skin`), and no face SHALL be looked for: skin brought to a fair skin's tones SHALL take the hue it has from the front, in
+the further layers too. With an outline `hair` in those hints, the hair inside it SHALL be a
 piece of its own, and what it covered of the torso SHALL be filled in from beside it.
 
 #### Scenario: Front and back
@@ -257,6 +272,11 @@ piece of its own, and what it covered of the torso SHALL be filled in from besid
 
 - **WHEN** the figure wears one green glove, on its right hand
 - **THEN** the green is on the same lower arm in the front and in the back
+
+#### Scenario: The same skin
+
+- **WHEN** a figure with bare arms is imported with both T-poses, its skin outlined
+- **THEN** the skin of its back has the hue of its front's
 
 #### Scenario: A ponytail
 

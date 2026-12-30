@@ -97,7 +97,8 @@ def opened(pictures: Sequence[np.ndarray], n: int, first: First, hints: Mapping)
         PM.figure_of(back, wide=first.pose.wide, box=first.boxes[2]),
     ]
     figures[2] = PM.Figure(figures[2].lab[:, ::-1], figures[2].cover[:, ::-1])
-    toned = [_toned(*z) for z in zip(figures, looks, own, strict=True)]
+    toned = [_toned(f, look, o) for f, look, o in zip(figures[:2], looks, own, strict=False)]
+    toned.append(_toned(figures[2], looks[2], own[2], behind=True, hue=first.pose.hue))
     skins = [
         PM.within(f, (o if "skin" in o else {} if "cloth" in o else look).get("skin", ()))
         for f, look, o in zip(figures, looks, own, strict=True)
@@ -110,14 +111,17 @@ def opened(pictures: Sequence[np.ndarray], n: int, first: First, hints: Mapping)
     )
 
 
-def _toned(fig: PM.Figure, look: Mapping, own: Mapping) -> PM.Figure:
-    """A layer's figure in its tones: with its `own` cloth or skin, else with the first layer's `look`."""
-    faced = {k: look[k] for k in ("face", "face_outline") if k in look}
-    face = PM.face_box(fig, faced.get("face"))
+def _toned(fig: PM.Figure, look: Mapping, own: Mapping, *, behind: bool = False, hue: float | None = None) -> PM.Figure:
+    """A layer's figure in its tones: with its `own` cloth or skin, else with the first layer's `look`.
+
+    From `behind` no face is looked for, and `hue` is the skin's.
+    """
+    faced = {k: look[k] for k in ("face", "face_outline", "dark_hair") if k in look}
+    face = None if behind else PM.face_box(fig, faced.get("face"))
     if "cloth" in own:
         _, area = PM.look(fig, faced | {"skin": []}, face)
-        return PM.Figure(PM.look_beside(fig, own["cloth"], area), fig.cover)
-    colours, _ = PM.look(fig, (faced | own) if "skin" in own else look, face)
+        return PM.Figure(PM.look_beside(PM.combed(fig, faced), own["cloth"], area, hue), fig.cover)
+    colours, _ = PM.look(fig, (faced | own) if "skin" in own else look, face, hue)
     return PM.Figure(colours, fig.cover)
 
 

@@ -871,7 +871,8 @@ and shade: no eyes or mouth are drawn.
   shirt, white boots). For clothes of skin's own colour (a tan coat) say the opposite: `skin` is a list of outlines round the
   bare skin, hands included, and everything outside them and the face keeps its own colour; `own_skin`, `true` beside `skin`, keeps
   the skin's own colour as well, for a dark or a tanned skin, which would otherwise come out fair; `face_outline` is one
-  outline round the face, instead of the face found by colour. `crown`, one number,
+  outline round the face, instead of the face found by colour; `dark_hair` is a list of outlines round hair so black that it comes out flat: the
+  sheen and the strands the picture has there are made light enough to see. `crown`, one number,
   is how far down the figure the top of the head is, for an arm held over it: the fighter is then as tall as the others and
   the arm reaches over them. Everything is a fraction of the figure's own box, 0, 0 at its top left and 1, 1 at its bottom
   right. The hints are kept in the portrait, so the next import of the same fighter uses them unless it is given others.
@@ -892,8 +893,8 @@ A good T-pose shows the fighter from the front, whole, both arms held out level,
 light and kind of backdrop as the first picture. A skirt or a long coat needs the hints below, or it is cut as if it
 were legs; with them it swings and folds with the body as it falls.
 
-The T-pose has hints of its own, under `t_pose` in the same file, as fractions of its figure's box: `face`, `cloth`, `skin`, `own_skin` and
-`face_outline` as above; `joints`, a point for each joint that isn't where it is looked for (`neck`, `pelvis`, and `left_` or `right_`
+The T-pose has hints of its own, under `t_pose` in the same file, as fractions of its figure's box: `face`, `cloth`, `skin`, `own_skin`,
+`dark_hair` and `face_outline` as above; `joints`, a point for each joint that isn't where it is looked for (`neck`, `pelvis`, and `left_` or `right_`
 `shoulder`, `elbow`, `hip`, `knee`; left is the picture's left); `outlines`, a list of points round each part cut badly (`head`,
 `torso`, and `left_` or `right_` `upper_arm`, `lower_arm`, `upper_leg`, `lower_leg`); `stand`, how far in degrees each
 part turns from the T-pose to stand as in the first picture, clockwise as you see it (without it the arms hang down). With `skin` given, the hair is what lies in the `head` outline
@@ -911,7 +912,7 @@ other side. It is mirrored and cut along the outlines of the front, each part mo
 less than half of it is refused, and the message names it. The colours are chosen from the pictures together, so a colour only the back has
 takes the place of one of the front's.
 
-It has hints of its own too, under `back` in the `t_pose`: `cloth`, `skin` and `own_skin` as above, and `hair`, one outline round the
+It has hints of its own too, under `back` in the `t_pose`: `cloth`, `skin`, `own_skin` and `dark_hair` as above, and `hair`, one outline round the
 hair that hangs down over the back (a ponytail, long loose hair). That hair is then a part by itself: it swings with the head, and what it
 covered of the back is filled in. Short hair needs nothing. Give these places on the picture **mirrored**, as the front has them: a hand
 at the picture's left in the T-pose is at the left here as well.

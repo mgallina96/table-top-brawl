@@ -196,6 +196,7 @@ class Pose(NamedTuple):
 
     mosaic: PM.Mosaic
     wide: int  # the figure's width, in work pixels
+    hue: float | None  # its skin's, which the picture from behind has no face to tell
 
 
 def mosaic_of(rgb: np.ndarray, hints: Mapping) -> Pose:
@@ -208,14 +209,14 @@ def mosaic_of(rgb: np.ndarray, hints: Mapping) -> Pose:
     if across > MAX_PART:
         msg = f"the T-pose is too wide for its height: {across} pixels across, {MAX_PART} at most"
         raise PM.PictureError(msg)
-    return Pose(mosaic, fig.cover.shape[1])
+    return Pose(mosaic, fig.cover.shape[1], PM.skin_hue(fig, area))
 
 
 def behind(rgb: np.ndarray, hints: Mapping, front: Pose) -> PM.Mosaic:
     """The figure in the picture of the T-pose from behind, mirrored, on the `front`'s grid, with the hints' `back`."""
     seen = PM.figure_of(rgb, wide=front.wide)
     fig = PM.Figure(seen.lab[:, ::-1], seen.cover[:, ::-1])
-    colours, _ = PM.look(fig, hints, None)
+    colours, _ = PM.look(fig, hints, None, front.hue)
     return on_grid(
         PM.reduce(PM.Figure(colours, fig.cover), None, None, PM.within(fig, hints.get("skin", ())), TALL), front
     )
@@ -241,7 +242,7 @@ def cut(pose: Pose, hints: Mapping, palette: Sequence[str], faces: np.ndarray, b
     behind()'s, for their back. PictureError: a piece that isn't there (not a T-pose) or a garment that isn't, named, or
     a back that doesn't match.
     """
-    mosaic, wide = pose
+    mosaic, wide, _ = pose
     on = mosaic.on
     lab = PM.to_lab(np.array([list(bytes.fromhex(c[1:])) for c in palette], float))
     own = inked(mosaic, hints, lab, faces)
