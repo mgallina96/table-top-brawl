@@ -509,7 +509,7 @@ def cleaned_outlined(
 
     The hair's colours are those of the head beside the face, but by the chin, where a collar begins. The head is
     the face and the hair inside its outline. `bare`: the hints' `neck`, never hair: where it has a colour more the
-    hair's than its own, a shade under the chin, it takes the skin's beside it.
+    hair's than its own, a shade under the chin, it takes the skin's beside it, and the shadow next to the face stays.
     """
     head = masks["head"]
     rows = np.flatnonzero((head & is_face).any(1))
@@ -518,7 +518,8 @@ def cleaned_outlined(
         beside[round(rows[0] + (rows[-1] - rows[0]) * COLLAR) :] = False
     counts = np.bincount(own[beside], minlength=own.max() + 1)
     hair = (counts > HAIR_SHARE * max(1, counts.sum()))[own]
-    bare = np.zeros_like(head) if bare is None else bare & ~is_face
+    neckline = np.zeros_like(head) if bare is None else bare
+    bare = neckline & ~is_face
     skins = np.bincount(own[bare & masks["torso"]], minlength=len(counts))
     shade = hair & bare & (counts / max(1, counts.sum()) > skins / max(1, skins.sum()))[own]
     hair &= ~bare
@@ -535,12 +536,14 @@ def cleaned_outlined(
     locks |= beside
     masks["head"] |= beside
     torso[neck] = ndi.binary_fill_holes(torso & ~beside)[neck]
-    over = torso & (shade | ndi.binary_dilation(locks, np.ones((3, 3)), iterations=HAIR_EDGE))
+    edge = ndi.binary_dilation(locks, np.ones((3, 3)), iterations=HAIR_EDGE)
+    edge = np.where(neckline, ndi.binary_dilation(locks & ~is_face, np.ones((3, 3))), edge)  # the chin's shadow stays
+    over = torso & (shade | edge)
     seen = torso & ~over
     if not seen.any():
         return own
     out = own.copy()
-    for part in (bare, ~bare):  # skin from skin, cloth from cloth
+    for part in (neckline, ~neckline):  # skin from skin, cloth from cloth
         known = seen & part if (seen & part).any() else seen
         ys, xs = ndi.distance_transform_edt(~known, return_distances=False, return_indices=True)
         out = np.where(over & part, own[ys, xs], out)

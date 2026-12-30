@@ -191,7 +191,7 @@ def _toned(fig: PM.Figure, look: Mapping, own: Mapping, *, behind: bool = False,
 
     From `behind` no face is looked for, and `hue` is the skin's.
     """
-    faced = {k: look[k] for k in ("face", "face_outline", "dark_hair", "plain_hair") if k in look}
+    faced = {k: look[k] for k in ("face", "face_outline", "dark_hair", "sheen", "plain_hair") if k in look}
     own_skin = look.get("own_skin", False)
     face = None if behind else PM.face_box(fig, faced.get("face"))
     if "cloth" in own:
@@ -245,7 +245,9 @@ def layered(first: First, sets: Sequence[Set], hints: Mapping) -> Portrait:
     boxes = {n: _box(n, [s[n] for s in (*fronts, *backs)]) for n in PIECES}
     parts["pieces"] = {n: _piece(fronts[0][n], boxes[n]) for n in PIECES}
     parts["back"] = back | {"pieces": {n: _piece(backs[0][n], boxes[n]) for n in PIECES}}
-    cards = [_card(first.made, s, lab, faces, hints) for s in sets]
+    worn = [_on_card(first.made, h) for h in hints["layers"][:-1]]
+    gone = [np.any(worn[: n + 1], 0) for n in range(len(sets))]
+    cards = [_card(first.made, s, lab, faces, hints, g) for s, g in zip(sets, gone, strict=True)]
     parts["layers"] = [
         _layer(h, *rest)
         for h, *rest in zip(
@@ -253,7 +255,7 @@ def layered(first: First, sets: Sequence[Set], hints: Mapping) -> Portrait:
             (None, *cards),
             fronts,
             backs,
-            (*(_on_card(first.made, h) for h in hints["layers"][:-1]), None),
+            (*worn, None),
             (*covers, None),
             [shapes] * len(fronts),
             [boxes] * len(fronts),
@@ -452,15 +454,23 @@ def _on_card(made: PM.Made, hint: Mapping) -> np.ndarray:
     return np.any([PP.filling(o, scale, (p.height, p.width)) for o in hint["covers"]], 0)
 
 
-def _card(made: PM.Made, layer: Set, lab: np.ndarray, faces: np.ndarray, hints: Mapping) -> list[str]:
-    """A layer's portrait: the rows of its picture where the first's are, the first's own over the neck."""
+def _card(  # noqa: PLR0917  the first layer, the picture, the palette and the covers
+    made: PM.Made, layer: Set, lab: np.ndarray, faces: np.ndarray, hints: Mapping, gone: np.ndarray
+) -> list[str]:
+    """A layer's portrait: the rows of its picture where the first's are, the first's own over the neck.
+
+    `gone`: what the garments over this layer covered, which is its own there too: the sleeve of a raised arm.
+    """
     p = made.portrait
     m, (y, x) = layer.card, made.corner
     more = (max(0, -y), max(0, y + p.height - m.on.shape[0])), (0, max(0, x + p.width - m.on.shape[1]))
     own, on = (np.pad(a, more) for a in (PM.coloured(m, lab, faces), m.on))
     here = np.s_[y + more[0][0] : y + more[0][0] + p.height, x : x + p.width]
     neck = round(_pose(p, hints)["neck"][1])
-    return [*p.rows[:neck], *PM.digits(own[here], on[here])[neck:]]
+    keep = ~gone
+    keep[neck:] = False
+    ink = np.where(keep, PP.numbers_of(p.rows), np.where(on[here], own[here], -1))
+    return PM.digits(ink, ink >= 0)
 
 
 # --------------------------------------------------------------------------- the portrait's joints

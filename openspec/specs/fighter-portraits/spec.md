@@ -175,6 +175,10 @@ show the parts and falls too. `--t-pose-back PICTURE` SHALL add their back (The 
 - **WHEN** the shade on the neck has one of the hair's colours, inside the outline `neck` of the T-pose's hints
 - **THEN** it is the neck's, in the colour of the skin beside it, and the cloth beside it keeps its own
 
+#### Scenario: The chin's shadow
+- **WHEN** the outline `neck` holds the shade right under the face
+- **THEN** it stays on the neck, so that the chin ends where it does in the picture
+
 #### Scenario: A braid behind the collar
 - **WHEN** the first layer's collar hides a lock beside the neck that the next layer's picture shows
 - **THEN** the next layer has it, with no gap between the hair and the shoulder
@@ -267,6 +271,7 @@ and keep the light.
 The hints of each picture SHALL take `dark_hair`, outlines round hair nearly black in the picture: inside them, but for the face and what is lighter
 than such hair, the importer SHALL bring out the sheen and the strands the picture has, near neutral, so that the hair is of more than one tone. It
 SHALL NOT draw any that the picture has not. Without the hint nothing SHALL change. An outline of fewer than three points SHALL be an error naming `dark_hair`.
+`sheen`, 0 to 1 (1 without it), SHALL be the share of it that is brought out.
 
 #### Scenario: Black hair with a sheen
 - **WHEN** a figure whose black hair has a sheen a little lighter is imported with `dark_hair` round it
@@ -275,6 +280,19 @@ SHALL NOT draw any that the picture has not. Without the hint nothing SHALL chan
 #### Scenario: Black hair with none
 - **WHEN** the hair is one black
 - **THEN** with `dark_hair` round it, it is still of one tone
+
+#### Scenario: Less sheen
+- **WHEN** the hints have a `sheen` of 0.5 beside `dark_hair`
+- **THEN** the sheen is made lighter by half as much, and with 0 it stays as it is in the picture
+
+### Requirement: Shaded cloth
+
+The hints of each picture SHALL take `shade`, outlines round cloth so bright that its folds are lost: inside each the small differences of light that the
+picture has SHALL be made larger. What is far lighter or darker than the cloth SHALL stay as it is, and no fold SHALL be drawn that the picture has not.
+
+#### Scenario: A red at its brightest
+- **WHEN** a red cloth whose sides are barely darker than its middle has `shade` round it
+- **THEN** the sides are clearly darker, a white edge beside them is unchanged, and a cloth of one red stays of one red
 
 ### Requirement: Plain hair
 
@@ -344,13 +362,17 @@ piece of its own, and what it covered of the torso SHALL be filled in from besid
 `--layer PORTRAIT T_POSE T_POSE_BACK`, given once for each further layer from the outside in, SHALL add `layers`: the same three pictures with one garment less, in the same pose, size and light. It SHALL need `--t-pose` and `--t-pose-back`. A layer's picture whose figure stands higher or lower than the first's, by up to 6% of its height (heels or thick soles are off), SHALL be moved level with it by the
 head. What the figure of a layer covers SHALL be covered in the one over it too (but the first), if that covers nine tenths of it by itself. All the pictures SHALL be cut by the first layer's figure and outlines and
 share one palette. The hints' `layers` SHALL give for each its `name` and the outlines of what its garment covers, in the portrait and in the T-pose, and maybe its own `cloth` or `skin`; the hints' `shoes` SHALL give how far down the T-pose they start and their `fit`. What a closed garment hides of
-the legs SHALL be taken from the next layer, not made up. The head SHALL be the first layer's in all. A layer whose figure covers less than nine tenths of the first layer's body, or hints without the outlines of a garment, SHALL be an error naming the layer, and
+the legs SHALL be taken from the next layer, not made up. The head SHALL be the first layer's in all, and so SHALL all of the portrait over the neck but what the garments already off covered. A layer whose figure covers less than nine tenths of the first layer's body, or hints without the outlines of a garment, SHALL be an error naming the layer, and
 nothing is written. With layers the preview SHALL show each of them, front and back.
 
 #### Scenario: Three layers
 
 - **WHEN** a drawn figure in a blue dress over grey tights over a white swimsuit is imported with its three sets of pictures
 - **THEN** the file has three layers, the first's torso blue and the others' without blue, and the upper legs under the dress are grey
+
+#### Scenario: The sleeve of a raised arm
+- **WHEN** the first layer's garment covers an arm raised over the neck in the portrait
+- **THEN** the next layer's portrait has the bare arm of its own picture there, and the first's head
 
 #### Scenario: Shoes
 

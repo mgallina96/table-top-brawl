@@ -13,6 +13,7 @@ import shutil
 import sys
 from collections import Counter
 from pathlib import Path
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -840,6 +841,33 @@ def test_dark_hair(importer, tree, tmp_path, sheen, hinted, apart):
     assert (band > rest + 0.06) == apart  # noqa: PLR2004  seen at a glance
 
 
+def test_less_sheen():
+    """Scenario "Less sheen": half the `sheen` brings the band out half as much, and 0 not at all."""
+    lab = np.zeros((60, 60, 3))
+    lab[..., 0] = 0.06
+    lab[20:40, 15:45, 0] = 0.18
+    fig, hair = PM.Figure(lab, np.ones((60, 60))), {"dark_hair": [[[0, 0], [1, 0], [1, 1], [0, 1]]]}
+    whole, half, none = (PM.combed(fig, hair | {"sheen": s}).lab[30, 30, 0] - 0.18 for s in (1, 0.5, 0))
+    assert whole > 0.1 and half == pytest.approx(whole / 2) and none == pytest.approx(0)  # noqa: PLR2004  seen
+
+
+def test_a_sheen_that_isnt_one():
+    """The `sheen` is a share: 0 to 1."""
+    with pytest.raises(PM.PictureError, match="sheen"):
+        PM.check_hints({"sheen": 2})
+
+
+def test_shaded_cloth():
+    """Scenario "A red at its brightest": its faint folds come out, a white edge stays, and even cloth stays even."""
+    lab = np.tile([0.63, 0.22, 0.13], (80, 80, 1))
+    lab[:, 50:, 0], lab[:, 76:, 0] = 0.6, 0.9
+    hints = {"shade": [[[0, 0], [1, 0], [1, 1], [0, 1]]]}
+    light = PM.plain(PM.Figure(lab, np.ones((80, 80))), hints).lab[40, :, 0]
+    assert light[10] - light[65] > 0.1 and light[78] == pytest.approx(0.9)  # noqa: PLR2004  it was 0.03
+    lab[..., 0] = 0.63
+    assert np.ptp(PM.plain(PM.Figure(lab, np.ones((80, 80))), hints).lab[..., 0]) < 0.01  # noqa: PLR2004
+
+
 def test_an_outline_that_isnt_one(importer, tree, tmp_path):
     """Scenario "An outline that isn't one": a `skin` outline of two points: it names `skin` and writes nothing."""
     hints = write(tmp_path / "hints.json", {"skin": [[[0, 0], [1, 1]]]})
@@ -1578,6 +1606,18 @@ def test_a_shade_on_the_neck():
     assert set(ink[40:50, 20:40].ravel()) == {2}
 
 
+def test_the_chins_shadow():
+    """Scenario "The chin's shadow": inside `neck` the shade right under the face stays; without it, it is filled in."""
+    for given in (True, False):
+        masks, own, face = necked()
+        own[28:40, 27:33] = 1
+        own[20:22, 27:33] = 3
+        bare = np.zeros_like(face)
+        bare[18:40, 27:33] = True
+        ink = PP.cleaned_outlined(masks, own, face, bare if given else None)
+        assert (ink[20:22, 29:31] == 3).all() == given  # noqa: PLR2004  the shade's colour
+
+
 def test_a_lock_that_the_collar_hid():
     """Scenario "A braid behind the collar": a layer shows the lock that isn't in the first one's head."""
     masks, own, face = necked()
@@ -1591,6 +1631,21 @@ def test_a_lock_that_the_collar_hid():
     m = PM.Mosaic(on=on, v=lab[own], face=face, skin=own == 1)
     out = PL._front(m, shapes, face, lab, np.zeros(3, bool), neck, head)["torso"]
     assert (out[24, 21:26] == 0).all() and (out[24, 28:32] == 1).all()
+
+
+def test_the_sleeve_of_a_raised_arm(monkeypatch):
+    """Scenario of that name: over the neck a layer's portrait is the first's, but its own where the garment was."""
+    monkeypatch.setattr(PL, "_pose", lambda *_: {"neck": [2, 3]})
+    first = SimpleNamespace(rows=["0000", "2200", "2200", "2222"], width=4, height=4)
+    own = np.ones((4, 4), int)
+    on = np.ones((4, 4), bool)
+    on[2, 0] = False
+    layer = SimpleNamespace(card=PM.Mosaic(v=own, face=on, skin=on, on=on))
+    monkeypatch.setattr(PM, "coloured", lambda m, *_: m.v)
+    gone = np.zeros((4, 4), bool)
+    gone[1:, :2] = True
+    made = SimpleNamespace(portrait=first, corner=(0, 0))
+    assert PL._card(made, layer, None, None, {}, gone) == ["0000", "1100", ".100", "1111"]
 
 
 def test_the_nape():
