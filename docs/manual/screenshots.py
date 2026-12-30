@@ -957,7 +957,7 @@ RECIPES = [
     ),
     Recipe(
         "map-3d-torn",
-        "Daisy Murray and Marie-Claire Girardot in 3D after a few hard hits: torn clothes and what is under them, gore on",
+        "Daisy Murray and Marie-Claire Girardot in 3D after a few hard hits: torn clothes, a shoe off, gore on",
         free_fight("Dive Bar", "Daisy Murray", "Marie-Claire Girardot"),
         steps=[Wait(users_turn, "the first turn"), Do(a_torn_dress)],
         keys=("m", "z", *("Control+Equal",) * 5),
