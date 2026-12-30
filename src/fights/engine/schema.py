@@ -1011,7 +1011,8 @@ class Action(Strict):
     hit_spot: bool = Field(
         False,  # noqa: FBT003  a field's default
         description="The player may say where on the body it is aimed (the jaw, the ribs) when they take it. Only the "
-        "narrator's words follow it: the roll and the damage are the same. For a blow that doesn't say where it goes "
+        "narrator's words and the torn clothes follow it: the roll and the damage are the same. For a blow that "
+        "doesn't say where it goes "
         "(a punch, a kick). Opponent actions only.",
     )
     category: Category

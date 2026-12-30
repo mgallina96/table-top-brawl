@@ -116,8 +116,8 @@ def ground_layers(
     gore bursts are `effects` too (gore_effects()). `rips` (torn-clothes): {fighter id: rips_on()} of those whose
     portrait has layers, with `tearing` and `shoes_slip` (settings.tearing(), settings.shoes_slip()). `spills`
     (spills): the state's spills, sent as `spills` (spill_cells()); a motion's sprays and burns are `effects`
-    (spray_effects()). Side-overlay: each living entry's 5th element is its material and colour ("" for plain blood), its 6th the fighter's
-    side colour as a hex (side_hex()) and its 7th their label (overlay_label()). Map-3d-motion:
+    (spray_effects()). Side-overlay: each living entry's 5th element is its material and colour ("" for plain blood),
+    its 6th the fighter's side colour as a hex (side_hex()) and its 7th their label (overlay_label()). Map-3d-motion:
     `living_frames` the `living` entries at each frame of `anim` (living_of() with the frame's `fighters`), and
     `strikes` each frame's strike and the flashes on the fighters' cells (strikes_of(); `actor`: the id of the turn's
     actor, None: no strike). `calls`: the callouts shown (callout_specs() entries) as the node's `calls`, each on the

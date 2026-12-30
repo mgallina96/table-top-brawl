@@ -280,6 +280,28 @@ It is only for show: nothing in the fight changes. A dragged body still counts o
 is a click on that cell. Where you left it lasts until the page is loaded again or the death is undone. In the mode a left
 click does nothing else on the map. `g` again or Esc leaves it, and so does the tactical view, where it doesn't work.
 
+### Torn clothes
+
+In the 3D view a fight shows on what the fighters wear, if their portrait was made with [layers](command-line.md#portraits-from-a-picture):
+
+- **a cut** leaves one or two long slits, **a stab** a small hole, and a hard one a smaller hole on the other side; **a blow** splits
+  a seam here and there; **fire** and **acid** eat ragged holes, the acid's running down. The more the damage, the larger the hole.
+- Through a hole shows what is under it: a dress shows the tights, and a hard hit goes through those too. A blow
+  [aimed](fight-screen.md#the-turn-panel) at a part of the body lands there; the others land where chance has it, one in seven on the head.
+- With gore on, a hit marks what is round it as well: blood, char, acid, a bruised face. With it off only the tears show.
+
+It is battle damage and no more than that: the innermost layer never tears, and nothing loses more than two fifths of its front or of its back.
+The same tears are on the card, on the body as it falls, and on both its sides when you turn it over.
+
+**Shoes** don't tear, they come off: a hit may knock one off, the more likely the harder it is, and far more likely on that foot or shin.
+It flies, bounces and lies by the cell where it happened. Those of the dead also work loose as you
+[drag the body about](#dragging-the-fallen), sooner if you pull it by the shoe; load the page again and such a one is back on the foot. A foot without
+its shoe is hit like the rest of the body, and what is on it tears.
+
+Tears stay when a fighter is healed, go with them into the next fight of a campaign, a tournament or a world, and are gone after a night's
+sleep. They are only for show: no roll and no rule looks at them, a shoe on the floor can't be picked up, and the tactical view shows none of it.
+[Two settings](settings.md#tearing-and-shoes_slip) say how much clothes tear and how easily shoes come off.
+
 ### Levels in 3D
 
 On a map with [levels](#levels) the 3D view is a building. The level shown and every one below it are drawn, each a

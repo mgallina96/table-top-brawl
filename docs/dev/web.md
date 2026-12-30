@@ -928,6 +928,25 @@ remembered in the data root's `settings.json`). Its shape, and why:
   - The marks are never changed. A body keeps the share of their blood it left on each pixel, so forgetting the body brings
     it back whatever the others did; and wipes belong to an epoch, which ends when a mark comes, so that a later mark is whole.
   - A thing the flat map keeps between paints (the baked floor, the clusters' characters) has the wiping in its key.
+- **Torn clothes (torn-clothes).** `map3d/tears.ts` works a fighter's `rips` out into pixels, `shoes.ts` says when a shoe comes off and how
+  it flies, `loose.ts` draws it on the floor. The numbers at the top of the first two were approved by eye (the change's `design.md` has the table): don't tune
+  them without looking. What isn't plain from the code:
+  - **Every place is a pixel of the T-pose**, the front's for both sides. The pieces are cut from it, so the fall and the drag need nothing more, and
+    the card's pixels are brought there along the bones, by the portrait's `pose`. It is approximate on a bent arm; that was seen and accepted.
+  - **A hit's places come in one order**, drawn from its seed alone, and its HP and `tearing` say how many of them give: that is why more of either
+    only adds to a hole. A slit's shape grows with its HP, so for it the smaller hits' places come first in the order.
+  - **The limits are in the model and once more on the card.** No garment loses more than `MOST` of a side of the T-pose, and the innermost has nowhere to be torn. The card shows
+    only part of a side, and that part could be the torn one, so its own pixels are counted too.
+  - **The shoes' line.** Below it the first layer is the shoe. A rip knows from its number in the list whether the shoe was on when it came: if so it marks the shoe,
+    and the mark goes with it; if not, it tears what is on the foot. Forgetting the second half was the prototype's bug.
+  - **A skirt hides what is under it**, in the portrait's file too: there the first layer's thighs are the next layer's, and `bodies.ts` keeps them as the
+    `veiled` rows, drawn only through a hole.
+  - **A portrait with no `layers` takes none of these ways**, and must be drawn to the byte as before: clothesOf() is null for it.
+  - The outline, the rim and the border stay the whole clothes', even on a foot without its shoe, so a tear changes neither what a click hits nor the height.
+  - The clothes, whole, are worked out once a portrait (about 40 ms), a rip's order once a rip; a card is made again only when its own rips change. A hit among twelve torn
+    fighters costs a frame or two.
+  - A knocked off shoe's flight is made of the rip's seed and of what stands there, with no clock, so it lies at the same place after a reload. One shaken off in
+    the hand is the hand's, as the body's place is, and forgotten with it.
 - **The actor's marker is a control.** A white ring (`ACTOR_RING`, MeshBasicMaterial, `renderOrder` 7, depth-tested,
   no depth written) on every card's body, shown only on the actor's: drawn after the fog planes (5) and the effects'
   meshes (6), so neither covers it, while a wall or a card in front still does. The actor is read from the cells'
@@ -1044,7 +1063,8 @@ three places; empty at rest), `sheet` (the tactical sheet's characters and lines
 end pose (the 3D canvas opaque) until set false; map-3d-cards': `soil`
 (`key=stainKey` of each soiled card), `chest` (`key=label` printed), `actor` (the marked card's key), `rings` (the
 cards whose side ring shows), `borders` (the portraits bordered in the side overlay); map-3d-ragdoll's: `falls` (`key,running` or `key,rest` of each
-body in parts); dismemberment's: `lost` (`key=part,part` of each body with a piece off); map-3d-drag's: `dragged` (`key:x,y,z,held`, `moving` or `rest`, then `front` or `back`, the side it shows, of each body the hand moved, its middle in cells over its level's floor; a piece's key is `key/part`); map-3d-smears': `smears` (`floor,tops,sides`: how many cells of the level shown hold some of what the dragged bodies laid) and `wiped` (cells whose pools they wiped or pushed blood on), neither said before the first; map-3d-wall-stains': `stains` (`sides,slots`), `stainSides` (`x,z,face:count`, sorted),
+body in parts); dismemberment's: `lost` (`key=part,part` of each body with a piece off); map-3d-drag's: `dragged` (`key:x,y,z,held`, `moving` or `rest`, then `front` or `back`, the side it shows, of each body the hand moved, its middle in cells over its level's floor; a piece's key is `key/part`); map-3d-smears': `smears` (`floor,tops,sides`: how many cells of the level shown hold some of what the dragged bodies laid) and `wiped` (cells whose pools they wiped or pushed blood on), neither said before the first; torn-clothes': `torn` (`key=front|back` of each card whose clothes tear: the share of each garment that is gone, outermost first) and `shoes`
+(`key/left@level:x,y,z,rest` or `flying` of each loose one); map-3d-wall-stains': `stains` (`sides,slots`), `stainSides` (`x,z,face:count`, sorted),
 `stainUploads` (stain texture sends), `covers` (`col,row=stainKey` of each stained cover top), `calls` (the last
 render's draw calls); and on the flat map's
 canvas `paused` and `draws`. Browser tests record a hook on every display frame (`test_web_map_3d.record()`), since a

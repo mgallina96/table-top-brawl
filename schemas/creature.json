@@ -70,7 +70,7 @@
         },
         "hit_spot": {
           "default": false,
-          "description": "The player may say where on the body it is aimed (the jaw, the ribs) when they take it. Only the narrator's words follow it: the roll and the damage are the same. For a blow that doesn't say where it goes (a punch, a kick). Opponent actions only.",
+          "description": "The player may say where on the body it is aimed (the jaw, the ribs) when they take it. Only the narrator's words and the torn clothes follow it: the roll and the damage are the same. For a blow that doesn't say where it goes (a punch, a kick). Opponent actions only.",
           "type": "boolean"
         },
         "category": {

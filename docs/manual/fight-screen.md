@@ -129,7 +129,7 @@ Big maps scroll; [The map in play](map.md) explains moving around, the levels an
 - **The hits line** appears for a blow that doesn't say where it goes (a jab, a kick, a stab): "Hits ◂ anywhere ▸ (h)".
   `h` opens a list of places to filter, or to write your own ("the left side of the jaw"); ← and → step through them
   while the line is focused. The narrator's line then says it ("jab aimed at the jaw against Zoie Ross") and the prose
-  (`N`) and the autopsies follow it, hit or miss. It changes no roll and no damage, holds for every blow of an action of
+  (`N`) and the autopsies follow it, hit or miss; a hit tears [the clothes](map.md#torn-clothes) there. It changes no roll and no damage, holds for every blow of an action of
   several hits, and goes back to "anywhere" (the narrator chooses) every turn. Which actions have it: their `hit_spot`
   ([Actions](actions.md#who-what-and-when)).
 - **The blows' lines** appear for an action of several hits that may spread them (the flurry): "Blow 2 ◂ Zoie Ross ▸"

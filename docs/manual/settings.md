@@ -54,6 +54,17 @@ How the fighters' cards are stained in the 3D view ([The map](map.md#gore)), eac
 These are the shipped values, and what leaving them out or any other value means. They do nothing when `gore` is off, and never
 change the tactical view's labels.
 
+### `tearing` and `shoes_slip`
+
+How the fight shows on what the fighters wear in the 3D view ([Torn clothes](map.md#torn-clothes)), each a number from 0 to 3:
+
+- `"tearing": 2`: how much a hit tears. 0 is never, 1 half as much, 3 half as much again. However high, nobody is undressed:
+  the innermost layer never tears, and no garment loses more than two fifths of a side.
+- `"shoes_slip": 1`: how easily shoes come off, by a hit or as a body is dragged about. 0 is never, 2 twice as easily.
+
+Leaving them out, or any other value, means the numbers above. They work with `gore` on or off, and change only the picture: the fight keeps
+its hits whatever they are, so a fight opened again with another number shows its clothes torn by that one.
+
 ### `map_3d`
 
 Fights open with the map in 3D in the browser ([The map](map.md#the-3d-view-and-the-tactical-view)); `"map_3d": false`
