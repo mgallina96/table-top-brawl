@@ -74,11 +74,13 @@ SAME_CLOTH = 0.5  # the chest under the hair is this much in its colours: cloth 
 BARE = 0.5  # an arm is bare when this share of it is skin
 SKIN_CHROMA, SKIN_LIGHT = 0.025, 0.5  # skin is more coloured and lighter than this
 COLLAR = 0.8  # ... and the hair's colours are read down to this share of the face's height
+VOTERS = 7  # what the hair hid is filled in with the commonest colour of squares this wide
 HAIR_EDGE = 3  # with `skin` hints: the torso's pixels this near the hair or the face are filled in too
 LEAST = 12  # a piece of fewer pixels is none
 REACH = 7  # a back's piece is moved by this many pixels at most, each way,
 NEARER = 0.0005  # ... and a pixel more must gain this much of the cover
 MATCH = 0.5  # one that covers less than this of its front is of another pose
+LOCK = 0.3  # a patch of hair at least this share of the largest is hair too: two braids
 LOCKS = 3  # what the hair hid of the back is filled in this far past its edge too
 LEVEL = 1.5  # an arm held out level is this many times longer than thick
 # the made-up thighs, in pixels of the parts at 96 rows a portrait, and the lining
@@ -235,6 +237,11 @@ def inked(mosaic: PM.Mosaic, hints: Mapping, lab: np.ndarray, faces: np.ndarray)
     return PM.coloured(mosaic, lab, faces) if "skin" in hints else PM.nearest(mosaic.v, lab)
 
 
+def neck_of(hints: Mapping, scale: np.ndarray, grid: tuple[int, int]) -> np.ndarray | None:
+    """What the T-pose's hints have inside `neck` (None: they have none)."""
+    return filling(hints["neck"], scale, grid) if "neck" in hints else None
+
+
 def cut(pose: Pose, hints: Mapping, palette: Sequence[str], faces: np.ndarray, back: PM.Mosaic | None = None) -> dict:
     """The parts of the figure in a T-pose (mosaic_of()'s), in the portrait's `palette`, with the hints' `t_pose`.
 
@@ -251,7 +258,8 @@ def cut(pose: Pose, hints: Mapping, palette: Sequence[str], faces: np.ndarray, b
     masks = {n: shapes[n] & on for n in PIECES}
     joints = {n: np.array(at) * scale for n, at in (JOINTS | hints.get("joints", {})).items()}
     face = mosaic.face
-    under = cleaned_outlined(masks, own, face) if "skin" in hints else cleaned(masks, own, face, lab)
+    bare = neck_of(hints, scale, on.shape)
+    under = cleaned_outlined(masks, own, face, bare) if "skin" in hints else cleaned(masks, own, face, lab)
     inks = dict.fromkeys(PIECES, own) | {"torso": under}
     figure = Inked(own, on, lab, np.flatnonzero(~faces), scale)
     garments = [_garment(f"garment {n}", hint, figure) for n, hint in enumerate(hints.get("garments", ()), 1)]
@@ -268,7 +276,7 @@ def cut(pose: Pose, hints: Mapping, palette: Sequence[str], faces: np.ndarray, b
     if back is None:
         return parts
     seen = Inked(inked(back, hints.get("back", {}), lab, faces), back.on, lab, figure.cloths, scale)
-    return parts | {"back": _back(seen, on, shapes, joints, hints, garments)}
+    return parts | {"back": _back(seen, on, shapes, joints, hints, garments, masks)}
 
 
 def shapes_of(hints: Mapping, scale: np.ndarray, shape: tuple[int, int]) -> dict[str, np.ndarray]:
@@ -310,11 +318,12 @@ def _back(  # noqa: PLR0917  the front's five and the picture
     joints: Mapping[str, np.ndarray],
     hints: Mapping,
     garments: Sequence[Mapping],
+    whole: Mapping[str, np.ndarray],
 ) -> dict:
     """The parts' `back`, from the picture from behind (`seen`), cut along the front's outlines (`shapes`).
 
-    `front`: where the front's figure is; `garments`: the front's. PictureError: a piece that covers too little of its
-    front.
+    `front`: where the front's figure is; `garments`: the front's; `whole`: its pieces. PictureError: a piece that
+    covers too little of its front.
     """
     moves = back_moves(shapes, seen.on, front, skirted=bool(garments))
     masks = {n: shifted(seen.on, moves[n]) & shapes[n] for n in PIECES}
@@ -330,8 +339,9 @@ def _back(  # noqa: PLR0917  the front's five and the picture
         hairy = _hairy(seen.own, seen.on & shapes["head"], neck, seen.on & shapes["torso"] & ~outline, seen.lab)
         hair = shifted(_hair(seen.on, hairy, outline), moves["torso"])
         out["hair"] = _cropped(hair, inks["torso"])
-        inks["torso"] = bared(inks["torso"], masks["torso"], hair)
+        inks["torso"] = bared(inks["torso"], naped(masks["torso"], whole), hair)
         masks["torso"] |= hair & shapes["torso"]
+    masks["torso"] = naped(masks["torso"], whole)
     if garments:
         _make_up(masks, inks, shapes, joints, hints)
         out["garments"] = [_lined(f"garment {n}", g, seen, front) for n, g in enumerate(garments, 1)]
@@ -403,8 +413,10 @@ def _hairy(own: np.ndarray, head: np.ndarray, neck: float, beside: np.ndarray, l
 
 
 def _hair(on: np.ndarray, hairy: np.ndarray, outline: np.ndarray) -> np.ndarray:
-    """The hair inside its outline, in one patch. PictureError: there is none."""
-    hair = largest(ndi.binary_closing(outline & on & hairy, iterations=2) & outline & on)
+    """The hair inside its outline, in one patch or in some as large (LOCK). PictureError: there is none."""
+    patches, n = ndi.label(ndi.binary_closing(outline & on & hairy, iterations=2) & outline & on)
+    sizes = np.bincount(patches.ravel(), minlength=n + 1)[1:]
+    hair = np.isin(patches, 1 + np.flatnonzero(sizes >= LOCK * max(sizes, default=0)))
     if np.count_nonzero(hair) < LEAST:
         msg = "hair: its outline holds nothing of the hair's colours on the T-pose from behind"
         raise PM.PictureError(msg)
@@ -412,8 +424,12 @@ def _hair(on: np.ndarray, hairy: np.ndarray, outline: np.ndarray) -> np.ndarray:
 
 
 def bared(own: np.ndarray, torso: np.ndarray, hair: np.ndarray) -> np.ndarray:
-    """The torso's colours with what the hair hid filled in from beside it, mirrored about its edge."""
+    """The torso's colours with what the hair hid filled in from beside it, mirrored about its edge.
+
+    Each filled pixel then takes the colour most of those round it have: a strap beside the hair isn't mirrored too.
+    """
     out = own.copy()
+    filled = np.zeros_like(torso)
     over = ndi.binary_dilation(hair, iterations=LOCKS)
     for y in np.flatnonzero((over & (torso | hair)).any(1)):
         seen = np.flatnonzero(torso[y] & ~over[y])
@@ -424,7 +440,9 @@ def bared(own: np.ndarray, torso: np.ndarray, hair: np.ndarray) -> np.ndarray:
             edge = seen[np.abs(seen - x).argmin()]
             across = 2 * edge - x
             out[y, x] = own[y, across if across in known else edge]
-    return out
+            filled[y, x] = True
+    votes = np.stack([ndi.uniform_filter(((out == c) & filled).astype(float), VOTERS) for c in range(out.max() + 1)])
+    return np.where(filled, votes.argmax(0), out)
 
 
 def _lined(name: str, garment: Mapping, seen: Inked, front: np.ndarray) -> dict:
@@ -484,11 +502,14 @@ def cleaned(masks: dict[str, np.ndarray], own: np.ndarray, is_face: np.ndarray, 
     return under
 
 
-def cleaned_outlined(masks: dict[str, np.ndarray], own: np.ndarray, is_face: np.ndarray) -> np.ndarray:
+def cleaned_outlined(
+    masks: dict[str, np.ndarray], own: np.ndarray, is_face: np.ndarray, bare: np.ndarray | None = None
+) -> np.ndarray:
     """cleaned() when the hints say where skin is: the hair may be of any colour, skin's too, an arm a sleeve.
 
     The hair's colours are those of the head beside the face, but by the chin, where a collar begins. The head is
-    the face and the hair inside its outline.
+    the face and the hair inside its outline. `bare`: the hints' `neck`, never hair: where it has a colour more the
+    hair's than its own, a shade under the chin, it takes the skin's beside it.
     """
     head = masks["head"]
     rows = np.flatnonzero((head & is_face).any(1))
@@ -497,18 +518,48 @@ def cleaned_outlined(masks: dict[str, np.ndarray], own: np.ndarray, is_face: np.
         beside[round(rows[0] + (rows[-1] - rows[0]) * COLLAR) :] = False
     counts = np.bincount(own[beside], minlength=own.max() + 1)
     hair = (counts > HAIR_SHARE * max(1, counts.sum()))[own]
+    bare = np.zeros_like(head) if bare is None else bare & ~is_face
+    skins = np.bincount(own[bare & masks["torso"]], minlength=len(counts))
+    shade = hair & bare & (counts / max(1, counts.sum()) > skins / max(1, skins.sum()))[own]
+    hair &= ~bare
     locks = head & (hair | is_face)
     masks["head"] = head & ndi.binary_fill_holes(ndi.binary_opening(locks, np.ones((2, 2))))
-    torso = masks["torso"]
-    over = torso & ndi.binary_dilation(locks, np.ones((3, 3)), iterations=HAIR_EDGE)
-    seen = torso & ~over
     for n in PIECES:
         if n.endswith("arm"):
             masks[n] &= ~locks
+    torso, neck = masks["torso"], np.s_[: shoulders(masks)]
+    beside = np.zeros_like(torso)  # over the shoulders the hair hangs beside the neck, not before it: it is the head's
+    beside[neck] = ((head | torso) & hair & ~is_face)[neck]
+    beside &= locks.any(0)  # no further out than the head's: there it is a sleeve
+    beside = ndi.binary_opening(ndi.binary_propagation(locks & beside, mask=beside), np.ones((2, 2)))
+    locks |= beside
+    masks["head"] |= beside
+    torso[neck] = ndi.binary_fill_holes(torso & ~beside)[neck]
+    over = torso & (shade | ndi.binary_dilation(locks, np.ones((3, 3)), iterations=HAIR_EDGE))
+    seen = torso & ~over
     if not seen.any():
         return own
-    ys, xs = ndi.distance_transform_edt(~seen, return_distances=False, return_indices=True)
-    return np.where(over, own[ys, xs], own)
+    out = own.copy()
+    for part in (bare, ~bare):  # skin from skin, cloth from cloth
+        known = seen & part if (seen & part).any() else seen
+        ys, xs = ndi.distance_transform_edt(~known, return_distances=False, return_indices=True)
+        out = np.where(over & part, own[ys, xs], out)
+    return out
+
+
+def shoulders(masks: Mapping[str, np.ndarray]) -> int:
+    """The row of the shoulders' top, that of the arms held out level: what is over it of the torso is the neck."""
+    arms = masks["left_upper_arm"] | masks["right_upper_arm"]
+    across = arms.any(0)
+    return int(np.median(arms.argmax(0)[across])) if across.any() else 0
+
+
+def naped(torso: np.ndarray, front: Mapping[str, np.ndarray]) -> np.ndarray:
+    """The torso from behind, over the shoulders no wider than the `front`'s: beside the neck hangs the hair."""
+    top = shoulders(front)
+    out = torso.copy()
+    out[:top] &= front["torso"][:top]
+    return out
 
 
 def _garment(name: str, hint: Mapping, figure: Inked) -> dict:

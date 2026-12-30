@@ -872,7 +872,9 @@ and shade: no eyes or mouth are drawn.
   bare skin, hands included, and everything outside them and the face keeps its own colour; `own_skin`, `true` beside `skin`, keeps
   the skin's own colour as well, for a dark or a tanned skin, which would otherwise come out fair; `face_outline` is one
   outline round the face, instead of the face found by colour; `dark_hair` is a list of outlines round hair so black that it comes out flat: the
-  sheen and the strands the picture has there are made light enough to see. `crown`, one number,
+  sheen and the strands the picture has there are made light enough to see; `plain_hair`, outlines round dark hair that the scalp or the backdrop
+  shows through in thin lines or gaps: they become hair; `grey`, outlines round what is white, grey or black but came out tinted (laces, soles): it
+  loses the tint. `crown`, one number,
   is how far down the figure the top of the head is, for an arm held over it: the fighter is then as tall as the others and
   the arm reaches over them. Everything is a fraction of the figure's own box, 0, 0 at its top left and 1, 1 at its bottom
   right. The hints are kept in the portrait, so the next import of the same fighter uses them unless it is given others.
@@ -894,7 +896,8 @@ light and kind of backdrop as the first picture. A skirt or a long coat needs th
 were legs; with them it swings and folds with the body as it falls.
 
 The T-pose has hints of its own, under `t_pose` in the same file, as fractions of its figure's box: `face`, `cloth`, `skin`, `own_skin`,
-`dark_hair` and `face_outline` as above; `joints`, a point for each joint that isn't where it is looked for (`neck`, `pelvis`, and `left_` or `right_`
+`dark_hair`, `plain_hair`, `grey` and `face_outline` as above; `neck`, with `skin`, one outline round the bare neck and chest where a shade under the chin has the hair's colour and
+is cut as hair; `joints`, a point for each joint that isn't where it is looked for (`neck`, `pelvis`, and `left_` or `right_`
 `shoulder`, `elbow`, `hip`, `knee`; left is the picture's left); `outlines`, a list of points round each part cut badly (`head`,
 `torso`, and `left_` or `right_` `upper_arm`, `lower_arm`, `upper_leg`, `lower_leg`); `stand`, how far in degrees each
 part turns from the T-pose to stand as in the first picture, clockwise as you see it (without it the arms hang down). With `skin` given, the hair is what lies in the `head` outline
@@ -912,7 +915,7 @@ other side. It is mirrored and cut along the outlines of the front, each part mo
 less than half of it is refused, and the message names it. The colours are chosen from the pictures together, so a colour only the back has
 takes the place of one of the front's.
 
-It has hints of its own too, under `back` in the `t_pose`: `cloth`, `skin`, `own_skin` and `dark_hair` as above, and `hair`, one outline round the
+It has hints of its own too, under `back` in the `t_pose`: `cloth`, `skin`, `own_skin`, `dark_hair`, `plain_hair` and `grey` as above, and `hair`, one outline round the
 hair that hangs down over the back (a ponytail, long loose hair). That hair is then a part by itself: it swings with the head, and what it
 covered of the back is filled in. Short hair needs nothing. Give these places on the picture **mirrored**, as the front has them: a hand
 at the picture's left in the T-pose is at the left here as well.
@@ -939,7 +942,7 @@ A skirt:
 For clothes that tear, export the three pictures (the portrait, the T-pose, the T-pose from behind) once as they are, then again with the
 outermost garment taken off, and so on to the last layer, the one that never tears: two to six sets. Between one set and the next
 change nothing but the garment: the same pose, camera, light, backdrop and picture size, down to the pixel. Shoes go with the first
-garment, so the second set is barefoot or in stockings. The command refuses a layer in another pose, and names it. The portrait keeps its own 32 colours, and the layers add up
+garment, so the second set is barefoot or in stockings; if the figure then stands lower or higher, for want of the heels, the command moves it level by the head. The command refuses a layer in another pose, and names it. The portrait keeps its own 32 colours, and the layers add up
 to 30 more.
 
 The hints then need `layers`, one for each set and in their order, and `pose`:

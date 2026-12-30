@@ -20,6 +20,7 @@ import pytest
 from PIL import Image, ImageDraw
 
 from fights import portraiter
+from fights import portraitlayers as PL
 from fights import portraitmaker as PM
 from fights import portraitparts as PP
 from fights.engine import balance as B
@@ -33,7 +34,7 @@ from test_settings import TREE, ZOYA, read, set_hide, use, write
 from test_web_mapview import fire_fight, map_node
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable
 
 DUO = {"width": 2, "height": 2, "palette": ["#101010", "#e0b0a0"], "rows": [".0", "1."]}
 
@@ -793,6 +794,23 @@ def test_a_dark_skin(importer, tree, tmp_path):
     assert lights()[0] > face + 150  # noqa: PLR2004  a fair skin's
 
 
+def test_a_dark_face_in_shade(importer, tree, tmp_path):
+    """Scenario "A dark face in shade": the shade on it is a little darker and no redder: not a wound."""
+    lit, shade = (120, 72, 50), (72, 40, 27)
+    picture = coated(tmp_path / "zoya.png", BLUE, skin=lit)
+    with Image.open(picture) as im:
+        a = np.asarray(im).copy()
+    left = a[:140, :250]
+    left[(left == np.array(lit)).all(-1)] = shade
+    Image.fromarray(a).save(picture)
+    p = imported(importer, tree, tmp_path, picture, own_skin=True)
+    dark, light = (
+        PM.to_lab(np.array(rgb_of(p, colours_at(p, COAT_BOX, x, 80, x + 18, 125)), float)).mean(0) for x in (228, 254)
+    )
+    assert 0 < light[0] - dark[0] < 0.12  # noqa: PLR2004  it was 0.15 in the picture
+    assert np.hypot(*dark[1:]) < np.hypot(*light[1:]) + 0.01
+
+
 def dark_haired(path: Path, sheen: tuple[int, int, int] | None) -> Path:
     """figure() with black hair and maybe a band of `sheen` across it."""
     with Image.open(figure(path)) as im:
@@ -827,6 +845,42 @@ def test_an_outline_that_isnt_one(importer, tree, tmp_path):
     hints = write(tmp_path / "hints.json", {"skin": [[[0, 0], [1, 1]]]})
     code, said = importer(figure(tmp_path / "zoya.png"), "--hints", str(hints))
     assert code != 0 and "skin" in said and not portrait_file(tree).exists()
+
+
+def flat(*boxes: tuple[tuple[int, int, int, int], tuple[int, int, int]]) -> PM.Figure:
+    """A figure 100 pixels a side that fills its box, of flat boxes of colour (left, top, right, bottom)."""
+    rgb = np.zeros((100, 100, 3))
+    for (x0, y0, x1, y1), colour in boxes:
+        rgb[y0:y1, x0:x1] = colour
+    return PM.Figure(PM.to_lab(rgb), np.ones((100, 100)))
+
+
+ALL_OF_IT = [[[0, 0], [1, 0], [1, 1], [0, 1]]]
+
+
+def test_plain_hair():
+    """Scenario "The scalp between the locks": the thin line and the backdrop's grey become hair, the cheek stays."""
+    fig = flat(((20, 0, 24, 60), (200, 120, 90)), ((40, 10, 65, 40), (64, 60, 58)), ((70, 60, 100, 100), SKIN))
+    lab = PM.plain(fig, {"plain_hair": ALL_OF_IT}).lab
+    assert lab[30, 22, 0] < 0.1 and lab[25, 50, 0] < 0.1  # noqa: PLR2004  the hair's black
+    assert np.allclose(lab[85, 85], fig.lab[85, 85])
+    assert np.allclose(PM.plain(fig, {}).lab, fig.lab)
+
+
+def test_grey():
+    """Scenario "White laces": inside `grey` the colour goes and the light stays; outside nothing changes."""
+    fig = flat(((0, 0, 100, 100), (150, 170, 220)))
+    lab = PM.plain(fig, {"grey": [[[0, 0.5], [1, 0.5], [1, 1], [0, 1]]]}).lab
+    assert np.allclose(lab[80, :, 1:], 0) and np.allclose(lab[..., 0], fig.lab[..., 0])
+    assert np.allclose(lab[20], fig.lab[20])
+
+
+@pytest.mark.parametrize("key", ["plain_hair", "grey"])
+def test_an_outline_of_two_points(importer, tree, tmp_path, key):
+    """The hints for the hair and the greys are outlines too: one that isn't is named, and nothing is written."""
+    hints = write(tmp_path / "hints.json", {key: [[[0, 0], [1, 1]]]})
+    code, said = importer(figure(tmp_path / "zoya.png"), "--hints", str(hints))
+    assert code != 0 and key in said and not portrait_file(tree).exists()
 
 
 # =========================================================================== the parts (map-3d-ragdoll)
@@ -972,7 +1026,7 @@ def test_the_preview_of_a_t_pose(importer, tree, tmp_path):
 
 @pytest.mark.parametrize(
     "hints",
-    [[], {"nose": 1}, {"joints": {"tail": [0, 0]}}, {"stand": {"head": "up"}}, {"outlines": {"head": [[0, 0]]}}],
+    [[], {"nose": 1}, {"joints": {"tail": [0, 0]}}, {"stand": {"head": "up"}}, {"outlines": {"head": [[0, 0]]}}, {"neck": [[0, 0]]}],
 )
 def test_bad_t_pose_hints(importer, tree, tmp_path, hints):
     """The T-pose's hints out of shape: a message, nothing written."""
@@ -1408,15 +1462,25 @@ def layer_hints() -> dict:
 
 @pytest.fixture
 def layers_in(importer, tmp_path):
-    """Import the drawn figure with its layers (`bad`: the number of one whose T-pose has its arms down)."""
+    """Import the drawn figure with its layers.
+
+    `bad`: the number of one whose T-pose has its arms down; `spoilt`: what is done to each picture, by its layer.
+    """
 
     def run(
-        *more: str, bad: int = 0, hints: dict | None = None, back: bool = True, inner: bool = True
+        *more: str,
+        bad: int = 0,
+        hints: dict | None = None,
+        back: bool = True,
+        inner: bool = True,
+        spoilt: Callable[[Path, int], None] = lambda _path, _n: None,
     ) -> tuple[int, str]:
         sets = []
         for n in (1, 2, 3):
             pose = [dressed_pose(tmp_path / f"{side}{n}.png", n, level=n != bad) for side in ("t", "b")]
             sets.append([str(p) for p in (dressed_figure(tmp_path / f"z{n}.png", n), *pose)])
+            for p in sets[-1]:
+                spoilt(Path(p), n)
         path = write(tmp_path / "hints.json", hints or layer_hints())
         picture, front, behind = sets[0]
         args = ["--t-pose", front, *(["--t-pose-back", behind] if back else []), "--hints", str(path)]
@@ -1477,6 +1541,127 @@ def test_layers_imported(layers_in, tree):
     assert code == 0 and "no layers" in said
     assert "layers" not in PT.read(portrait_file(tree)).parts
     assert layers_in()[0] == 0 and portrait_file(tree).read_bytes() == first
+
+
+def necked() -> tuple[dict[str, np.ndarray], np.ndarray, np.ndarray]:
+    """A small T-pose's masks, colours (0 hair, 1 skin, 2 cloth) and face: a neck 6 wide, a lock at each side of it."""
+    masks = {n: np.zeros((60, 60), bool) for n in PT.PIECES}
+    own, face = np.full((60, 60), 2), np.zeros((60, 60), bool)
+    masks["head"][2:20, 20:40] = True
+    masks["torso"][20:50, 20:40] = True
+    masks["left_upper_arm"][28:34, 5:20] = masks["right_upper_arm"][28:34, 40:55] = True
+    own[2:28, 20:40] = 0
+    face[6:20, 25:35] = True
+    own[face] = own[20:28, 27:33] = 1
+    return masks, own, face
+
+
+def test_the_neck_between_two_locks():
+    """Scenario "Hair beside the neck": over the shoulders the torso is the neck alone; the locks are the head's."""
+    masks, own, face = necked()
+    PP.cleaned_outlined(masks, own, face)
+    assert set(np.flatnonzero(masks["torso"][24])) == set(range(27, 33))
+    assert masks["head"][24, 21:26].all() and masks["head"][24, 34:39].all()
+    assert masks["torso"][40].sum() == 20  # noqa: PLR2004  the chest is as wide as it was
+
+
+def test_a_shade_on_the_neck():
+    """Scenario "A shade under the chin": of the hair's colour, inside `neck` it is the neck's, and skin's colour."""
+    masks, own, face = necked()
+    own[22:26, 27:29] = 0
+    bare = np.zeros_like(face)
+    bare[20:40, 27:33] = True
+    own[28:40, 27:33] = 1
+    ink = PP.cleaned_outlined(masks, own, face, bare)
+    assert set(np.flatnonzero(masks["torso"][24])) == set(range(27, 33))
+    assert set(ink[20:40, 27:33].ravel()) == {1}
+    assert set(ink[40:50, 20:40].ravel()) == {2}
+
+
+def test_a_lock_that_the_collar_hid():
+    """Scenario "A braid behind the collar": a layer shows the lock that isn't in the first one's head."""
+    masks, own, face = necked()
+    on = np.any(list(masks.values()), 0)
+    shapes = {**masks, "torso": masks["torso"] | masks["head"]}
+    lab = PM.to_lab(np.array([(60, 35, 15), (222, 150, 130), (250, 250, 250)], float))
+    head = masks["head"].copy()
+    head[20:] = False
+    neck = np.zeros_like(face)
+    neck[20:40, 27:33] = own[28:40, 27:33] = True
+    m = PM.Mosaic(on=on, v=lab[own], face=face, skin=own == 1)
+    out = PL._front(m, shapes, face, lab, np.zeros(3, bool), neck, head)["torso"]
+    assert (out[24, 21:26] == 0).all() and (out[24, 28:32] == 1).all()
+
+
+def test_the_nape():
+    """Scenario "Hair beside the neck", from behind: over the shoulders no wider than from the front."""
+    front, own, face = necked()
+    behind = front["torso"].copy()
+    PP.cleaned_outlined(front, own, face)
+    nape = PP.naped(behind, front)
+    assert np.array_equal(nape[:28], front["torso"][:28]) and np.array_equal(nape[28:], behind[28:])
+
+
+def test_a_strap_beside_the_hair():
+    """What the hair hid of the back is of the skin round it: the strap beside it isn't mirrored there."""
+    own, torso, hair = np.ones((40, 40), int), np.ones((40, 40), bool), np.zeros((40, 40), bool)
+    own[:, 8] = 2  # the strap
+    own[5:30, 14:26] = 0
+    hair[5:30, 14:26] = True
+    assert set(PP.bared(own, torso & ~hair, hair)[hair]) == {1}
+
+
+def test_layers_without_the_heels(layers_in, tree):
+    """Scenario "Heels off": the layers under the first stand lower or higher in their pictures: the same file."""
+
+    def lower(path: Path, n: int, by: int = 24) -> None:
+        with Image.open(path) as im:
+            moved = Image.new("RGB", im.size, im.getpixel((0, 0)))
+            moved.paste(im, (0, {1: 0, 2: by, 3: -by}[n]))
+        moved.save(path)
+
+    assert layers_in()[0] == 0
+    level = portrait_file(tree).read_bytes()
+    code, said = layers_in(spoilt=lower)
+    assert code == 0, said
+    assert portrait_file(tree).read_bytes() == level
+
+
+def test_a_layer_of_the_backdrops_colour(layers_in, tree):
+    """Scenario "Stockings of the backdrop's colour": the leg that the innermost layer shows is whole in the second."""
+
+    def lost(path: Path, n: int) -> None:
+        if n == 2:  # noqa: PLR2004  the tights
+            with Image.open(path) as im:
+                ImageDraw.Draw(im).rectangle((0, 700, im.width, 740), fill=im.getpixel((0, 0)))
+                im.save(path)
+
+    code, said = layers_in(spoilt=lost)
+    assert code == 0, said
+    layers = PT.read(portrait_file(tree)).parts["layers"]
+    for side in ("pieces", "back"):
+        for leg in ("left_lower_leg", "right_lower_leg"):
+            over, under = (["".join(layers[n][side][leg])] for n in (1, 2))
+            assert not [1 for a, b in zip(over[0], under[0], strict=True) if a == "." != b]
+
+
+def test_filled_in_its_own_colour():
+    """Scenario "Stockings of the backdrop's colour", the colour: what is filled in is the figure's, not the backdrop's."""
+    picture = np.full((60, 60, 3), 100, np.uint8)
+    whole = np.zeros((60, 60), bool)
+    whole[5:55, 20:40] = True
+    mask = whole.copy()
+    mask[40:48] = False
+    picture[mask] = (200, 30, 30)
+    assert (PL._painted(picture, mask, whole)[whole] == (200, 30, 30)).all()
+
+
+def test_two_braids():
+    """Hair behind in two patches is all of it; a speck beside them isn't."""
+    on = np.zeros((40, 40), bool)
+    on[5:35, 8:13] = on[5:33, 27:32] = on[20:22, 20:22] = True
+    hair = PP._hair(on, on, np.ones_like(on))
+    assert hair[20, 10] and hair[20, 29] and not hair[20:22, 20:22].any()
 
 
 def test_the_preview_of_layers(layers_in, tree, tmp_path):

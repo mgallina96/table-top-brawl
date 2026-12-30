@@ -167,6 +167,18 @@ show the parts and falls too. `--t-pose-back PICTURE` SHALL add their back (The 
 - **WHEN** the T-pose's dark hair falls over the pale top
 - **THEN** the head's piece has the hair, the torso's piece has none of it and no hole where it was, and no arm has any
 
+#### Scenario: Hair beside the neck
+- **WHEN** the hints say where the skin is and two locks hang beside the neck, from the front and from behind
+- **THEN** over the shoulders the torso is the neck alone, from behind no wider than from the front, and the locks are the head's
+
+#### Scenario: A shade under the chin
+- **WHEN** the shade on the neck has one of the hair's colours, inside the outline `neck` of the T-pose's hints
+- **THEN** it is the neck's, in the colour of the skin beside it, and the cloth beside it keeps its own
+
+#### Scenario: A braid behind the collar
+- **WHEN** the first layer's collar hides a lock beside the neck that the next layer's picture shows
+- **THEN** the next layer has it, with no gap between the hair and the shoulder
+
 #### Scenario: Not a T-pose
 - **WHEN** the second picture's arms hang down, so that an arm's piece would be empty
 - **THEN** the command fails naming the piece, and writes nothing
@@ -218,7 +230,9 @@ face. Colours SHALL be evened only among like colours, never one cloth's with an
 `face_outline` too. Without `skin`, skin SHALL be found by colour, but for the outlines of `cloth`.
 With `skin`, both pictures' hints SHALL take `own_skin` (true or false): when true, the face and the skin SHALL keep the picture's
 own skin colour, a dark or a tanned one too, instead of being brought to a fair skin's tones. `own_skin` without `skin`, or neither true nor
-false, SHALL be an error naming it.
+false, SHALL be an error naming it. On a dark face the shade SHALL be drawn softer than on a fair one, and never redder than the skin.
+The hints of each picture SHALL take `grey` too, outlines round what has no colour of its own: inside them the importer SHALL take the colour away
+and keep the light.
 
 #### Scenario: A tan coat
 - **WHEN** a figure in a coat of skin's colour is imported with `skin` round its hands
@@ -235,6 +249,14 @@ false, SHALL be an error naming it.
 #### Scenario: A dark skin
 - **WHEN** a figure with dark brown skin is imported with `skin` round its hands and `own_skin` true
 - **THEN** its face and its hands are of that brown, neither much lighter than the other
+
+#### Scenario: A dark face in shade
+- **WHEN** a dark face kept with `own_skin` is half in shade
+- **THEN** the shaded half is a little darker than the other and no redder
+
+#### Scenario: White laces
+- **WHEN** the lens has tinted white laces blue and the hints have `grey` round them
+- **THEN** they are whites and greys as light as they were, and nothing outside the outline changes
 
 #### Scenario: An outline that isn't one
 - **WHEN** the hints' `skin` has an outline of two points
@@ -253,6 +275,16 @@ SHALL NOT draw any that the picture has not. Without the hint nothing SHALL chan
 #### Scenario: Black hair with none
 - **WHEN** the hair is one black
 - **THEN** with `dark_hair` round it, it is still of one tone
+
+### Requirement: Plain hair
+
+The hints of each picture SHALL take `plain_hair`, outlines round dark hair that the scalp or the backdrop shows through: inside them, but for the
+face, thin light lines and what has the grey of a backdrop SHALL take the hair's own colour. Larger patches of skin SHALL stay. Without the hint nothing
+SHALL change. An outline of fewer than three points SHALL be an error naming `plain_hair`.
+
+#### Scenario: The scalp between the locks
+- **WHEN** black hair with a thin line of skin and a gap of the backdrop's grey in it is imported with `plain_hair` round it
+- **THEN** both are the hair's black, and the cheek beside it is still skin
 
 ### Requirement: Garments from the T-pose
 
@@ -309,7 +341,8 @@ piece of its own, and what it covered of the torso SHALL be filled in from besid
 
 ### Requirement: Layers from more pictures
 
-`--layer PORTRAIT T_POSE T_POSE_BACK`, given once for each further layer from the outside in, SHALL add `layers`: the same three pictures with one garment less, in the same pose, size and light. It SHALL need `--t-pose` and `--t-pose-back`. All the pictures SHALL be cut by the first layer's figure and outlines and
+`--layer PORTRAIT T_POSE T_POSE_BACK`, given once for each further layer from the outside in, SHALL add `layers`: the same three pictures with one garment less, in the same pose, size and light. It SHALL need `--t-pose` and `--t-pose-back`. A layer's picture whose figure stands higher or lower than the first's, by up to 6% of its height (heels or thick soles are off), SHALL be moved level with it by the
+head. What the figure of a layer covers SHALL be covered in the one over it too (but the first), if that covers nine tenths of it by itself. All the pictures SHALL be cut by the first layer's figure and outlines and
 share one palette. The hints' `layers` SHALL give for each its `name` and the outlines of what its garment covers, in the portrait and in the T-pose, and maybe its own `cloth` or `skin`; the hints' `shoes` SHALL give how far down the T-pose they start and their `fit`. What a closed garment hides of
 the legs SHALL be taken from the next layer, not made up. The head SHALL be the first layer's in all. A layer whose figure covers less than nine tenths of the first layer's body, or hints without the outlines of a garment, SHALL be an error naming the layer, and
 nothing is written. With layers the preview SHALL show each of them, front and back.
@@ -323,6 +356,16 @@ nothing is written. With layers the preview SHALL show each of them, front and b
 
 - **WHEN** the first set has black shoes, the second bare feet, and the hints say where the shoes start
 - **THEN** the first layer's lower legs end in black and the second's in skin
+
+#### Scenario: Heels off
+
+- **WHEN** in the second and third sets the figure stands a little lower or higher in the pictures than in the first
+- **THEN** the file is the one made from sets that stand level
+
+#### Scenario: Stockings of the backdrop's colour
+
+- **WHEN** part of the second set's legs is of the backdrop's colour, and the third's bare legs are not
+- **THEN** the second layer's legs have no holes
 
 #### Scenario: Another pose
 

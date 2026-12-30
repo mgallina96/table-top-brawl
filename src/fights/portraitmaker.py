@@ -77,6 +77,8 @@ HAIR_RISE, HAIR_BEND = 0.14, 0.55  # ... how much lighter its lightest gets, and
 HAIR_LINE, HAIR_SOFT = 5, 1.5  # ... a line of it is made this much wider, or the mosaic breaks it, and softened,
 HAIR_RIM = 8  # ... so near the figure's edge it fades: the light there is the backdrop's (work pixels)
 HAIR_TINT = 0.3  # ... and of its colour this share is kept
+PLAIN, STRAY = 15, 0.2  # a line in `plain_hair` thinner than this (work pixels) and lighter than this isn't hair,
+PLAIN_CHROMA, PLAIN_ENDS = 0.04, 0.5  # ... nor is what has less colour than this and isn't as light as white cloth
 HAIR_ENDS = (0.25, 0.4)  # ... and what is lighter than these, skin beside the hair, is less and less raised
 CHROMA_CAP, CHROMA_OVER = 0.075, 0.35  # a chroma over the cap keeps this share of the excess
 
@@ -103,6 +105,7 @@ COVERED = 0.45  # a pixel the figure covers more than this is drawn
 STEPS = 5  # the pixel grid's offsets tried, a side
 FACE_GAIN = 0.8  # the face's own light and shade kept
 FACE_FLOOR, FACE_CEILING = 0.11, 0.05  # ... at most this far under and over its middle tone
+DARK_FLOOR, DARK_GAIN = 0.05, 0.45  # ... and a dark skin's, where the same shade is a line across the face
 FACE_LIFT = 0.055
 FACE_SOFT = 0.35  # the face's light blurred over this many pixels for each SOFT_ROWS the figure has over SOFT_ROWS
 SOFT_ROWS = 96
@@ -184,8 +187,9 @@ def to_rgb(lab: np.ndarray) -> np.ndarray:
     return (np.clip(c, 0, 1) * 255).round().astype(np.uint8)
 
 
-LOOK = ("face", "face_outline", "cloth", "skin", "own_skin", "dark_hair")  # the hints both pictures take
-BEHIND = ("cloth", "skin", "own_skin", "dark_hair", "hair")  # ... and those of the T-pose from behind
+# the hints both pictures take
+LOOK = ("face", "face_outline", "cloth", "skin", "own_skin", "dark_hair", "plain_hair", "grey")
+BEHIND = ("cloth", "skin", "own_skin", "dark_hair", "plain_hair", "grey", "hair")  # ... and the T-pose from behind
 WORN = ("layers", "shoes", "pose")  # ... and those of the layers, over all of their pictures
 
 
@@ -201,6 +205,8 @@ def check_hints(hints: object) -> dict:
     lists of [x, y]; `cloth`: outlines round the cloth pale enough to be taken for skin, or `skin`: round the bare
     skin but the face's, everything else being cloth; `own_skin`: true, with `skin`: it keeps its own colour;
     `dark_hair`: outlines round hair so dark that its sheen and its strands are lost: they are brought out;
+    `plain_hair`: round dark hair that the scalp or the backdrop shows through in thin lines: they become hair; `grey`:
+    round what has no colour of its own, which the lens tinted;
     `t_pose`: the second picture's, and under it the third's, `back` (portraitparts.py); `layers`, `shoes` and `pose`:
     those of the sets of pictures with one garment less (portraitlayers.py). All places are fractions of the figure's
     box. PictureError: anything else.
@@ -303,7 +309,7 @@ def _look_hints(hints: dict) -> dict:
         out["face"] = _box(hints["face"], "face")
     if "face_outline" in hints:
         out["face_outline"] = _outline(hints["face_outline"], "face_outline")
-    for key in ("cloth", "skin", "dark_hair"):
+    for key in ("cloth", "skin", "dark_hair", "plain_hair", "grey"):
         if key not in hints:
             continue
         if not isinstance(hints[key], list):
@@ -342,8 +348,8 @@ def _t_pose_hints(hints: object) -> dict:
     down the legs the cloth ends), and the hints of the picture from behind, `back`.
     """
     known = {"joints": JOINTS, "outlines": PIECES, "stand": PIECES}
-    if not isinstance(hints, dict) or set(hints) - {*LOOK, *known, "garments", "hem", "back"}:
-        msg = f"hints: t_pose is an object with {_listed([*LOOK, *known, 'garments', 'hem', 'back'])} only"
+    if not isinstance(hints, dict) or set(hints) - {*LOOK, *known, "neck", "garments", "hem", "back"}:
+        msg = f"hints: t_pose is an object with {_listed([*LOOK, *known, 'neck', 'garments', 'hem', 'back'])} only"
         raise PictureError(msg)
     out = _look_hints(hints)
     for key, names in known.items():
@@ -354,6 +360,8 @@ def _t_pose_hints(hints: object) -> dict:
             msg = f"hints: t_pose's {key} are an object by name: {', '.join(names)}"
             raise PictureError(msg)
         out[key] = {name: _t_pose_hint(key, name, v) for name, v in given.items()}
+    if "neck" in hints:
+        out["neck"] = _outline(hints["neck"], "neck")
     if "hem" in hints:
         out["hem"] = _fractions([hints["hem"]], 1, "hem")[0]
     if "garments" in hints:
@@ -501,13 +509,15 @@ def box_of(mask: np.ndarray) -> Box:
     return Box(int(xs[0]), int(ys[0]), int(xs[-1]) + 1, int(ys[-1]) + 1)
 
 
-def figure_of(rgb: np.ndarray, tall: int = WORK_H, wide: int | None = None, box: Box | None = None) -> Figure:
+def figure_of(
+    rgb: np.ndarray, tall: int = WORK_H, wide: int | None = None, box: Box | None = None, mask: np.ndarray | None = None
+) -> Figure:
     """The figure cut out, `tall` pixels tall, its outer pixels' colour taken from inside it.
 
     The lens leaves coloured edges. `wide`: the width it is brought to, if its own is within STRETCH of it. `box`: the
-    part of the picture that is `tall` (None: the figure's own box).
+    part of the picture that is `tall` (None: the figure's own box). `mask`: where the figure is (None: cut_out()).
     """
-    mask = cut_out(rgb)
+    mask = cut_out(rgb) if mask is None else mask
     box = box or box_of(mask)
     here = np.s_[box.y0 : box.y1, box.x0 : box.x1]
     scale = (box.y1 - box.y0) / TUNED_H
@@ -619,8 +629,31 @@ def within(fig: Figure, outlines: Iterable[Sequence[Sequence[float]]]) -> np.nda
     return np.asarray(m) > 0
 
 
+def plain(fig: Figure, hints: Mapping) -> Figure:
+    """The figure with its `plain_hair` without the thin light lines in it, and what is in `grey` without colour.
+
+    Those lines are the scalp's or the backdrop's, seen between the locks: they take the hair's own colour.
+    """
+    lab = fig.lab
+    if hints.get("plain_hair"):
+        face = within(fig, [hints["face_outline"]] if "face_outline" in hints else [])
+        hair = within(fig, hints["plain_hair"]) & ~face
+        light = lab[..., LIGHTNESS]
+        dark = hair & (light < HAIR_ENDS[0])
+        if dark.any():
+            thin = ndi.grey_opening(np.where(hair, light, 0), (PLAIN, PLAIN)) < HAIR_ENDS[0]
+            stray = hair & ndi.binary_dilation(hair & (light >= STRAY) & thin, iterations=2)
+            grey = np.hypot(lab[..., A], lab[..., B]) < PLAIN_CHROMA  # the backdrop, between a lock and the cheek
+            stray |= hair & ndi.binary_dilation(hair & (light >= STRAY) & (light < PLAIN_ENDS) & grey, iterations=2)
+            lab = np.where(stray[..., None], np.median(lab[dark], 0), lab)
+    if hints.get("grey"):
+        lab = np.where(within(fig, hints["grey"])[..., None], lab * [1, 0, 0], lab)
+    return Figure(lab, fig.cover)
+
+
 def combed(fig: Figure, hints: Mapping) -> Figure:
-    """The figure with the sheen of its `dark_hair`, nearly black in the picture, made light enough to be seen."""
+    """The figure after plain(), with the sheen of its `dark_hair`, nearly black in the picture, made lighter."""
+    fig = plain(fig, hints)
     if not hints.get("dark_hair"):
         return fig
     light = fig.lab[..., LIGHTNESS]
@@ -663,9 +696,14 @@ def look(
     return colours, own if own is not None else face_area(Figure(colours, fig.cover), face)
 
 
-def look_beside(fig: Figure, cloth: Sequence, area: np.ndarray | None, hue: float | None = None) -> np.ndarray:
-    """The figure's colours when the hints say where cloth is (`cloth`, outlines): all else of skin's colour is skin."""
-    return _outlined(fig, ~within(fig, cloth), area, hue=hue)
+def look_beside(
+    fig: Figure, cloth: Sequence, area: np.ndarray | None, hue: float | None = None, *, own: bool = False
+) -> np.ndarray:
+    """The figure's colours when the hints say where cloth is (`cloth`, outlines): all else of skin's colour is skin.
+
+    `own`: it keeps its own colour.
+    """
+    return _outlined(fig, ~within(fig, cloth), area, own=own, hue=hue)
 
 
 def _ramp(light: np.ndarray, hue: float) -> np.ndarray:
@@ -865,13 +903,17 @@ def _suggest(
         own = is_face * 1.0
         light = ndi.gaussian_filter(light * own, soft) / np.maximum(ndi.gaussian_filter(own, soft), 1e-3)
     middle = np.median(light[is_face]) if is_face.any() else SKIN_L
-    light = np.clip(middle + (light - middle) * FACE_GAIN, middle - FACE_FLOOR, middle + FACE_CEILING) + FACE_LIFT
     lit = colours[area & (colours[..., LIGHTNESS] > LIT)]
-    if len(lit) < MIN_LIT:  # a darker skin: its lighter half
+    dark = len(lit) < MIN_LIT
+    floor, gain = (DARK_FLOOR, DARK_GAIN) if dark else (FACE_FLOOR, FACE_GAIN)
+    light = np.clip(middle + (light - middle) * gain, middle - floor, middle + FACE_CEILING) + FACE_LIFT
+    if dark:  # a darker skin: its lighter half
         lit = colours[area]
         lit = lit[lit[..., LIGHTNESS] >= np.median(lit[..., LIGHTNESS])]
     hue = math.atan2(np.median(lit[:, B]), np.median(lit[:, A]))
-    chroma = np.median(np.hypot(lit[:, A], lit[:, B])) + (middle + FACE_LIFT - light) * 0.16
+    chroma = np.median(np.hypot(lit[:, A], lit[:, B]))
+    # a fair skin's shade is redder; a dark one's would look like blood: it only darkens
+    chroma = chroma * light / (middle + FACE_LIFT) if dark else chroma + (middle + FACE_LIFT - light) * 0.16
     tone = np.stack([light, chroma * math.cos(hue), chroma * math.sin(hue)], -1)
     out = np.where(touched[..., None], np.where(is_face[..., None], tone, other), v)
     out[touched, LIGHTNESS] = LIFT + (1 - LIFT) * out[touched, LIGHTNESS]

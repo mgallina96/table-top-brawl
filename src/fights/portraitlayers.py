@@ -1,10 +1,10 @@
 """A portrait's layers from more sets of pictures: `fights-portrait --layer` (torn-clothes).
 
 Each further layer is the same three pictures (the portrait, the T-pose, the T-pose from behind) with one garment less.
-Every picture of a layer is cut to the first one's box, so a pixel is the same place on all of them: `Set` holds a
-layer's three mosaics and `opened()` makes one. `layered()` then puts them in the portrait's palette, which grows by the
-colours they need (widened()), cuts them along the first's outlines and moves, and adds to the parts `layers`, `shoes`
-and `pose`.
+Every picture of a layer is brought to the first one's height by its head (level()), for shoes lift who wears them, and
+cut to its box, so a pixel is the same place on all of them: `Set` holds a layer's three mosaics and `opened()` makes
+one. `layered()` then puts them in the portrait's palette, which grows by the colours they need (widened()), cuts them
+along the first's outlines and moves, and adds to the parts `layers`, `shoes` and `pose`.
 
 The first layer is the portrait as it is made without the others, in its own colours. Two things in it are the next
 layer's: what a skirt hides of the body, which is made up when there is no such picture, and where a shoe's outline is
@@ -31,6 +31,10 @@ LEAST_COVER = 0.9  # a layer covers so much of the first one's body, or it is of
 LOOSE = 3  # ... to so many of the T-pose's pixels: a sleeve stands off the arm in it
 SERVED = 0.035  # a pixel this near one of the palette's colours needs no other
 SAMPLE = 20000  # so many of the pixels that need one choose the others
+HEAD_TALL, HEAD_WIDE = 0.13, 0.14  # the head's part of the figure's height that layers are lined up by, and how wide,
+RISES = 0.06  # ... which stands at most this share of it higher or lower,
+EDGE = 4  # a figure's edge that isn't of its colour, in the picture's pixels
+SKIP = 3  # ... every so many pixels of it compared
 BELT = 4  # a skirt's first rows stay the body's own too, in the parts' pixels: they bend with the waist
 BELOW = ("torso", *(f"{side}_{leg}" for side in SIDES for leg in ("upper_leg", "lower_leg")))  # what a skirt hides
 WRIST, ANKLE = 0.95, 0.93  # with no hint, how far along the T-pose's half width and height they are
@@ -44,6 +48,14 @@ class Set(NamedTuple):
     back: PM.Mosaic
 
 
+class Head(NamedTuple):
+    """What a picture of the first layer shows of the head, and where: the layers are lined up by it."""
+
+    seen: np.ndarray
+    y: int
+    x: int
+
+
 class First(NamedTuple):
     """What of the first layer's pictures the others are cut by."""
 
@@ -52,12 +64,39 @@ class First(NamedTuple):
     made: PM.Made
     pose: PP.Pose  # its T-pose's
     back: PM.Mosaic
+    heads: tuple[Head, ...]  # its head in each
 
 
 def first_of(pictures: Sequence[np.ndarray], made: PM.Made, pose: PP.Pose, back: PM.Mosaic) -> First:
     """The first layer, from its three pictures and what was made of them; `made`: its portrait with the parts cut."""
-    boxes = tuple(PM.box_of(PM.cut_out(p)) for p in pictures)
-    return First(boxes, tuple(p.shape[:2] for p in pictures), made, pose, back)
+    masks = [PM.cut_out(p) for p in pictures]
+    boxes = tuple(PM.box_of(m) for m in masks)
+    heads = tuple(_head(*z) for z in zip(pictures, masks, boxes, strict=True))
+    return First(boxes, tuple(p.shape[:2] for p in pictures), made, pose, back, heads)
+
+
+def _head(picture: np.ndarray, mask: np.ndarray, box: PM.Box) -> Head:
+    """The head of the figure (`mask`) in its `box`: the top of it, about its highest place."""
+    tall = box.y1 - box.y0
+    top = np.flatnonzero(mask[box.y0 + tall // 100])
+    middle = round(top.mean()) if len(top) else (box.x0 + box.x1) // 2
+    x = max(0, middle - round(tall * HEAD_WIDE / 2))
+    here = picture[box.y0 : box.y0 + round(tall * HEAD_TALL), x : middle + round(tall * HEAD_WIDE / 2)]
+    return Head(here[::SKIP, ::SKIP].astype(float), box.y0, x)
+
+
+def level(picture: np.ndarray, head: Head, box: PM.Box) -> np.ndarray:
+    """A layer's picture moved up or down so that its head is where the first's is: heels and thick soles lift it."""
+    tall, wide = (SKIP * n for n in head.seen.shape[:2])
+    reach = round((box.y1 - box.y0) * RISES)
+    rows = np.arange(len(picture))
+
+    def apart(down: int) -> float:
+        at = np.clip(np.arange(head.y + down, head.y + down + tall, SKIP), 0, len(picture) - 1)
+        return float(np.abs(picture[at, head.x : head.x + wide : SKIP] - head.seen).mean())
+
+    down = min(sorted(range(-reach, reach + 1), key=abs), key=apart)
+    return picture[np.clip(rows + down, 0, len(picture) - 1)]  # the backdrop's last row again where it ends
 
 
 def of_files(
@@ -75,26 +114,41 @@ def of_files(
         )
         raise PM.PictureError(msg)
     first = first_of([PM.open_picture(p) for p in paths], *cut)
-    sets = [opened([PM.open_picture(p) for p in own], n, first, hints) for n, own in enumerate(further, 2)]
+    sets: list[Set] = []
+    under = None
+    for n, own in reversed(list(enumerate(further, 2))):  # from the innermost: its body is in all of those over it
+        made, under = opened([PM.open_picture(p) for p in own], n, first, hints, under)
+        sets.insert(0, made)
     return layered(first, sets, hints)
 
 
-def opened(pictures: Sequence[np.ndarray], n: int, first: First, hints: Mapping) -> Set:
-    """Layer `n` (from 1) from its three pictures, with the hints. PictureError naming it: of another size."""
+def opened(
+    pictures: Sequence[np.ndarray], n: int, first: First, hints: Mapping, under: Sequence[np.ndarray] | None = None
+) -> tuple[Set, list[np.ndarray]]:
+    """Layer `n` (from 1) from its three pictures, with the hints, and where its figure is in each of them, levelled.
+
+    `under`: where the next layer's is, which is this one's too: cloth of the backdrop's colour would leave holes.
+    PictureError naming it: of another size.
+    """
     if [p.shape[:2] for p in pictures] != list(first.sizes):
         msg = f"layer {n}: its pictures must be of the first layer's size, taken in the same place"
         raise PM.PictureError(msg)
     given = hints["layers"][n - 1]
     shape = hints.get("t_pose", {})
     portrait = first.made.portrait
-    card, front, back = pictures
+    card, front, back = levelled = [level(p, *z) for p, *z in zip(pictures, first.heads, first.boxes, strict=True)]
+    masks = [PM.cut_out(p) for p in levelled]
+    if under is not None:
+        whole = [_filled(*z) for z in zip(masks, under, strict=True)]
+        levelled = [_painted(*z) for z in zip(levelled, masks, whole, strict=True)]
+        masks, (card, front, back) = whole, levelled
     looks = (hints, shape, shape.get("back", {}))
     own = (given, given["t_pose"], given["t_pose"].get("back", {}))
     tall = round(PM.WORK_H * portrait.height / PM.ROWS)
     figures = [
-        PM.figure_of(card, tall, box=first.boxes[0]),
-        PM.figure_of(front, box=first.boxes[1]),
-        PM.figure_of(back, wide=first.pose.wide, box=first.boxes[2]),
+        PM.figure_of(card, tall, box=first.boxes[0], mask=masks[0]),
+        PM.figure_of(front, box=first.boxes[1], mask=masks[1]),
+        PM.figure_of(back, wide=first.pose.wide, box=first.boxes[2], mask=masks[2]),
     ]
     figures[2] = PM.Figure(figures[2].lab[:, ::-1], figures[2].cover[:, ::-1])
     toned = [_toned(f, look, o) for f, look, o in zip(figures[:2], looks, own, strict=False)]
@@ -104,11 +158,32 @@ def opened(pictures: Sequence[np.ndarray], n: int, first: First, hints: Mapping)
         for f, look, o in zip(figures, looks, own, strict=True)
     ]
     none = None
-    return Set(
+    made = Set(
         PM.reduced(toned[0], none, none, skins[0], portrait.height, first.made.offset)[0],
         PP.on_grid(PM.reduce(toned[1], none, none, skins[1], PP.TALL), first.pose),
         PP.on_grid(PM.reduce(toned[2], none, none, skins[2], PP.TALL), first.pose),
     )
+    return made, masks
+
+
+def _filled(mask: np.ndarray, under: np.ndarray) -> np.ndarray:
+    """A layer's figure with what it lacks of the one `under` it, unless that is too much: it is in another pose."""
+    same = np.count_nonzero(mask & under) >= LEAST_COVER * np.count_nonzero(under)
+    return mask | under if same else mask
+
+
+def _painted(picture: np.ndarray, mask: np.ndarray, whole: np.ndarray) -> np.ndarray:
+    """The picture with what the figure (`mask`) lacked of the `whole` in the nearest of its colours."""
+    added = whole & ~mask
+    if not added.any():
+        return picture
+    box = PM.box_of(whole)
+    here = np.s_[box.y0 : box.y1, box.x0 : box.x1]
+    known = ndi.binary_erosion(mask[here], iterations=EDGE)  # its edge is half the backdrop's
+    ys, xs = ndi.distance_transform_edt(~known, return_distances=False, return_indices=True)
+    out, part = picture.copy(), picture[here]
+    out[here] = np.where(added[here][..., None], part[ys, xs], part)
+    return out
 
 
 def _toned(fig: PM.Figure, look: Mapping, own: Mapping, *, behind: bool = False, hue: float | None = None) -> PM.Figure:
@@ -116,12 +191,13 @@ def _toned(fig: PM.Figure, look: Mapping, own: Mapping, *, behind: bool = False,
 
     From `behind` no face is looked for, and `hue` is the skin's.
     """
-    faced = {k: look[k] for k in ("face", "face_outline", "dark_hair") if k in look}
+    faced = {k: look[k] for k in ("face", "face_outline", "dark_hair", "plain_hair") if k in look}
+    own_skin = look.get("own_skin", False)
     face = None if behind else PM.face_box(fig, faced.get("face"))
     if "cloth" in own:
         _, area = PM.look(fig, faced | {"skin": []}, face)
-        return PM.Figure(PM.look_beside(PM.combed(fig, faced), own["cloth"], area, hue), fig.cover)
-    colours, _ = PM.look(fig, (faced | own) if "skin" in own else look, face, hue)
+        return PM.Figure(PM.look_beside(PM.combed(fig, faced), own["cloth"], area, hue, own=own_skin), fig.cover)
+    colours, _ = PM.look(fig, (faced | own | {"own_skin": own_skin}) if "skin" in own else look, face, hue)
     return PM.Figure(colours, fig.cover)
 
 
@@ -145,11 +221,14 @@ def layered(first: First, sets: Sequence[Set], hints: Mapping) -> Portrait:
     lab = _lab(palette)
     moves = PP.back_moves(shapes, first.back.on, front.on, skirted=bool(garments))
     hair = _drawn(parts["back"]["hair"], grid) >= 0 if "hair" in parts["back"] else None
+    bare = PP.neck_of(shape, scale, grid)
     fronts = [{n: _drawn(parts["pieces"][n], grid) for n in PIECES}]
     backs = [{n: _drawn(parts["back"]["pieces"][n], grid) for n in PIECES}]
     for s in sets:
-        fronts.append(_front(s.front, shapes, front.face, lab, faces) | {"head": fronts[0]["head"]})
-        backs.append(_behind(s.back, shapes, moves, hair, lab, faces) | {"head": backs[0]["head"]})
+        fronts.append(
+            _front(s.front, shapes, front.face, lab, faces, bare, fronts[0]["head"] >= 0) | {"head": fronts[0]["head"]}
+        )
+        backs.append(_behind(s.back, shapes, moves, hair, fronts[-1], lab, faces) | {"head": backs[0]["head"]})
     under = np.zeros(grid, bool)
     for skirt in skirts:
         under |= _under(skirt)
@@ -217,10 +296,10 @@ def _same_pose(
     body = np.any(list(shapes.values()), 0)
     for skirt in skirts:
         body &= skirt < 0
-    whole = _on_mosaic(first.made, hints["layers"][0]["covers"], first.made.portrait.height)
+    whole = _on_mosaic(first.made, hints["layers"][0]["covers"], sets[0].card.on.shape)
     for n, layer in enumerate(sets, 2):
         pairs = {
-            "portrait": (_first_card(first.made, layer.card.on.shape) & ~whole[: len(layer.card.on)], layer.card.on),
+            "portrait": (_first_card(first.made, layer.card.on.shape) & ~whole, layer.card.on),
             "T-pose": (first.pose.mosaic.on & body, layer.front.on),
             "T-pose from behind": (first.back.on & body, layer.back.on),
         }
@@ -242,14 +321,13 @@ def _first_card(made: PM.Made, shape: tuple[int, int]) -> np.ndarray:
     return on
 
 
-def _on_mosaic(made: PM.Made, outlines: Sequence, tall: int) -> np.ndarray:
-    """What outlines (fractions of the figure's box) hold, on the portrait's mosaic's grid."""
+def _on_mosaic(made: PM.Made, outlines: Sequence, shape: tuple[int, int]) -> np.ndarray:
+    """What outlines (fractions of the figure's box) hold, on the portrait's mosaic's grid, of this `shape`."""
     y, x = made.corner
-    wide = made.portrait.width
-    shape = (tall + 2, x + wide + 2)
+    wide, tall = made.portrait.width, made.portrait.height
     scale = np.array([wide, tall])
     held = [PP.filling([(px + x / wide, py + y / tall) for px, py in o], scale, shape) for o in outlines]
-    return np.any(held, 0)[:, : x + wide + 1]
+    return np.any(held, 0)
 
 
 def _drawn(picture: Mapping, grid: tuple[int, int]) -> np.ndarray:
@@ -261,13 +339,26 @@ def _drawn(picture: Mapping, grid: tuple[int, int]) -> np.ndarray:
     return out
 
 
-def _front(
-    m: PM.Mosaic, shapes: Mapping[str, np.ndarray], face: np.ndarray, lab: np.ndarray, faces: np.ndarray
+def _front(  # noqa: PLR0917  the picture, where its pieces and its skin are and the palette
+    m: PM.Mosaic,
+    shapes: Mapping[str, np.ndarray],
+    face: np.ndarray,
+    lab: np.ndarray,
+    faces: np.ndarray,
+    bare: np.ndarray | None,
+    head: np.ndarray,
 ) -> dict[str, np.ndarray]:
-    """A layer's pieces from the front: their palette numbers (-1: nothing)."""
+    """A layer's pieces from the front: their palette numbers (-1: nothing).
+
+    The `head` is the first layer's: hair beside the neck that a collar hid there goes with the torso.
+    """
     own = PM.coloured(m, lab, faces)
     masks = {n: shapes[n] & m.on for n in PIECES}
-    torso = PP.cleaned_outlined(masks, own, face)
+    torso = PP.cleaned_outlined(masks, own, face, bare)
+    hid = masks["head"] & ~head & ~masks["torso"] & shapes["torso"]
+    hid[PP.shoulders(masks) :] = False
+    masks["torso"] |= hid
+    torso = np.where(hid, own, torso)
     return {n: np.where(PP.largest(masks[n]), torso if n == "torso" else own, -1) for n in PIECES}
 
 
@@ -276,17 +367,21 @@ def _behind(  # noqa: PLR0917  the picture, where its pieces go and the palette
     shapes: Mapping[str, np.ndarray],
     moves: Mapping[str, tuple[int, int]],
     hair: np.ndarray | None,
+    front: Mapping[str, np.ndarray],
     lab: np.ndarray,
     faces: np.ndarray,
 ) -> dict[str, np.ndarray]:
     """A layer's pieces from behind, moved as the first's were; what the hair hid of the torso filled in."""
     own = PM.coloured(m, lab, faces)
+    there = {n: ink >= 0 for n, ink in front.items()}
     out = {}
     for n in PIECES:
         mask, ink = PP.shifted(m.on, moves[n]) & shapes[n], PP.shifted(own, moves[n])
         if n == "torso" and hair is not None:
-            ink = PP.bared(ink, mask, hair)
+            ink = PP.bared(ink, PP.naped(mask, there), hair)
             mask |= hair & shapes["torso"]
+        if n == "torso":
+            mask = PP.naped(mask, there)
         out[n] = np.where(PP.largest(mask), ink, -1)
     return out
 
