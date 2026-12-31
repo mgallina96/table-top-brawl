@@ -517,7 +517,7 @@ def test_a_walk_in_3d_in_chromium(chromium, tmp_path, monkeypatch):
 
 
 @pytest.mark.web
-def test_a_knockdown_in_chromium(chromium, tmp_path, monkeypatch):
+def test_a_card_knocked_down_in_chromium(chromium, tmp_path, monkeypatch):
     """Scenario "A knockdown": Aida at 4,4 trips Zoie at 5,4, who falls to the right: after the motion's last frame
     Zoie's card turns down to the right on the lying clock (a share between 0 and 1 seen) and lies flat (1).
 
@@ -531,9 +531,13 @@ def test_a_knockdown_in_chromium(chromium, tmp_path, monkeypatch):
         record(page, "c.dataset.places || ''")
         fp = srv.presenter
         assert fp.actor["name"] == "Aida Grassi"
-        fp.dice = D.Scripted({"attack": 10, "defense": 1}, otherwise=5, spare=True)
-        fp.action_id = "trip"
-        fp.actions.rebuild_actions()
+
+        def ready() -> None:
+            fp.dice = D.Scripted({"attack": 10, "defense": 1}, otherwise=5, spare=True)
+            fp.action_id = "trip"
+            fp.actions.rebuild_actions()
+
+        on_server(srv, ready)  # after what the server is answering, which may choose an action itself
         page.keyboard.press("x")
         poll(page, lambda: R.has(next(c for c in fp.chars if R.fid(c) == "zoie_ross"), "prone"))
         page.wait_for_function("window.__rec.some((v) => v.includes(',1.00,'))", timeout=15000)
