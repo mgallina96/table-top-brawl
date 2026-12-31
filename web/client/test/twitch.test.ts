@@ -302,8 +302,9 @@ describe("the last twitches of the dead (map-3d-ragdoll)", () => {
     const m = mover("dead", 1, 6, fall);
     const [start, end] = [bent(fall, m.at(0)), bent(fall, m.at(Infinity))];
     const off = new Set(fall.loose.flatMap((l) => l.keys));
-    for (const k of off) expect([end.points[k].x, end.points[k].y]).toEqual([fall.points[k].x, fall.points[k].y]);
-    for (const l of fall.loose) for (const name of l.parts) expect(end.pose[name]).toEqual(fall.pose()[name]);
+    // to the rounding of the turns they are worked out through, which differs by platform
+    for (const k of off) expect(Math.hypot(end.points[k].x - fall.points[k].x, end.points[k].y - fall.points[k].y)).toBeLessThan(1e-9);
+    for (const l of fall.loose) for (const name of l.parts) end.pose[name].forEach((v, i) => expect(v).toBeCloseTo(fall.pose()[name][i], 9));
     expect(far(start.points, end.points)).toBeGreaterThan(2);
     if (parts.includes(HALF)) expect([end.torso, SPINE.some((name) => m.at(Infinity)[name])]).toEqual([null, false]);
   });
