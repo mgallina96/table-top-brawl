@@ -1,0 +1,367 @@
+{
+  "name": "The Gauntlet Free-for-All (women)",
+  "_note": "Every woman of the setting whose portrait has a ragdoll, each on a side of her own; same map, objects and traps as the 3v3 duel. The starts are strung out along the walkway on clean planks, some of them right beside a trap (there is no room to keep clear of them all), and dealt out at random.",
+  "briefing": "A walkway over a pit, built to be crossed by one, and now crowded with twelve. Blades swing in the niches, bolts fly from the walls, rams wait over the drop, chains sleep in the middle of the planks, fog and fire and flooded boards in between. The women are strung out along it, each on her own, and the traps don't pick favourites.",
+  "map": "adbc81e3-03b5-4d5f-adff-280a1ac5cd5e.json",
+  "tags": [],
+  "fighters": [
+    {
+      "sheet": "fighters/9219d8d8-fefe-4ba6-918c-552076a0f531.json",
+      "at": [
+        5,
+        2,
+        1
+      ],
+      "side": "aida"
+    },
+    {
+      "sheet": "fighters/c510728a-27fe-47b3-9c64-7f247ade8ce2.json",
+      "at": [
+        18,
+        3,
+        1
+      ],
+      "side": "aria"
+    },
+    {
+      "sheet": "fighters/5ec37bd0-86c2-4c58-907d-1ff5b8d371c9.json",
+      "at": [
+        14,
+        3,
+        1
+      ],
+      "side": "britney"
+    },
+    {
+      "sheet": "fighters/ed7f9d9d-c80e-4223-a27f-7480dcbd59aa.json",
+      "at": [
+        1,
+        3,
+        1
+      ],
+      "side": "daisy"
+    },
+    {
+      "sheet": "fighters/30e30eba-b7fe-42ae-9d84-e669c7a4de1a.json",
+      "at": [
+        8,
+        2,
+        1
+      ],
+      "side": "hatsumi"
+    },
+    {
+      "sheet": "fighters/a3c04a62-6664-467a-876f-7978c83e8579.json",
+      "at": [
+        22,
+        3,
+        1
+      ],
+      "side": "irina"
+    },
+    {
+      "sheet": "fighters/75191854-f6c3-4796-be56-3f5c2135a72e.json",
+      "at": [
+        16,
+        3,
+        1
+      ],
+      "side": "julia"
+    },
+    {
+      "sheet": "fighters/c8039639-2529-4419-be3c-d8ab7827f0ee.json",
+      "at": [
+        31,
+        3,
+        1
+      ],
+      "side": "lola"
+    },
+    {
+      "sheet": "fighters/58d3baa6-91c4-4162-8923-774e5c0d4113.json",
+      "at": [
+        10,
+        3,
+        1
+      ],
+      "side": "luz"
+    },
+    {
+      "sheet": "fighters/05e421f9-cdec-433c-8c2d-3867c8c80f32.json",
+      "at": [
+        31,
+        2,
+        1
+      ],
+      "side": "marie-claire"
+    },
+    {
+      "sheet": "fighters/7afac5d7-4a9d-4863-b8dc-6a780d593609.json",
+      "at": [
+        27,
+        3,
+        1
+      ],
+      "side": "zoie"
+    },
+    {
+      "sheet": "fighters/a88a0692-97b3-45c9-b5f8-c53d88aab8af.json",
+      "at": [
+        25,
+        2,
+        1
+      ],
+      "side": "zoya"
+    },
+    {
+      "creature": "blade_trap",
+      "at": [
+        5,
+        1,
+        1
+      ]
+    },
+    {
+      "creature": "blade_trap",
+      "at": [
+        27,
+        1,
+        1
+      ]
+    },
+    {
+      "creature": "blade_trap",
+      "at": [
+        6,
+        4,
+        1
+      ]
+    },
+    {
+      "creature": "blade_trap",
+      "at": [
+        26,
+        4,
+        1
+      ]
+    },
+    {
+      "creature": "crossbow_turret",
+      "at": [
+        8,
+        1,
+        1
+      ]
+    },
+    {
+      "creature": "crossbow_turret",
+      "at": [
+        24,
+        1,
+        1
+      ]
+    },
+    {
+      "creature": "crossbow_turret",
+      "at": [
+        16,
+        1,
+        1
+      ]
+    },
+    {
+      "creature": "spring_ram",
+      "at": [
+        10,
+        1,
+        1
+      ]
+    },
+    {
+      "creature": "spring_ram",
+      "at": [
+        22,
+        1,
+        1
+      ]
+    },
+    {
+      "creature": "fog_machine",
+      "at": [
+        14,
+        1,
+        1
+      ]
+    },
+    {
+      "creature": "fog_machine",
+      "at": [
+        18,
+        1,
+        1
+      ]
+    },
+    {
+      "creature": "grasping_chains",
+      "at": [
+        15,
+        3,
+        1
+      ]
+    },
+    {
+      "creature": "grasping_chains",
+      "at": [
+        17,
+        3,
+        1
+      ]
+    }
+  ],
+  "objects": [
+    {
+      "name": "molotov",
+      "at": [
+        3,
+        3,
+        1
+      ]
+    },
+    {
+      "name": "molotov",
+      "at": [
+        29,
+        3,
+        1
+      ]
+    },
+    {
+      "name": "water bucket",
+      "at": [
+        4,
+        3,
+        1
+      ]
+    },
+    {
+      "name": "water bucket",
+      "at": [
+        28,
+        3,
+        1
+      ]
+    },
+    {
+      "name": "poisoned dagger",
+      "at": [
+        3,
+        2,
+        1
+      ]
+    },
+    {
+      "name": "poisoned dagger",
+      "at": [
+        29,
+        2,
+        1
+      ]
+    },
+    {
+      "name": "torch",
+      "at": [
+        11,
+        2,
+        1
+      ]
+    },
+    {
+      "name": "torch",
+      "at": [
+        21,
+        2,
+        1
+      ]
+    },
+    {
+      "name": "brick",
+      "at": [
+        11,
+        3,
+        1
+      ]
+    },
+    {
+      "name": "brick",
+      "at": [
+        21,
+        3,
+        1
+      ]
+    }
+  ],
+  "slots": [],
+  "objectives": [
+    {
+      "type": "last_side",
+      "side": "aida",
+      "text": "the only one to walk out of the gauntlet"
+    },
+    {
+      "type": "last_side",
+      "side": "aria",
+      "text": "the only one to walk out of the gauntlet"
+    },
+    {
+      "type": "last_side",
+      "side": "britney",
+      "text": "the only one to walk out of the gauntlet"
+    },
+    {
+      "type": "last_side",
+      "side": "daisy",
+      "text": "the only one to walk out of the gauntlet"
+    },
+    {
+      "type": "last_side",
+      "side": "hatsumi",
+      "text": "the only one to walk out of the gauntlet"
+    },
+    {
+      "type": "last_side",
+      "side": "irina",
+      "text": "the only one to walk out of the gauntlet"
+    },
+    {
+      "type": "last_side",
+      "side": "julia",
+      "text": "the only one to walk out of the gauntlet"
+    },
+    {
+      "type": "last_side",
+      "side": "lola",
+      "text": "the only one to walk out of the gauntlet"
+    },
+    {
+      "type": "last_side",
+      "side": "luz",
+      "text": "the only one to walk out of the gauntlet"
+    },
+    {
+      "type": "last_side",
+      "side": "marie-claire",
+      "text": "the only one to walk out of the gauntlet"
+    },
+    {
+      "type": "last_side",
+      "side": "zoie",
+      "text": "the only one to walk out of the gauntlet"
+    },
+    {
+      "type": "last_side",
+      "side": "zoya",
+      "text": "the only one to walk out of the gauntlet"
+    }
+  ],
+  "waves": []
+}

@@ -1,0 +1,239 @@
+{
+  "name": "Death Match Free-for-All (women)",
+  "_note": "Every woman of the setting whose portrait has a ragdoll, each on a side of her own; same map, objects and traps as the 3v3 duel. The starts are spread as far apart as the map allows, on clean floor away from the traps, and dealt out at random.",
+  "briefing": "Two gates, one pit, blades turning by the spikes. Knives, bricks and a hunting bow lie in the sand. Twelve women go in, each against all the others, and only one walks out.",
+  "map": "29365e32-5dbd-424f-8eff-fe5558470687.json",
+  "tags": [],
+  "fighters": [
+    {
+      "sheet": "fighters/9219d8d8-fefe-4ba6-918c-552076a0f531.json",
+      "at": [
+        1,
+        1
+      ],
+      "side": "aida",
+      "lethality": "dead"
+    },
+    {
+      "sheet": "fighters/c510728a-27fe-47b3-9c64-7f247ade8ce2.json",
+      "at": [
+        21,
+        11
+      ],
+      "side": "aria",
+      "lethality": "dead"
+    },
+    {
+      "sheet": "fighters/5ec37bd0-86c2-4c58-907d-1ff5b8d371c9.json",
+      "at": [
+        28,
+        1
+      ],
+      "side": "britney",
+      "lethality": "dead"
+    },
+    {
+      "sheet": "fighters/ed7f9d9d-c80e-4223-a27f-7480dcbd59aa.json",
+      "at": [
+        28,
+        11
+      ],
+      "side": "daisy",
+      "lethality": "dead"
+    },
+    {
+      "sheet": "fighters/30e30eba-b7fe-42ae-9d84-e669c7a4de1a.json",
+      "at": [
+        19,
+        2
+      ],
+      "side": "hatsumi",
+      "lethality": "dead"
+    },
+    {
+      "sheet": "fighters/a3c04a62-6664-467a-876f-7978c83e8579.json",
+      "at": [
+        20,
+        18
+      ],
+      "side": "irina",
+      "lethality": "dead"
+    },
+    {
+      "sheet": "fighters/75191854-f6c3-4796-be56-3f5c2135a72e.json",
+      "at": [
+        3,
+        18
+      ],
+      "side": "julia",
+      "lethality": "dead"
+    },
+    {
+      "sheet": "fighters/c8039639-2529-4419-be3c-d8ab7827f0ee.json",
+      "at": [
+        2,
+        10
+      ],
+      "side": "lola",
+      "lethality": "dead"
+    },
+    {
+      "sheet": "fighters/58d3baa6-91c4-4162-8923-774e5c0d4113.json",
+      "at": [
+        28,
+        18
+      ],
+      "side": "luz",
+      "lethality": "dead"
+    },
+    {
+      "sheet": "fighters/05e421f9-cdec-433c-8c2d-3867c8c80f32.json",
+      "at": [
+        11,
+        1
+      ],
+      "side": "marie-claire",
+      "lethality": "dead"
+    },
+    {
+      "sheet": "fighters/7afac5d7-4a9d-4863-b8dc-6a780d593609.json",
+      "at": [
+        10,
+        9
+      ],
+      "side": "zoie",
+      "lethality": "dead"
+    },
+    {
+      "sheet": "fighters/a88a0692-97b3-45c9-b5f8-c53d88aab8af.json",
+      "at": [
+        12,
+        18
+      ],
+      "side": "zoya",
+      "lethality": "dead"
+    },
+    {
+      "creature": "blade_trap",
+      "at": [
+        12,
+        9
+      ]
+    },
+    {
+      "creature": "blade_trap",
+      "at": [
+        17,
+        10
+      ]
+    }
+  ],
+  "objects": [
+    {
+      "name": "kitchen knife",
+      "at": [
+        4,
+        9
+      ]
+    },
+    {
+      "name": "kitchen knife",
+      "at": [
+        25,
+        10
+      ]
+    },
+    {
+      "name": "brick",
+      "at": [
+        4,
+        16
+      ]
+    },
+    {
+      "name": "brick",
+      "at": [
+        25,
+        3
+      ]
+    },
+    {
+      "name": "hunting bow",
+      "at": [
+        4,
+        3
+      ]
+    },
+    {
+      "name": "hunting bow",
+      "at": [
+        25,
+        16
+      ]
+    }
+  ],
+  "slots": [],
+  "objectives": [
+    {
+      "type": "last_side",
+      "side": "aida",
+      "text": "the only one to walk out of the pit"
+    },
+    {
+      "type": "last_side",
+      "side": "aria",
+      "text": "the only one to walk out of the pit"
+    },
+    {
+      "type": "last_side",
+      "side": "britney",
+      "text": "the only one to walk out of the pit"
+    },
+    {
+      "type": "last_side",
+      "side": "daisy",
+      "text": "the only one to walk out of the pit"
+    },
+    {
+      "type": "last_side",
+      "side": "hatsumi",
+      "text": "the only one to walk out of the pit"
+    },
+    {
+      "type": "last_side",
+      "side": "irina",
+      "text": "the only one to walk out of the pit"
+    },
+    {
+      "type": "last_side",
+      "side": "julia",
+      "text": "the only one to walk out of the pit"
+    },
+    {
+      "type": "last_side",
+      "side": "lola",
+      "text": "the only one to walk out of the pit"
+    },
+    {
+      "type": "last_side",
+      "side": "luz",
+      "text": "the only one to walk out of the pit"
+    },
+    {
+      "type": "last_side",
+      "side": "marie-claire",
+      "text": "the only one to walk out of the pit"
+    },
+    {
+      "type": "last_side",
+      "side": "zoie",
+      "text": "the only one to walk out of the pit"
+    },
+    {
+      "type": "last_side",
+      "side": "zoya",
+      "text": "the only one to walk out of the pit"
+    }
+  ],
+  "waves": []
+}

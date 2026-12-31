@@ -1,0 +1,231 @@
+{
+  "name": "Rooftop Free-for-All (women)",
+  "_note": "Every woman of the setting whose portrait has a ragdoll, each on a side of her own; same map, objects and traps as the 3v3 duel. The starts are spread as far apart as the map allows, on clean floor away from the traps, and dealt out at random.",
+  "briefing": "Rain on the tar, steam from the vents. A raised deck with a water tank sits in the middle of the roof, iron stairs at either end, the edge open to the drop. Skylights, AC units and puddles all round. Twelve women, no allies: take the high ground, and don't expect to keep it.",
+  "map": "181bef14-ab55-45ad-be23-33b5faee13fc.json",
+  "tags": [],
+  "fighters": [
+    {
+      "sheet": "fighters/9219d8d8-fefe-4ba6-918c-552076a0f531.json",
+      "at": [
+        13,
+        1
+      ],
+      "side": "aida"
+    },
+    {
+      "sheet": "fighters/c510728a-27fe-47b3-9c64-7f247ade8ce2.json",
+      "at": [
+        11,
+        7,
+        1
+      ],
+      "side": "aria"
+    },
+    {
+      "sheet": "fighters/5ec37bd0-86c2-4c58-907d-1ff5b8d371c9.json",
+      "at": [
+        24,
+        1
+      ],
+      "side": "britney"
+    },
+    {
+      "sheet": "fighters/ed7f9d9d-c80e-4223-a27f-7480dcbd59aa.json",
+      "at": [
+        24,
+        10
+      ],
+      "side": "daisy"
+    },
+    {
+      "sheet": "fighters/30e30eba-b7fe-42ae-9d84-e669c7a4de1a.json",
+      "at": [
+        19,
+        7,
+        1
+      ],
+      "side": "hatsumi"
+    },
+    {
+      "sheet": "fighters/a3c04a62-6664-467a-876f-7978c83e8579.json",
+      "at": [
+        1,
+        10
+      ],
+      "side": "irina"
+    },
+    {
+      "sheet": "fighters/75191854-f6c3-4796-be56-3f5c2135a72e.json",
+      "at": [
+        19,
+        1
+      ],
+      "side": "julia"
+    },
+    {
+      "sheet": "fighters/c8039639-2529-4419-be3c-d8ab7827f0ee.json",
+      "at": [
+        6,
+        1
+      ],
+      "side": "lola"
+    },
+    {
+      "sheet": "fighters/58d3baa6-91c4-4162-8923-774e5c0d4113.json",
+      "at": [
+        1,
+        4
+      ],
+      "side": "luz"
+    },
+    {
+      "sheet": "fighters/05e421f9-cdec-433c-8c2d-3867c8c80f32.json",
+      "at": [
+        15,
+        7
+      ],
+      "side": "marie-claire"
+    },
+    {
+      "sheet": "fighters/7afac5d7-4a9d-4863-b8dc-6a780d593609.json",
+      "at": [
+        20,
+        10
+      ],
+      "side": "zoie"
+    },
+    {
+      "sheet": "fighters/a88a0692-97b3-45c9-b5f8-c53d88aab8af.json",
+      "at": [
+        8,
+        10
+      ],
+      "side": "zoya"
+    }
+  ],
+  "objects": [
+    {
+      "name": "brick",
+      "at": [
+        4,
+        3
+      ]
+    },
+    {
+      "name": "brick",
+      "at": [
+        21,
+        3
+      ]
+    },
+    {
+      "name": "iron pipe",
+      "at": [
+        2,
+        10
+      ]
+    },
+    {
+      "name": "iron pipe",
+      "at": [
+        23,
+        10
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        3,
+        8
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        22,
+        8
+      ]
+    },
+    {
+      "name": "water bucket",
+      "at": [
+        8,
+        5,
+        1
+      ]
+    },
+    {
+      "name": "water bucket",
+      "at": [
+        17,
+        5,
+        1
+      ]
+    }
+  ],
+  "slots": [],
+  "objectives": [
+    {
+      "type": "last_side",
+      "side": "aida",
+      "text": "the last one standing on the roof"
+    },
+    {
+      "type": "last_side",
+      "side": "aria",
+      "text": "the last one standing on the roof"
+    },
+    {
+      "type": "last_side",
+      "side": "britney",
+      "text": "the last one standing on the roof"
+    },
+    {
+      "type": "last_side",
+      "side": "daisy",
+      "text": "the last one standing on the roof"
+    },
+    {
+      "type": "last_side",
+      "side": "hatsumi",
+      "text": "the last one standing on the roof"
+    },
+    {
+      "type": "last_side",
+      "side": "irina",
+      "text": "the last one standing on the roof"
+    },
+    {
+      "type": "last_side",
+      "side": "julia",
+      "text": "the last one standing on the roof"
+    },
+    {
+      "type": "last_side",
+      "side": "lola",
+      "text": "the last one standing on the roof"
+    },
+    {
+      "type": "last_side",
+      "side": "luz",
+      "text": "the last one standing on the roof"
+    },
+    {
+      "type": "last_side",
+      "side": "marie-claire",
+      "text": "the last one standing on the roof"
+    },
+    {
+      "type": "last_side",
+      "side": "zoie",
+      "text": "the last one standing on the roof"
+    },
+    {
+      "type": "last_side",
+      "side": "zoya",
+      "text": "the last one standing on the roof"
+    }
+  ],
+  "waves": []
+}

@@ -1,0 +1,249 @@
+{
+  "name": "Riverside Loft Free-for-All (women)",
+  "_note": "Every woman of the setting whose portrait has a ragdoll, each on a side of her own; same map, objects and traps as the 3v3 duel. The starts are spread as far apart as the map allows, on clean floor away from the traps, and dealt out at random.",
+  "briefing": "A converted loft above the river: tall windows, bare concrete, a mezzanine bedroom over half the room with a spiral stair at each end and a glass balustrade with whole panes missing. Twelve women, upstairs and down, and none of them together: mind your back, and mind the edge.",
+  "map": "d059a700-a6fb-4cda-ad82-c8c89e2c8b8d.json",
+  "tags": [],
+  "fighters": [
+    {
+      "sheet": "fighters/9219d8d8-fefe-4ba6-918c-552076a0f531.json",
+      "at": [
+        1,
+        14
+      ],
+      "side": "aida"
+    },
+    {
+      "sheet": "fighters/c510728a-27fe-47b3-9c64-7f247ade8ce2.json",
+      "at": [
+        24,
+        1
+      ],
+      "side": "aria"
+    },
+    {
+      "sheet": "fighters/5ec37bd0-86c2-4c58-907d-1ff5b8d371c9.json",
+      "at": [
+        24,
+        14
+      ],
+      "side": "britney"
+    },
+    {
+      "sheet": "fighters/ed7f9d9d-c80e-4223-a27f-7480dcbd59aa.json",
+      "at": [
+        8,
+        4,
+        1
+      ],
+      "side": "daisy"
+    },
+    {
+      "sheet": "fighters/30e30eba-b7fe-42ae-9d84-e669c7a4de1a.json",
+      "at": [
+        16,
+        4,
+        1
+      ],
+      "side": "hatsumi"
+    },
+    {
+      "sheet": "fighters/a3c04a62-6664-467a-876f-7978c83e8579.json",
+      "at": [
+        9,
+        1
+      ],
+      "side": "irina"
+    },
+    {
+      "sheet": "fighters/75191854-f6c3-4796-be56-3f5c2135a72e.json",
+      "at": [
+        1,
+        5,
+        1
+      ],
+      "side": "julia"
+    },
+    {
+      "sheet": "fighters/c8039639-2529-4419-be3c-d8ab7827f0ee.json",
+      "at": [
+        24,
+        5,
+        1
+      ],
+      "side": "lola"
+    },
+    {
+      "sheet": "fighters/58d3baa6-91c4-4162-8923-774e5c0d4113.json",
+      "at": [
+        7,
+        9
+      ],
+      "side": "luz"
+    },
+    {
+      "sheet": "fighters/05e421f9-cdec-433c-8c2d-3867c8c80f32.json",
+      "at": [
+        17,
+        1
+      ],
+      "side": "marie-claire"
+    },
+    {
+      "sheet": "fighters/7afac5d7-4a9d-4863-b8dc-6a780d593609.json",
+      "at": [
+        1,
+        1
+      ],
+      "side": "zoie"
+    },
+    {
+      "sheet": "fighters/a88a0692-97b3-45c9-b5f8-c53d88aab8af.json",
+      "at": [
+        17,
+        8
+      ],
+      "side": "zoya"
+    }
+  ],
+  "objects": [
+    {
+      "name": "frying pan",
+      "at": [
+        5,
+        12
+      ]
+    },
+    {
+      "name": "frying pan",
+      "at": [
+        20,
+        12
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        5,
+        3
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        20,
+        3
+      ]
+    },
+    {
+      "name": "chair",
+      "at": [
+        8,
+        13
+      ]
+    },
+    {
+      "name": "chair",
+      "at": [
+        17,
+        13
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        7,
+        3,
+        1
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        18,
+        3,
+        1
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        11,
+        4,
+        1
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        14,
+        4,
+        1
+      ]
+    }
+  ],
+  "slots": [],
+  "objectives": [
+    {
+      "type": "last_side",
+      "side": "aida",
+      "text": "the last one standing in the loft"
+    },
+    {
+      "type": "last_side",
+      "side": "aria",
+      "text": "the last one standing in the loft"
+    },
+    {
+      "type": "last_side",
+      "side": "britney",
+      "text": "the last one standing in the loft"
+    },
+    {
+      "type": "last_side",
+      "side": "daisy",
+      "text": "the last one standing in the loft"
+    },
+    {
+      "type": "last_side",
+      "side": "hatsumi",
+      "text": "the last one standing in the loft"
+    },
+    {
+      "type": "last_side",
+      "side": "irina",
+      "text": "the last one standing in the loft"
+    },
+    {
+      "type": "last_side",
+      "side": "julia",
+      "text": "the last one standing in the loft"
+    },
+    {
+      "type": "last_side",
+      "side": "lola",
+      "text": "the last one standing in the loft"
+    },
+    {
+      "type": "last_side",
+      "side": "luz",
+      "text": "the last one standing in the loft"
+    },
+    {
+      "type": "last_side",
+      "side": "marie-claire",
+      "text": "the last one standing in the loft"
+    },
+    {
+      "type": "last_side",
+      "side": "zoie",
+      "text": "the last one standing in the loft"
+    },
+    {
+      "type": "last_side",
+      "side": "zoya",
+      "text": "the last one standing in the loft"
+    }
+  ],
+  "waves": []
+}
