@@ -116,7 +116,7 @@ RIGHT_SCENARIO = {"width": "44"}  # the scenario form's: narrower, the room goes
 RIGHT_FOCUS = {"border": "round $warning"}
 MATCHUP = {"height": "1"}
 MLABEL = {"width": "10", "color": "$text-muted"}
-INFO = {"padding": "0 1", "margin": "0 0 1 0"}
+INFO_STYLE = {"padding": "0 1", "margin": "0 0 1 0"}
 JSON_STYLE = {"height": "1fr"} | SCROLLBAR
 JSONBAR = {"height": "1"}
 PROBLEMS = {"margin": "1 0 0 0"}
@@ -1656,7 +1656,7 @@ class EditorPresenter(Presenter):
             return K.Pane(id="form", body=tuple(self.action_sections()), scroll=True, classes="", style=FORM_STYLE)
         if m.mode in ("sheet", "creature") and m.owner is not None and m.char is not None:
             body: list[K.Component] = [
-                K.Static(PR.info_text(m.owner, m.char), id=f"info-{m.mode}", classes="info", style=INFO)
+                K.Static(PR.info_text(m.owner, m.char), id=f"info-{m.mode}", classes="info", style=INFO_STYLE)
             ]
             for title, fs in FORMS[m.mode]:
                 rows = [FM.field_row(self.fields[f.path], self.index, self.templates()) for f in fs]
@@ -1673,7 +1673,7 @@ class EditorPresenter(Presenter):
     def object_form(self, doc: ObjectDoc) -> K.Pane:
         """An object's form (ObjectForm): what it does in a fight, then its fields by section (Reasons closed)."""
         body: list[K.Component] = [
-            K.Static(Text(PO.object_words(doc.obj), "dim"), id="info-object", classes="info", style=INFO)
+            K.Static(Text(PO.object_words(doc.obj), "dim"), id="info-object", classes="info", style=INFO_STYLE)
         ]
         hint = PO.weight_hint(doc.obj)
         for title, fs in FORMS["object"]:

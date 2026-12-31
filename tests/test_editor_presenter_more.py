@@ -186,6 +186,7 @@ def test_export_a_fighter(data, tmp_path):
     h.press("enter")
     assert (out / "pete_rammer.json").is_file()
     assert h.notifications[-1][0].startswith("Exported Pete Rammer")
+    assert h.notifications[-1][1] == "information"
 
 
 def walk(nodes):
