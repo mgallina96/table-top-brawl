@@ -1,0 +1,142 @@
+// Prototype: a spine for the trunk, which the game has as one stiff piece. Three nodes between the pelvis and the shoulders
+// bend it; the torso's picture is drawn over nets of points as a garment's is, so it curves and never splits.
+import type { Cut, Piece } from "../../web/client/src/map3d/bodies";
+import { hang, NET, type Net, type NetPoint } from "../../web/client/src/map3d/garments";
+import { BONES, type Fall, type Pose } from "../../web/client/src/map3d/ragdoll";
+import type { Bends } from "./twitch";
+
+export const SPINE = ["waist", "back", "chest"]; // from the bottom
+const NODES = [0.35, 0.52, 0.68]; // where: shares of the way from the pelvis to the neck, over a skirt's top, under the shoulders
+const SOFT = 0.1; // each bends over this much on both sides of it
+const SLICES = 2; // the torso's picture in so many nets, one over the other: one alone is too coarse to curve
+const COUNTER = 0.35; // the hips and the legs turn the other way by this share: the body bends about its middle
+const FINE = 40; // steps along the spine
+const [YOKE, OVER] = [0.5, 0.8]; // a shoulder takes the chest beside it along: from here up, whole from here (shares of the spine)
+const RAD = Math.PI / 180;
+
+type Way = [c: number, s: number, dx: number, dy: number]; // x' = c x - s y + dx, y' = s x + c y + dy
+const after = ([a, b, x, y]: Way, [c, s, dx, dy]: Way): Way => [a * c - b * s, b * c + a * s, a * dx - b * dy + x, b * dx + a * dy + y];
+const back = ([c, s, x, y]: Way): Way => [c, -s, -(c * x + s * y), s * x - c * y];
+const go = ([c, s, dx, dy]: Way, x: number, y: number): [number, number] => [c * x - s * y + dx, s * x + c * y + dy];
+const about = (a: number, x: number, y: number): Way => { const [c, s] = [Math.cos(a), Math.sin(a)]; return [c, s, x - c * x + s * y, y - s * x - c * y]; };
+
+/** The cut with its torso in slices that hang on nets of their own, numbered after the garments'. */
+export function supple(cut: Cut): Cut {
+  let garment = cut.portrait.parts!.garments?.length ?? 0;
+  const pieces = cut.pieces.flatMap((p): Piece[] => {
+    if (p.name !== "torso") return [p];
+    return Array.from({ length: SLICES }, (_, i) => {
+      const [from, to] = [Math.round((p.h * i) / SLICES), Math.round((p.h * (i + 1)) / SLICES)];
+      const veiled = p.veiled && ([Math.max(0, p.veiled[0] - from), Math.max(0, Math.min(to, p.veiled[1]) - from)] as [number, number]);
+      return { ...p, garment: garment++, y: p.y + from, h: to - from, px: p.px.subarray(from * p.w, to * p.w), veiled };
+    });
+  });
+  return { ...cut, pieces };
+}
+
+/** The pose of `fall` with its joints turned by `bends` more, and every net as it hangs then. */
+export function bent(cut: Cut, fall: Fall, bends: Bends): { pose: Pose; nets: Net[] } {
+  const pose = fall.pose();
+  const [px, py] = fall.rest.pelvis;
+  const long = py - fall.rest.neck[1];
+  // the spine in the T-pose: its middle line, and how far it is turned, by the way up
+  const turn = (s: number) => SPINE.reduce((sum, name, i) => {
+    const u = Math.min(1, Math.max(0, (s - NODES[i] + SOFT) / (2 * SOFT)));
+    return sum + (bends[name] ?? 0) * RAD * u * u * (3 - 2 * u);
+  }, 0);
+  const line: [number, number][] = [[px, py]];
+  for (let i = 0; i < FINE; i++) {
+    const a = turn((i + 0.5) / FINE);
+    line.push([line[i][0] + (Math.sin(a) * long) / FINE, line[i][1] - (Math.cos(a) * long) / FINE]);
+  }
+  const all = turn(1);
+  // the shoulders turn about the middle of the chest at their height, and the torso's picture goes with them
+  const collar = (side: string, share = 1): Way => about((bends[`${side}_shoulder`] ?? 0) * RAD * share, px, fall.rest[`${side}_shoulder`][1]);
+  const smooth = (v: number) => { const u = Math.min(1, Math.max(0, v)); return u * u * (3 - 2 * u); };
+  const shrugged = (x: number, y: number): [number, number] => {
+    const side = x < px ? "left" : "right";
+    const out = Math.abs(x - px) / Math.abs(fall.rest[`${side}_shoulder`][0] - px);
+    return go(collar(side, smooth(out) * smooth(((py - y) / long - YOKE) / (OVER - YOKE))), x, y);
+  };
+  const curved = (x: number, y: number): [number, number] => {
+    const s = (py - y) / long;
+    if (s <= 0) return [x, y];
+    const i = Math.min(FINE - 1, Math.floor(s * FINE));
+    const u = s * FINE - i; // past the neck: straight on
+    const a = turn(s);
+    const [p, q] = [line[i], line[i + 1]];
+    return [p[0] + (q[0] - p[0]) * u + Math.cos(a) * (x - px), p[1] + (q[1] - p[1]) * u + Math.sin(a) * (x - px)];
+  };
+  const [tc, ts, tx, ty, rx, ry] = pose.torso;
+  const trunk: Way = [tc, ts, tx - (tc * rx - ts * ry), ty - (ts * rx + tc * ry)]; // from the T-pose to where it lies
+  const [nx, ny] = line[FINE];
+  const upper: Way = [Math.cos(all), Math.sin(all), nx - (Math.cos(all) * px - Math.sin(all) * (py - long)), ny - (Math.sin(all) * px + Math.cos(all) * (py - long))];
+  const middle = go(trunk, ...curved(px, py - NODES[1] * long));
+  const whole = about(-COUNTER * all, ...middle);
+  const above = after(whole, after(trunk, after(upper, back(trunk))));
+  const armOf = (side: string) => after(whole, after(trunk, after(upper, after(collar(side), back(trunk)))));
+
+  // the thighs: under a skirt the knees stay within its hem, so both give way together
+  const legs = (share: number): Pose => {
+    const turned = { ...pose };
+    for (const side of ["left", "right"]) {
+      const [c, s, x, y, jx, jy] = pose[`${side}_upper_leg`];
+      const own = about((bends[`${side}_upper_leg`] ?? 0) * RAD * share, x, y);
+      const knee = pose[`${side}_lower_leg`];
+      turned[`${side}_upper_leg`] = [...(after(own, [c, s, 0, 0]).slice(0, 2) as [number, number]), x, y, jx, jy];
+      turned[`${side}_lower_leg`] = [knee[0], knee[1], ...go(own, knee[2], knee[3]), knee[4], knee[5]];
+    }
+    return turned;
+  };
+  const apart = (p: Pose) => Math.hypot(p.left_lower_leg[2] - p.right_lower_leg[2], p.left_lower_leg[3] - p.right_lower_leg[3]);
+  const hem = Math.max(fall.worn.knees, apart(pose));
+  let share = 1;
+  if (apart(legs(1)) > hem) {
+    let [low, high] = [0, 1];
+    for (let i = 0; i < 12; i++) { share = (low + high) / 2; if (apart(legs(share)) > hem) high = share; else low = share; }
+    share = low;
+  }
+
+  const out: Pose = {};
+  const ways: Record<string, Way> = {};
+  for (const name of Object.keys(BONES)) {
+    const { parent } = BONES[name];
+    const [pc, ps, x, y, jx, jy] = pose[name];
+    const from = !parent ? whole : parent !== "torso" ? ways[parent] : name.endsWith("leg") ? whole : name.endsWith("arm") ? armOf(name.split("_")[0]) : above;
+    const own = after(from, about((bends[name] ?? 0) * RAD * (name.endsWith("upper_leg") ? share : 1), x, y));
+    ways[name] = own;
+    const [c, s] = after(own, [pc, ps, 0, 0]);
+    out[name] = [c, s, ...go(own, x, y), jx, jy];
+  }
+
+  // a garment goes where the thighs take it: as far as the place it hangs from has moved, a skirt still over both legs
+  const kicked = legs(share);
+  const cover = fall.worn as unknown as { cover(places: [number, number][], pose: Pose, joints: Record<string, { x: number; y: number }>): void };
+  const hung = (n: Net, p: Pose) => {
+    const places = n.points.map((q) => hang(q, p, 1));
+    const knee = (side: string) => ({ x: p[`${side}_lower_leg`][2], y: p[`${side}_lower_leg`][3] });
+    if (n.garment.closed) cover.cover(places, p, { left_knee: knee("left"), right_knee: knee("right") });
+    return places;
+  };
+  const still = !bends.left_upper_leg && !bends.right_upper_leg;
+  const moved = fall.nets.map((n): Net => {
+    const [was, now] = still ? [null, null] : [hung(n, pose), hung(n, kicked)];
+    return { ...n, points: n.points.map((q, i): NetPoint => {
+      const [x, y] = go(whole, q.x + (now ? now[i][0] - was![i][0] : 0), q.y + (now ? now[i][1] - was![i][1] : 0));
+      return { ...q, x, y };
+    }) };
+  });
+  const k = cut.size * cut.scale;
+  const lying = after(whole, trunk);
+  for (const p of cut.pieces)
+    if (p.name === "torso") {
+      const points: NetPoint[] = [];
+      for (let i = 0; i <= NET; i++)
+        for (let j = 0; j <= NET; j++) {
+          const [x, y] = go(lying, ...curved(...shrugged((p.x + (p.w * j) / NET) / k, (p.y + (p.h * i) / NET) / k)));
+          points.push({ x, y } as NetPoint);
+        }
+      moved[p.garment] = { points } as Net;
+    }
+  return { pose: out, nets: moved };
+}

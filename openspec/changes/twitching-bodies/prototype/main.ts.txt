@@ -1,0 +1,150 @@
+import { bodyRows } from "../../web/client/src/map3d/cards";
+import { cutOf, drawn, fallAt, paintOn, PIXEL, type Cut } from "../../web/client/src/map3d/bodies";
+import { Fall, FLOOR, type FallEntry } from "../../web/client/src/map3d/ragdoll";
+import { bent, supple } from "./spine";
+import { Mover, type Kind, type Tuning } from "./twitch";
+import { PORTRAITS } from "./portraits";
+
+const KINDS: [Kind, string][] = [["dead", "Dead"], ["out", "Unconscious"], ["awake", "Prone, awake"]];
+const START = { most: 34, least: 5, every: 3, stir: 26, stirEvery: 3.5, throes: 5, throesMost: 45, keep: 100, torso: 40, torsoBend: 90, curve: 18, fps: 12, size: 0.6, low: 10, mid: 35, high: 80 };
+type Key = keyof typeof START;
+const SLIDERS: [string, [Key, string, number, number, number, string][]][] = [
+  ["Damage (of max HP)", [["low", "Top row", 0, 100, 5, "%"], ["mid", "Middle row", 0, 100, 5, "%"], ["high", "Bottom row", 0, 100, 5, "%"]]],
+  ["Dead: just after the kill", [["throesMost", "Bend at 100% damage", 0, 90, 1, "°"], ["throes", "Lasts, at 100% damage", 0, 15, 0.5, " s"]]],
+  ["Unconscious: twitches", [["most", "Bend at 100% damage", 0, 90, 1, "°"], ["every", "One every", 0.5, 12, 0.5, " s"]]],
+  ["Prone: stirring", [["stir", "Bend at 100% damage", 0, 90, 1, "°"], ["stirEvery", "One every", 1, 12, 0.5, " s"]]],
+  ["Both living states", [["least", "Bend with no damage", 0, 30, 1, "°"]]],
+  ["Every movement", [["keep", "How much of it stays, at most", 0, 150, 5, "%"]]],
+  ["Torso", [["torso", "Movements that take it", 0, 100, 5, "%"], ["torsoBend", "Its bend, against a limb's", 0, 200, 5, "%"], ["curve", "Curve the fall leaves at 100%", 0, 45, 1, "°"]]],
+  ["View", [["size", "Zoom", 0.2, 1, 0.05, "×"], ["fps", "Redraws a second", 4, 30, 1, ""]]],
+];
+const SAVED = "twitching-bodies";
+const k: typeof START = { ...START };
+try { Object.assign(k, JSON.parse(localStorage.getItem(SAVED) ?? "{}")); } catch { /* the start values */ }
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const cuts = new Map<string, Cut>();
+const cut = (name: string) => cuts.get(name) ?? (cuts.set(name, supple(cutOf(PORTRAITS[name] as never)!)), cuts.get(name)!);
+const forceOf = (share: number) => (share < 0.15 ? "light" : share >= 0.4 ? "heavy" : "normal"); // falls.py's force_of()
+
+interface Shown { kind: Kind; row: Key; seed: number; canvas: HTMLCanvasElement; at: number; sig: string; last: number; tag: HTMLElement; mover?: Mover; of?: string }
+const shown: Shown[] = [];
+let who = Object.keys(PORTRAITS)[0];
+let seed = 7;
+let costs: number[] = [];
+
+function build(): void {
+  shown.length = 0;
+  $("grid").replaceChildren(...KINDS.map(([, name]) => Object.assign(document.createElement("h2"), { textContent: name })));
+  (["low", "mid", "high"] as Key[]).forEach((row, y) => KINDS.forEach(([kind], x) => {
+    const cell = document.createElement("button");
+    cell.className = "cell";
+    const canvas = document.createElement("canvas");
+    const tag = document.createElement("span");
+    cell.append(canvas, tag);
+    $("grid").append(cell);
+    const s: Shown = { kind, row, seed: seed * 100 + y * 10 + x, canvas, at: -Infinity, sig: "", last: 0, tag };
+    cell.onclick = () => (s.at = performance.now());
+    shown.push(s);
+  }));
+  resize();
+}
+function resize(): void {
+  const c = cut(who);
+  for (const s of shown) {
+    [s.canvas.width, s.canvas.height] = [c.w * PIXEL, c.h * PIXEL];
+    s.canvas.style.width = `${c.w * PIXEL * k.size}px`;
+    s.canvas.style.transformOrigin = `${(c.ox / c.w) * 100}% ${(c.oy / c.h) * 100}%`;
+    s.sig = "";
+  }
+}
+
+/** When a fall comes to rest, worked out once: fallAt() starts a fall over for a time before the last one asked. */
+const rests = new Map<string, number>();
+function restOf(c: Cut, entry: FallEntry): number {
+  const key = `${who}|${entry}`;
+  if (!rests.has(key)) rests.set(key, new Fall(c.portrait.parts!, bodyRows(c.portrait), entry).at(Infinity).t);
+  return rests.get(key)!;
+}
+
+/** Draws `s` if its picture changes; whether it did. */
+function draw(s: Shown, now: number): boolean {
+  const c = cut(who);
+  const share = k[s.row] / 100;
+  const entry: FallEntry = [1, forceOf(share), s.seed, [1, 0], true, [3, 3, 3, 3]];
+  const rested = restOf(c, entry);
+  const t = Math.max(0, now - s.at) / 1000;
+  const step = 1 / k.fps;
+  const since = Math.floor((t - rested) / step) * step;
+  // the movements follow one from another: a new fall starts them over, a slider moved only changes the next ones
+  const of = `${who}|${entry}|${share}|${s.at}|${k.curve}`;
+  if (s.of !== of) [s.mover, s.of] = [new Mover(s.kind, s.seed, share, k as Tuning, fallAt(c, entry, Infinity)), of];
+  const bends = t >= rested ? s.mover!.at(since, k as Tuning) : s.mover!.falling(t / rested);
+  const fall = fallAt(c, entry, t);
+  const sig = `${who}|${entry}|${fall.t.toFixed(4)}|${Object.entries(bends).filter(([, a]) => Math.abs(a) > 0.2).map(([n, a]) => n + a.toFixed(1))}`;
+  s.last = now;
+  if (sig === s.sig) return false;
+  s.sig = sig;
+  const start = performance.now();
+  const { pose, nets } = bent(c, fall, bends);
+  paintOn(c, drawn(c, pose, nets), null, s.canvas, null);
+  costs.push(performance.now() - start);
+  if (costs.length > 60) costs.shift();
+  // the floor seen from 50 degrees up, the card tipping from its lean onto it
+  const seen = Math.cos((20 + 70 * fall.tip - 50) * (Math.PI / 180));
+  s.canvas.style.transform = `translateY(${(fall.carry / FLOOR) * 20}px) scaleY(${seen})`;
+  return true;
+}
+function frame(now: number): void {
+  requestAnimationFrame(frame);
+  const start = performance.now();
+  // the one longest without a look first, while there is time in the frame
+  for (const s of [...shown].sort((a, b) => a.last - b.last)) {
+    draw(s, now);
+    if (performance.now() - start > 9) break;
+  }
+}
+setInterval(() => {
+  const mean = costs.reduce((a, b) => a + b, 0) / (costs.length || 1);
+  $("cost").textContent = costs.length ? `One redraw takes ${mean.toFixed(1)} ms here` : "";
+}, 500);
+
+function controls(): void {
+  $("sliders").replaceChildren(...SLIDERS.map(([title, own]) => {
+    const set = document.createElement("fieldset");
+    set.append(Object.assign(document.createElement("legend"), { textContent: title }));
+    for (const [key, name, min, max, step, unit] of own) {
+      const label = document.createElement("label");
+      const value = document.createElement("output");
+      const input = Object.assign(document.createElement("input"), { type: "range", min: String(min), max: String(max), step: String(step), value: String(k[key]) });
+      const say = () => (value.textContent = `${k[key]}${unit}`);
+      input.oninput = () => { k[key] = +input.value; say(); changed(key === "size"); };
+      say();
+      label.append(Object.assign(document.createElement("span"), { textContent: name }), value, input);
+      set.append(label);
+    }
+    return set;
+  }));
+}
+function changed(sized = false): void {
+  localStorage.setItem(SAVED, JSON.stringify(k));
+  $<HTMLTextAreaElement>("numbers").value = JSON.stringify(k);
+  for (const s of shown) s.tag.textContent = `${k[s.row]}% damage`;
+  if (sized) resize();
+}
+const again = (which: (s: Shown) => boolean) => {
+  const now = performance.now();
+  shown.filter(which).forEach((s, i) => (s.at = now + i * 250));
+};
+const select = $<HTMLSelectElement>("who");
+select.append(...Object.keys(PORTRAITS).map((n) => new Option(n, n)));
+select.onchange = () => { who = select.value; resize(); };
+$("all").onclick = () => again(() => true);
+$("later").onclick = () => shown.forEach((s) => { s.at -= 60000; if (s.of) s.of = s.of.replace(/\|[^|]*(\|[^|]*)$/, `|${s.at}$1`); });
+$("kill").onclick = () => again((s) => s.kind === "dead");
+$("seed").onclick = () => { seed++; build(); changed(); again(() => true); };
+$("reset").onclick = () => { Object.assign(k, START); controls(); changed(true); };
+$("copy").onclick = () => { $<HTMLTextAreaElement>("numbers").select(); void navigator.clipboard?.writeText(JSON.stringify(k)).catch(() => {}); };
+build(); controls(); changed();
+again(() => true);
+requestAnimationFrame(frame);

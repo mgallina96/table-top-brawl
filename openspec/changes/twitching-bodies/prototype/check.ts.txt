@@ -1,0 +1,41 @@
+import { cutOf } from "../../web/client/src/map3d/bodies";
+import { bodyRows } from "../../web/client/src/map3d/cards";
+import { Fall } from "../../web/client/src/map3d/ragdoll";
+import { Mover, type Kind } from "./twitch";
+import { bent, supple, SPINE } from "./spine";
+import { PORTRAITS } from "./portraits";
+const k = { most: 34, least: 5, every: 3, stir: 26, stirEvery: 3.5, throes: 5, throesMost: 45, keep: 100, torso: 40, torsoBend: 90, curve: 18 };
+const FPS = 120;
+const only = process.argv[2] as Kind;
+for (const kind of [only]) for (const share of [0.1, 0.35, 0.8]) {
+  let worst = ""; let [past, jump, gap, same, late] = [0, 0, 0, 0, 0]; const by: Record<string, number[]> = {}; let open = 0; const drift: number[] = [], torso: number[] = [];
+  for (const [name, p] of Object.entries(PORTRAITS)) for (let seed = 1; seed < 5; seed++) {
+    const c = supple(cutOf(p as never)!);
+    const fall = new Fall(c.portrait.parts!, bodyRows(c.portrait), [1, share < 0.15 ? "light" : share >= 0.4 ? "heavy" : "normal", seed, [1, 0], true, [3, 3, 3, 3]]).at(Infinity);
+    const m = new Mover(kind, seed, share, k, fall), n = new Mover(kind, seed, share, k, fall);
+    let was = m.at(0, k); const first = was; let still = 0;
+    for (let i = 1; i <= 60 * FPS; i++) {
+      const b = m.at(i / FPS, k);
+      for (const [j, a] of Object.entries(b)) {
+        const [lo, hi] = j.endsWith("shoulder") ? [-22, 22] : SPINE.includes(j) ? [-17, 17] : fall.limits[j]; const at = SPINE.includes(j) || j.endsWith("shoulder") ? a : fall.bend(j) + a;
+        const start = SPINE.includes(j) || j.endsWith("shoulder") ? 0 : fall.bend(j); const over = Math.max(Math.min(lo, start) - at, at - Math.max(hi, start)); if (over > past) { past = over; worst = `${j} ${a.toFixed(1)} from ${start.toFixed(1)} in ${lo.toFixed(0)}..${hi.toFixed(0)}`; }
+        const d = Math.abs(a - (was[j] ?? 0)); jump = Math.max(jump, d); if (d > 1e-9) still = i / FPS;
+      }
+      was = b;
+    }
+    late = Math.max(late, still);
+    const once = n.at(60, k); same = Math.max(same, ...Object.keys(was).map((j) => Math.abs(was[j] - once[j])));
+    const limbs = Object.keys(was).filter((j) => !SPINE.includes(j));
+    drift.push(limbs.reduce((s, j) => s + Math.abs(was[j]), 0) / 11); for (const j of ["left_upper_leg", "left_upper_arm", "left_shoulder"]) (by[j] ??= []).push(Math.abs(was[j] ?? 0)); torso.push(Math.abs(SPINE.reduce((s, j) => s + was[j] - first[j], 0)));
+    const { pose, nets } = bent(c, fall, was); // the joints stay joined: an elbow where the upper arm ends
+    for (const l of ["arm", "leg"]) for (const d of ["left", "right"]) {
+      const [a, b] = [pose[`${d}_upper_${l}`], pose[`${d}_lower_${l}`]]; const [dx, dy] = [b[4] - a[4], b[5] - a[5]];
+      gap = Math.max(gap, Math.hypot(a[0] * dx - a[1] * dy + a[2] - b[2], a[1] * dx + a[0] * dy + a[3] - b[3]));
+    }
+    const at0 = fall.pose(); const apart = (p: typeof pose) => Math.hypot(p.left_lower_leg[2] - p.right_lower_leg[2], p.left_lower_leg[3] - p.right_lower_leg[3]);
+    if (fall.worn.knees < Infinity) open = Math.max(open, apart(pose) - Math.max(fall.worn.knees, apart(at0)));
+    if (nets.some((q) => q.points.some((x) => !Number.isFinite(x.x + x.y)))) throw new Error(name);
+  }
+  const mean = (x: number[]) => (x.reduce((a, b) => a + b, 0) / x.length).toFixed(1);
+  console.log(kind.padEnd(6), share, `past limits ${past.toFixed(2)}° ${worst}, most in 1/120 s ${jump.toFixed(1)}°, joint gap ${gap.toFixed(3)}, step-size difference ${same.toFixed(3)}, last move ${late.toFixed(1)} s; after 60 s limbs moved ${mean(drift)}° each, torso ${mean(torso)}°, thigh ${mean(by.left_upper_leg)}°, upper arm ${mean(by.left_upper_arm)}°, shoulder ${mean(by.left_shoulder)}°; knees past hem ${open.toFixed(3)}`);
+}
