@@ -10,6 +10,7 @@
 // So a sample is on a facet, a piece with the inverse it was read through, and what follows a place of the body (the
 // stains) works on parts and garments alike. The thighs a skirt covers aren't drawn: beside it a few of their pixels
 // showed for a moment.
+// So is the torso while its spine is bent (spine.ts), over a net of its own: a straight one is read as any part.
 //
 // The gore goes with the parts: the card's own painter (bloodied.ts) stains the starting pose, at the card's own size and
 // seeded by the fighter, and each stained pixel is put on the part it covers (a rim's pixel on the part it rims). From
@@ -27,15 +28,18 @@ import type { MakeCanvas } from "../ground";
 import { BORDER_PX, bodyRows, PORTRAIT_PX, portraitMosaic, portraitSide, RIM_PX, type Portrait } from "./cards";
 import { soilCard } from "./cardsoil";
 import { darkerOf, numbersOf } from "./inks";
-import { NET, type Garment, type Net, type NetPoint } from "./garments";
+import type { Garment, Grid, Net } from "./garments";
 import { Bleeding, placeOf, type Spot } from "./bleeding";
 import { chances, Fall, FLOOR, HALF, partsOff, type Back, type FallEntry, type Loose, type LostEntry, type Pose } from "./ragdoll";
+import { unbent, type Bent } from "./spine";
 import { BELT, HOLE, type Clothes } from "./tears";
+import type { Twitch } from "./twitch";
 import { OUT, poolShades, wounded, type Slash } from "./wounds";
 
 /** The mosaic a body is drawn on, for a figure FLOOR pixels tall (a taller one's grows with it), and the place on it of the figure's foot: room for the
  * farthest a heavy blow throws a hand (230 x 190 cut some off). */
 const [WIDE, TALL, FOOT_X, FOOT_Y] = [290, 210, 145, 154];
+const TRUNK_NET = [12, 6] as const; // the net a bent torso is drawn over, in rows and columns: with a garment's it is too coarse to curve
 const FARTHER = 72; // ... and this much more on every side for one struck again where a first fall left them
 /** The parts from the back to the front: the arms before the torso, or a hand peeks out from under the waist. The
  * garments go behind the legs or after the torso. */
@@ -210,6 +214,8 @@ export function bledAt(cut: Cut, entry: FallEntry, t: number, lost: LostEntry): 
   if (!bled || bled.t > t + STEP_ROUND) cut.bled.set(key, (bled = new Bleeding(entry)));
   return bled.at(t, (then) => fallAt(cut, entry, then, lost));
 }
+/** That fall by itself, from its start. */
+export const fallOf = (cut: Cut, entry: FallEntry, lost: LostEntry | null): Fall => new Fall(cut.portrait.parts!, bodyRows(cut.portrait), entry, lost);
 const STEP_ROUND = 1 / 200; // a fall asked for at t stands up to a step past it
 
 /** Where a pose shows a piece, the whole of a part or a triangle of a garment: the piece's number, and the way from a
@@ -246,34 +252,48 @@ function within([a, b, c, d, e, f]: Affine, X: number, Y: number): [number, numb
 }
 
 /** Where a net's point is on the samples' grid. */
-function onGrid(cut: Cut, q: NetPoint): [number, number] {
+function onGrid(cut: Cut, q: { x: number; y: number }): [number, number] {
   const k = cut.size * cut.scale;
   return [cut.ox * cut.scale + q.x * k, cut.oy * cut.scale + (q.y - FLOOR) * k];
 }
 
-/** A garment's triangles: two to each patch of its net, each its corners on the samples' grid and the way back into the
- * garment's pixels; one with no area has none (null). */
-function triangles(cut: Cut, p: Piece, net: Net): ({ corners: [number, number][]; back: Affine } | null)[] {
+/** The net a bent torso `p` is drawn over: `place` says where each place of the T-pose is. */
+function trunkNet(cut: Cut, p: Piece, place: NonNullable<Bent["torso"]>): Grid {
+  const k = cut.size * cut.scale;
+  const [rows, cols] = TRUNK_NET;
+  const points: Grid["points"] = [];
+  for (let i = 0; i <= rows; i++)
+    for (let j = 0; j <= cols; j++) {
+      const [x, y] = place((p.x + (p.w * j) / cols) / k, (p.y + (p.h * i) / rows) / k);
+      points.push({ x, y });
+    }
+  return { points, rows, cols };
+}
+
+/** A net's triangles: two to each of its patches, each its corners on the samples' grid and the way back into the
+ * piece's pixels; one with no area has none (null). */
+function triangles(cut: Cut, p: Piece, net: Grid): ({ corners: [number, number][]; back: Affine } | null)[] {
   const out: ({ corners: [number, number][]; back: Affine } | null)[] = [];
+  const { rows, cols } = net;
   const at = net.points.map((q) => onGrid(cut, q));
-  for (let i = 0; i < NET; i++)
-    for (let j = 0; j < NET; j++)
+  for (let i = 0; i < rows; i++)
+    for (let j = 0; j < cols; j++)
       for (const half of [0, 1]) {
         // the first from the patch's top left corner, the second from its bottom right one
         const [r, c, way] = half ? [i + 1, j + 1, -1] : [i, j, 1];
-        const [o, across, down] = [at[r * (NET + 1) + c], at[r * (NET + 1) + c + way], at[(r + way) * (NET + 1) + c]];
+        const [o, across, down] = [at[r * (cols + 1) + c], at[r * (cols + 1) + c + way], at[(r + way) * (cols + 1) + c]];
         const [bx, by, dx, dy] = [across[0] - o[0], across[1] - o[1], down[0] - o[0], down[1] - o[1]];
         const area = bx * dy - by * dx;
         if (Math.abs(area) < 1e-6) {
           out.push(null);
           continue;
         }
-        const [u, v] = [(way * p.w) / NET / area, (way * p.h) / NET / area]; // a patch's sides in the garment's pixels
+        const [u, v] = [(way * p.w) / cols / area, (way * p.h) / rows / area]; // a patch's sides in the piece's pixels
         out.push({
           corners: [o, across, down],
           back: [
-            u * dy, -u * dx, (p.w * c) / NET - u * (dy * o[0] - dx * o[1]),
-            -v * by, v * bx, (p.h * r) / NET + v * (by * o[0] - bx * o[1]),
+            u * dy, -u * dx, (p.w * c) / cols - u * (dy * o[0] - dx * o[1]),
+            -v * by, v * bx, (p.h * r) / rows + v * (by * o[0] - bx * o[1]),
           ],
         });
       }
@@ -282,13 +302,14 @@ function triangles(cut: Cut, p: Piece, net: Net): ({ corners: [number, number][]
 
 /** The sample a place in a garment (in its pixels) falls on, as outOf(): through the triangle it is in, or the nearest
  * one's when it is outside. */
-function outOfNet(cut: Cut, p: Piece, net: Net): (u: number, v: number) => [number, number] {
+function outOfNet(cut: Cut, p: Piece, net: Grid): (u: number, v: number) => [number, number] {
+  const { rows, cols } = net;
   const at = net.points.map((q) => onGrid(cut, q));
   return (u, v) => {
-    const [x, y] = [(u / p.w) * NET, (v / p.h) * NET];
-    const [j, i] = [x, y].map((k) => Math.min(NET - 1, Math.max(0, Math.floor(k))));
+    const [x, y] = [(u / p.w) * cols, (v / p.h) * rows];
+    const [j, i] = [Math.min(cols - 1, Math.max(0, Math.floor(x))), Math.min(rows - 1, Math.max(0, Math.floor(y)))];
     const [r, c, way] = x - j + (y - i) > 1 ? [i + 1, j + 1, -1] : [i, j, 1];
-    const [o, across, down] = [at[r * (NET + 1) + c], at[r * (NET + 1) + c + way], at[(r + way) * (NET + 1) + c]];
+    const [o, across, down] = [at[r * (cols + 1) + c], at[r * (cols + 1) + c + way], at[(r + way) * (cols + 1) + c]];
     const [s, t] = [(x - c) * way, (y - r) * way];
     return [o[0] + s * (across[0] - o[0]) + t * (down[0] - o[0]), o[1] + s * (across[1] - o[1]) + t * (down[1] - o[1])];
   };
@@ -308,8 +329,8 @@ function outOf(cut: Cut, p: Piece, pose: Pose): (u: number, v: number) => [numbe
 /** The number of the last garment over the legs (-1: none). */
 export const lastGarment = (pieces: Piece[]): number => pieces.reduce((n, p, i) => (p.layer === "garment" ? i : n), -1);
 
-/** The mosaic of a pose, with the garments' `nets` (a fall's, at the pose's time). */
-export function drawn(cut: Cut, pose: Pose, nets: Net[] = []): Drawn {
+/** The mosaic of a pose, with the garments' `nets` (a fall's, at the pose's time); `torso`: where a bent one's places are. */
+export function drawn(cut: Cut, pose: Pose, nets: Net[] = [], torso: Bent["torso"] = null): Drawn {
   const { w, h, scale, pieces } = cut;
   const [W, H] = [w * scale, h * scale];
   const digit = new Int8Array(W * H).fill(-1);
@@ -328,8 +349,9 @@ export function drawn(cut: Cut, pose: Pose, nets: Net[] = []): Drawn {
   const last = lastGarment(pieces);
   pieces.forEach((p, i) => {
     if (i === last + 1) veil.drop();
-    if (p.garment >= 0) {
-      const net = nets[p.garment];
+    const curved = p.name === "torso" && torso;
+    if (p.garment >= 0 || curved) {
+      const net = curved ? trunkNet(cut, p, curved) : nets[p.garment];
       for (const t of net ? triangles(cut, p, net) : []) {
         if (!t) continue;
         const [x0, y0, x1, y1] = around(t.corners);
@@ -586,6 +608,9 @@ function fill(canvas: HTMLCanvasElement, box: Box, colour: (x: number, y: number
   g.putImageData(image, 0, 0);
 }
 
+/** What of a body's pose its pictures and the hand take. */
+export type Shown = ReturnType<typeof unbent> & Partial<Pick<Bent, "along">>;
+
 /** One picture of a body: the whole of what lies there, or a piece that came off it. */
 export class Picture {
   readonly canvas: HTMLCanvasElement;
@@ -612,17 +637,17 @@ export class Picture {
     return [this.cut.ox * PIXEL, (this.cut.h - this.cut.oy) * PIXEL];
   }
 
-  /** The fall's pose now, drawn. */
-  paint(fall: Fall): void {
+  /** The fall now, drawn as its pose is bent. */
+  paint(fall: Fall, { pose, nets, points, torso }: Shown): void {
     const { cut, loose } = this;
     if (loose) {
-      const [x, y] = fall.centre(loose);
+      const [x, y] = [0, 1].map((i) => loose.keys.reduce((s, k) => s + (i ? points[k].y : points[k].x), 0) / loose.keys.length);
       cut.ox = Math.round(cut.w / 2 - x * cut.size);
       cut.oy = Math.round(cut.h / 2 - (y - FLOOR) * cut.size);
       this.lift = fall.lift(loose) * cut.size * PIXEL;
       this.over = placeOf(fall, x, y, fall.lift(loose));
     }
-    paintOn(cut, drawn(cut, fall.pose(), fall.nets), this.stains, this.canvas, this.border);
+    paintOn(cut, drawn(cut, pose, nets, torso), this.stains, this.canvas, this.border);
   }
 }
 
@@ -660,6 +685,7 @@ export class Body extends Picture {
   carry = 0; // how far the fall has carried the card's foot south, in the canvas's pixels
   readonly pieces: Picture[];
   bled: Bleeding | null = null;
+  shown: Shown | null = null; // the pose its picture shows
   readonly shades: number[]; // the blood's colours, 0xRRGGBB
   private drawnAt = -1; // the fall's time the picture shows
 
@@ -674,6 +700,7 @@ export class Body extends Picture {
     bordered: boolean,
     readonly lost: LostEntry | null = null,
     look: StainLook = BLOOD,
+    readonly own: Twitch | null = null, // what it does by itself (map-3d-ragdoll; null: nothing)
   ) {
     const whole = entry[6] ? roomier(cut) : cut;
     const off = partsOff(whole.portrait.parts!, lost);
@@ -730,8 +757,8 @@ export class Body extends Picture {
   }
 
   /** The pose at `t` seconds of the fall (Infinity: at rest) drawn, with its pieces and its blood; whether anything
-   * changed. */
-  draw(t: number): boolean {
+   * changed. `now`: the page's clock (ms), which its own movements go by once it lies. */
+  draw(t: number, now = 0): boolean {
     const { whole, entry, lost } = this;
     const bled = this.pieces.length > 0 && this.bleed(Math.max(0, t));
     const fall = fallAt(whole, entry, Math.max(0, t), lost);
@@ -742,8 +769,18 @@ export class Body extends Picture {
     this.drawnAt = fall.t;
     this.tip = fall.tip;
     this.carry = fall.carry * this.unit;
-    for (const picture of [this, ...this.pieces]) picture.paint(fall);
+    this.shown = this.own?.pose(fall, now) ?? unbent(fall);
+    for (const picture of [this, ...this.pieces]) picture.paint(fall, this.shown);
     return true;
+  }
+
+  /** At rest: the picture its own movements have it in at `now`, drawn. The pieces that came off lie still. */
+  stir(now: number): void {
+    const { whole, entry, lost, own } = this;
+    const fall = fallAt(whole, entry, Infinity, lost);
+    this.shown = own!.pose(fall, now);
+    own!.pictures++;
+    this.paint(fall, this.shown);
   }
 
   /** The blood at `t` seconds worked out; whether it went on. */

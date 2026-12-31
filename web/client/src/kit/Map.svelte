@@ -81,6 +81,7 @@
   import Map3D from "../map3d/Map3D.svelte";
   import type { Portrait } from "../map3d/cards";
   import { cause, Hand } from "../map3d/hand";
+  import { Twitches, type TwitchEntry } from "../map3d/twitch";
   import type { FallEntry, LostEntry } from "../map3d/ragdoll";
   import { PausableCanvas } from "../map3d/idle";
   import type { Toward } from "../map3d/morph";
@@ -176,6 +177,7 @@
       portraitOf: (l.portrait_of as Record<string, string> | undefined) ?? EMPTY_RECORD,
       falls: (l.falls as Record<string, FallEntry> | undefined) ?? EMPTY_RECORD,
       lost: (l.lost as Record<string, LostEntry> | undefined) ?? EMPTY_RECORD,
+      twitches: (l.twitches as Record<string, TwitchEntry> | undefined) ?? EMPTY_RECORD,
       rips: (l.rips as Record<string, Rip[]> | undefined) ?? EMPTY_RECORD,
       tearing: typeof l.tearing === "number" ? l.tearing : TEARING,
       shoesSlip: typeof l.shoes_slip === "number" ? l.shoes_slip : SLIP,
@@ -230,6 +232,7 @@
   // map-3d-drag: the grab mode, and what it moved: kept here, as the scene goes with each switch to the tactical view
   const grabbing = $derived(!!shows?.grab && view3d && !no3d);
   const hand = new Hand();
+  const twitches = new Twitches(); // map-3d-ragdoll: how the bodies' own movements have them, kept as long
   let smears = $state.raw<LevelSmears | null>(null); // the shown level's, and the change of them the flat map is to show
   let smearsRev = $state(0);
   $effect.pre(() => {
@@ -239,6 +242,7 @@
       const on = known[z];
       return on ? cause(on.falls[key], on.lost[key]) : undefined;
     });
+    if (known.every((l) => l)) twitches.keep(new Set(known.flatMap((l) => Object.keys(l!.falls)))); // up again in the tactical view
     // map-3d-smears: what the bodies bleed on and wipe up, a level at a time; the flat map shows it too
     nodes.forEach((l, z) => {
       if (!l.cells || !l.solids) return;
@@ -1571,6 +1575,7 @@
         grabbed={dragging}
         grab={grabbing}
         {hand}
+        {twitches}
         onHeld={leave}
         clock={effectClock}
         motionTime={(now) => (player?.playing ? player.motionTime(now) : null)}

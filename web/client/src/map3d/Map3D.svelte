@@ -18,6 +18,7 @@
   import type { FireEffect } from "../fire";
   import type { Cell, CellPatch, PlayFrame } from "../protocol";
   import { Hand } from "./hand";
+  import { Twitches } from "./twitch";
   import type { Toward } from "./morph";
   import { Scene3D, makeRenderer, type MorphState, type Sight, type StackData } from "./scene";
 
@@ -37,6 +38,7 @@
     grabbed = false,
     grab = false,
     hand = new Hand(),
+    twitches = new Twitches(),
     onHeld = () => {},
   }: {
     data: StackData | null; // the map's levels (one, on a map without) and the one shown
@@ -54,6 +56,7 @@
     grabbed?: boolean; // the middle button drags it
     grab?: boolean; // the grab mode (map-3d-drag): the left button takes the bodies, and no press is sent
     hand?: Hand; // ... what it moved, the map's
+    twitches?: Twitches; // map-3d-ragdoll: what the bodies do by themselves, the map's too
     onHeld?: () => void; // a body is about to be held
   } = $props();
 
@@ -168,6 +171,7 @@
       onFailed();
     };
     made.hand = hand;
+    made.twitches = twitches;
     made.clock = (now) => clock(now);
     made.motionTime = (now) => motionTime(now);
     made.flatBox = () => flatBox();

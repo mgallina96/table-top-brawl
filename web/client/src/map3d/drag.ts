@@ -11,6 +11,7 @@
 // (`fronts`), how a part's picture looks (`looks`), and a garment's two sides, which follow the hips. Keep all three.
 //
 // No three.js and no canvas: dragpicture.ts draws it, hand.ts moves the mouse's end, scene.ts places it.
+import type { Shown } from "./bodies";
 import { NET, type Garment, type NetPoint } from "./garments";
 import { BONES, HALF, type Fall, type Loose } from "./ragdoll";
 import { CUT_FROM, type Solids } from "./solids";
@@ -290,13 +291,14 @@ export class Rag {
   private hit: V = [0, 0, 0]; // out()'s answer
 
   /** `fall`: at rest; `at`: what its plane's zero is on the map, east and south; `piece`: one of `fall.loose` (null: the
-   * body that is left); `y`: how high over the floor it lies. */
+   * body that is left); `y`: how high over the floor it lies; `as`: how it is drawn, its own movements in it (spine.ts). */
   constructor(
     readonly fall: Fall,
     [dx, dz]: [number, number],
     public room: Room,
     readonly piece: Loose | null = null,
     y = 0,
+    as: Pick<Shown, "points" | "nets" | "along"> = fall,
   ) {
     const p = this.p;
     const mine = (name: string) => (piece ? piece.parts.includes(name) : !fall.loose.some((l) => l.parts.includes(name)));
@@ -304,7 +306,7 @@ export class Rag {
     const cut = piece && piece.root !== HALF ? piece.root : null; // a limb or the head by itself
     this.pts = pointsOf(fall, piece).map((k) => {
       const key = k.startsWith("waist:") ? "waist" : k === piece?.keys[0] && cut ? BONES[cut].joint : k;
-      const q = fall.points[k];
+      const q = as.points[k];
       const [x, z] = [q.x + dx, q.y + dz];
       return (p[key] = { key, x, y: PAD, z, w: 1, vx: 0, vy: 0, vz: 0, px: x, py: PAD, pz: z, on: 1 });
     });
@@ -312,7 +314,8 @@ export class Rag {
     const put = (key: string, y: number, x: number, z: number) => this.pts.push((p[key] = { key, x, y, z, w: 1, vx: 0, vy: 0, vz: 0, px: x, py: y, pz: z, on: 1 }));
     if (chested && hipped) {
       const mix = (k: "x" | "z") => p.pelvis[k] + WAIST * (p.neck[k] - p.pelvis[k]);
-      put("waist", PAD, mix("x"), mix("z"));
+      const on = as.along?.(WAIST);
+      put("waist", PAD, on ? on[0] + dx : mix("x"), on ? on[1] + dz : mix("z"));
     }
     // the front of the chest and of the hips
     const front = (key: string, a: Point, b: Point) => put(key, PAD + DEEP, (a.x + b.x) / 2, (a.z + b.z) / 2);
@@ -367,7 +370,7 @@ export class Rag {
       const [l, k] = [Math.hypot(a.x - m.x, a.y - m.y, a.z - m.z), Math.hypot(m.x - b.x, m.y - b.y, m.z - b.z)];
       return [a, b, Math.sqrt(l * l + k * k + 2 * l * k * Math.cos(fold * RAD))];
     });
-    this.nets = !hipped ? [] : fall.nets.map(({ garment, points }) => ({
+    this.nets = !hipped ? [] : as.nets.map(({ garment, points }) => ({
       garment,
       points: points.map((q): ClothPoint => ({ x: q.x + dx, y: PAD, z: q.y + dz, vx: 0, vy: 0, vz: 0, out: null, src: q })),
     }));

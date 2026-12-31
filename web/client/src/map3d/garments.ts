@@ -44,8 +44,15 @@ export interface NetPoint {
   swing: number; // ... and its turn about the hip, in radians
 }
 
-/** A garment's net: its points by rows, NET + 1 a row. */
-export interface Net {
+/** Points a picture is bent over, `cols` patches across and `rows` down: the points by rows, `cols` + 1 a row. */
+export interface Grid {
+  points: { x: number; y: number }[];
+  rows: number;
+  cols: number;
+}
+
+/** A garment's net: NET x NET patches. */
+export interface Net extends Grid {
   garment: Garment;
   points: NetPoint[];
 }
@@ -91,7 +98,7 @@ export class Nets {
             swing: swing * down,
           });
         }
-      return { garment, points };
+      return { garment, points, rows: NET, cols: NET };
     });
     const skirts = garments.filter((g) => g.closed);
     this.knees = skirts.length ? Math.max(...skirts.map((g) => g.rows[0].length)) / px : Infinity;
@@ -125,7 +132,7 @@ export class Nets {
 
   /** A skirt's rows widened (in place) where they don't lie over both thighs: it keeps its width when the legs cross, and
    * no thigh comes out at its side, whatever its own fold does. */
-  private cover(places: Spot[], pose: Pose, joints: Record<string, { x: number; y: number }>): void {
+  cover(places: Spot[], pose: Pose, joints: Record<string, { x: number; y: number }>): void {
     const [a, b] = THIGHS.map((k) => pose[k]);
     const [dx, dy] = [-a[1] - b[1], a[0] + b[0]]; // down the thighs, between the two
     const d = Math.hypot(dx, dy) || 1;
