@@ -858,6 +858,10 @@ remembered in the data root's `settings.json`). Its shape, and why:
   Pitfall: a joint limit is put right by moving all three points by their masses. Moving only the far one adds momentum
   every step, and the body slides off or takes off. For the same reason the throw of a death with no blow has its
   mean taken off, or it drifts.
+- **Half the falls end face down, and the solver doesn't know (map-3d-ragdoll).** faceDown() in `ragdoll.ts` asks the seed. Such a fall is
+  solved front up to the other side, in a mirrored room, and way() says where that plane is on the card: turned over about the trunk
+  as the card tips, a plain mirror at rest. So its points, its pose and its nets are the solver's places: whoever wants the card's
+  or the map's (the picture, the blood, the hand) goes through way() or place().
 - **Nothing drags a body back to its cell (free-falls).** The card tips about its foot, which stays where they stood; it
   used to slide so that the body ended on its cell, and the fall looked like a rubber band. The solver's plane has only
   the columns and the height, so the blow's share over the rows moves the whole card instead (`carry`), faster to the

@@ -17,7 +17,7 @@ const DEG = 180 / Math.PI;
 function backed(n: number, [x, z]: [number, number] = [7.4, 6.2], where = new Room(CELL, 16, 12, new Float64Array(16 * 12)), seed = n): Rag {
   const p = WHO[n % WHO.length];
   const parts: Parts = { ...p.parts, back: { pieces: p.parts.pieces, garments: p.parts.garments } };
-  const fall = new Fall(parts, p.height - p.raised, [n % 2 ? 1 : -1, "normal", seed, [0, 0], true, [3, 3, 3, 3]]).at(Infinity);
+  const fall = new Fall(parts, p.height - p.raised, [n % 2 ? 1 : -1, "normal", seed, [0, 0], true, [3, 3, 3, 3]], null, false).at(Infinity);
   return new Rag(fall, [x * CELL, z * CELL + fall.carry - FLOOR], where);
 }
 /** Its part `name` taken, lifted or not: two thirds of the way to its end, the trunk by its chest, or so far

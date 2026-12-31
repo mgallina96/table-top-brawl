@@ -258,7 +258,7 @@ export class Rag {
   /** It has a back, and a trunk to tell its sides by: it is held to the one it is on. */
   readonly backed: boolean;
   /** The side it shows, all of it: 1 its front, -1 its back. A state, that nothing but a turn over changes. */
-  shows: 1 | -1 = 1;
+  shows: 1 | -1;
   /** It is turning over: which way about `axis`, how much is left and how much there was, to which side, for how long it was held back. */
   over: { way: number; left: number; all: number; axis: V; to: 1 | -1; late: number } | null = null;
   private pressed = 0; // for how long the hand has been rolling it off its side, and which way
@@ -301,24 +301,26 @@ export class Rag {
     as: Pick<Shown, "points" | "nets" | "along"> = fall,
   ) {
     const p = this.p;
+    this.shows = fall.shows;
     const mine = (name: string) => (piece ? piece.parts.includes(name) : !fall.loose.some((l) => l.parts.includes(name)));
     this.limbs = LIMBS.filter(mine);
     const cut = piece && piece.root !== HALF ? piece.root : null; // a limb or the head by itself
     this.pts = pointsOf(fall, piece).map((k) => {
       const key = k.startsWith("waist:") ? "waist" : k === piece?.keys[0] && cut ? BONES[cut].joint : k;
-      const q = as.points[k];
-      const [x, z] = [q.x + dx, q.y + dz];
+      const [px, py] = fall.place(as.points[k].x, as.points[k].y);
+      const [x, z] = [px + dx, py + dz];
       return (p[key] = { key, x, y: PAD, z, w: 1, vx: 0, vy: 0, vz: 0, px: x, py: PAD, pz: z, on: 1 });
     });
     const [chested, hipped] = [!!p.left_shoulder && !cut, !!p.pelvis];
     const put = (key: string, y: number, x: number, z: number) => this.pts.push((p[key] = { key, x, y, z, w: 1, vx: 0, vy: 0, vz: 0, px: x, py: y, pz: z, on: 1 }));
     if (chested && hipped) {
       const mix = (k: "x" | "z") => p.pelvis[k] + WAIST * (p.neck[k] - p.pelvis[k]);
-      const on = as.along?.(WAIST);
+      const along = as.along?.(WAIST);
+      const on = along && fall.place(...along);
       put("waist", PAD, on ? on[0] + dx : mix("x"), on ? on[1] + dz : mix("z"));
     }
     // the front of the chest and of the hips
-    const front = (key: string, a: Point, b: Point) => put(key, PAD + DEEP, (a.x + b.x) / 2, (a.z + b.z) / 2);
+    const front = (key: string, a: Point, b: Point) => put(key, PAD + DEEP * this.shows, (a.x + b.x) / 2, (a.z + b.z) / 2);
     if (chested) front("sternum", p.neck, p.waist);
     if (hipped) front("belly", p.pelvis, p.waist);
     for (const q of this.pts) q.w = 1 / KG[q.key];
@@ -372,11 +374,17 @@ export class Rag {
     });
     this.nets = !hipped ? [] : as.nets.map(({ garment, points }) => ({
       garment,
-      points: points.map((q): ClothPoint => ({ x: q.x + dx, y: PAD, z: q.y + dz, vx: 0, vy: 0, vz: 0, out: null, src: q })),
+      points: points.map((q): ClothPoint => {
+        const [x, z] = fall.place(q.x, q.y);
+        return { x: x + dx, y: PAD, z: z + dz, vx: 0, vy: 0, vz: 0, out: null, src: q };
+      }),
     }));
-    if (y) {
-      for (const q of this.pts) q.y = q.py += y;
-      for (const { points } of this.nets) for (const q of points) q.y += y;
+    // face down it lies on its front, so much higher: as far south as the camera needs to see it where the card had it
+    const high = this.shows < 0 && this.trunk.length ? DEEP : 0;
+    if (y || high) {
+      const south = high * Math.tan(TILT);
+      for (const q of this.pts) [q.y, q.z] = [(q.py += y + high), (q.pz += south)];
+      for (const { points } of this.nets) for (const q of points) [q.y, q.z] = [q.y + y + high, q.z + south];
     }
     this.sunk();
   }
@@ -447,8 +455,8 @@ export class Rag {
   }
 
   private fresh(name: string, d: V, f: Axes): Way {
-    // a piece by itself lies as the fall left it: looking up
-    const face = f === WORLD ? unit(add(UP, d, -dot(UP, d))) : this.neutral(name, d, f).face;
+    // a piece by itself lies as the fall left it: looking up, or down
+    const face = f === WORLD ? times(unit(add(UP, d, -dot(UP, d))), this.shows) : this.neutral(name, d, f).face;
     return { d: own(f, d), face: own(f, face) };
   }
 

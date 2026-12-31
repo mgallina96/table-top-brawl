@@ -133,7 +133,7 @@ export type Spot = [number, number, number];
 /** Where a point of the fall is over the map, with the piece it is on (scene.ts's collapse() tips the card so). */
 export function spotOf(fall: Fall, key: string): Spot {
   const { x, y } = fall.points[key];
-  return placeOf(fall, x, y, fall.liftOf(key));
+  return placeOf(fall, ...fall.place(x, y, fall.pieceOf(key)), fall.liftOf(key));
 }
 
 /** Where a place of the card's plane, `lift` over it, is over the map. */

@@ -8,6 +8,9 @@
 // A kill far past death takes parts off (dismemberment: `lost`): cut from the joint they hung from before the first step
 // and thrown as the overkill has it. They share the plane, the steps and the solid cells with the body, and nothing else:
 // nothing of theirs moves it.
+// Half the falls end face down (faceDown(), by the seed): the body turns over about its trunk as the card tips. The solver
+// knows nothing of it: it works out the fall to the other side, front up, in a room mirrored too, and way() says where that is
+// on the card, turned over on the way and mirrored at the end, when the picture is the back's.
 // What the body wears over its legs hangs on it (garments.ts): it moves nothing of the body, but that a skirt keeps the
 // knees within its hem.
 // The numbers were tuned by eye with the user on the prototypes (openspec: map-3d-ragdoll, free-falls and dismemberment, prototype/): the
@@ -19,8 +22,8 @@ import { Nets, type Garment, type Net, type NetPoint } from "./garments";
 
 /** A portrait's body in parts (portraits.py): left and right are the picture's; `joints` and the pieces' places are in
  * the parts' pixels, `scale` of them to one of the portrait's; `stand`: each piece's angle in the portrait's pose;
- * `garments`: what hangs over the legs, from the back to the front; `back`: the same body from behind (drag.ts alone turns
- * one over); `layers`, `shoes` (they start at the T-pose's row `from`, and sit as firmly as `fit`) and `pose` (the portrait's own
+ * `garments`: what hangs over the legs, from the back to the front; `back`: the same body from behind (a fall may end
+ * on it, and drag.ts turns one over); `layers`, `shoes` (they start at the T-pose's row `from`, and sit as firmly as `fit`) and `pose` (the portrait's own
  * joints, in its pixels): what its rips tear (tears.ts). */
 export interface Parts {
   scale: number;
@@ -91,6 +94,8 @@ const TIP_AT = 0.1; // the card starts to tip
 const SLOW = 1.5; // nothing faster than this: at rest
 const RAD = Math.PI / 180;
 const HELD = 5; // a limit the starting pose is past is this much wider than that pose, in degrees
+const DOWN = 0.5; // how many falls end face down
+const THIN = 0.12; // turning over, the body is never seen thinner than this share of its width
 const FOLDS = 0.45; // a garment takes its own fold in this long, once the card is halfway down
 
 /** Each part: the one it hangs from, the joint it turns about, the point at its other end; and how far it may turn from
@@ -175,6 +180,8 @@ export interface Loose {
 /** A part's place: the cosine and sine of its turn, its joint now (x, y) and in the T-pose (rx, ry). */
 export type Placed = [number, number, number, number, number, number];
 export type Pose = Record<string, Placed>;
+/** (x, y) goes to (a x + b y + c, d x + e y + f). */
+export type Affine = [a: number, b: number, c: number, d: number, e: number, f: number];
 
 /** A point and how far the solid cells round the body's let it go. */
 interface Held<Q extends { x: number; y: number }> {
@@ -197,10 +204,21 @@ export function chances(seed: number): () => number {
   };
 }
 
+/** The side, the push and the room of a fall seen in a mirror. */
+function mirrored([side, , , [x, y], , [west, north, east, south]]: FallEntry): [number, [number, number], FallEntry[5]] {
+  return [-side, [-x, y], [east, north, west, south]];
+}
+
 /** A joint's limit, widened to hold the bend it starts with: else the first step throws the limb open. */
 function holding([least, most]: [number, number], start: number): [number, number] {
   const a = within180(start);
   return [a < least ? a - HELD : least, a > most ? a + HELD : most];
+}
+
+/** Whether a fall ends face down: any that throws the body, by its seed; never a body with no back to show. One killed as an
+ * earlier fall left it stays on that one's side, as they share the seed; one killed lying on its card isn't thrown over. */
+export function faceDown(parts: Parts, [, , seed, , stood, , after]: FallEntry): boolean {
+  return !!parts.back && (stood || !!after) && chances(seed * 7331 + 41)() < DOWN;
 }
 
 /** An angle in degrees as one from -180 to 180. */
@@ -267,13 +285,19 @@ export class Fall {
   private readonly solid: [number, number, number, number];
   /** Its portrait has a back. */
   readonly backed: boolean;
+  /** The room the solver has: the entry's, mirrored for a fall that ends face down. */
+  readonly room: FallEntry[5];
   private held: Held<Point>[] = []; // every point, from the first step on
   private draped: Held<NetPoint>[] = []; // ... and the garments'
   /** One killed standing: the lines in their plane where the solid cells to the north and to the south are. */
   private span: [number, number] = [-Infinity, Infinity];
 
-  constructor(parts: Parts, tall: number, [side, force, seed, push, stood, room, after]: FallEntry, lost: LostEntry | null = null) {
+  /** `down`: it ends face down. */
+  constructor(parts: Parts, tall: number, entry: FallEntry, lost: LostEntry | null = null, readonly down = faceDown(parts, entry)) {
+    const [, force, seed, , stood, , after] = entry;
+    const [side, push, room] = down ? mirrored(entry) : [entry[0], entry[3], entry[5]];
     this.flat = !stood;
+    this.room = room;
     this.backed = !!parts.back;
     this.solid = room.map((free) => (free + 0.5) * CELL) as [number, number, number, number];
     const j = (this.rest = jointsOf(parts, tall));
@@ -281,7 +305,7 @@ export class Fall {
     this.stand(stand);
     this.limits = Object.fromEntries(LIMITED.map(({ name, limit }) => [name, holding(limit, stand[name] ?? 0)]));
     // the garments' chances are their own: the body's stay what they are without them
-    const was = after ? new Fall(parts, tall, after).at(Infinity) : null;
+    const was = after ? new Fall(parts, tall, after, null, down).at(Infinity) : null;
     this.resumed = !!was;
     this.worn = was?.worn ?? new Nets(parts.garments ?? [], parts.scale * (tall / FLOOR), j, stood ? [side, 0] : push, chances(seed * 104729 + 7));
     const p = this.points;
@@ -531,6 +555,54 @@ export class Fall {
     if (this.flat) return 1;
     const u = Math.min(1, Math.max(0, (this.t - TIP_AT) / this.tipFor));
     return Math.min(1, u < 0.85 ? 1.06 * (u / 0.85) ** 2 : 1 + 0.06 * (1 - (u - 0.85) / 0.15) ** 2);
+  }
+
+  /** How much of its front the body shows, turning over: 1 all of it, -1 all of its back. */
+  private get shown(): number {
+    if (!this.down) return 1;
+    const u = this.flat ? 1 : Math.min(1, Math.max(0, (this.t - TIP_AT) / this.tipFor));
+    const k = Math.cos(Math.PI * u * u * (3 - 2 * u));
+    return Math.abs(k) < THIN ? (k < 0 ? -THIN : THIN) : k;
+  }
+
+  /** The side it shows: 1 its front, -1 its back. */
+  get shows(): 1 | -1 {
+    return this.shown < 0 ? -1 : 1;
+  }
+
+  /** From the solver's plane to the card's, for the body or a `piece` that came off it: (x, y) goes to (a x + b y + c,
+   * d x + e y + f); null: they are the same. At its end the fall is mirrored; before, what is beside the trunk's line goes
+   * over it. */
+  way(piece: Loose | null = null): Affine | null {
+    if (!this.down) return null;
+    const k = this.shown;
+    if (k === -1) return [-1, 0, 0, 0, 1, 0];
+    const p = this.points;
+    const { joint, end } = this.bone.torso;
+    const o = p[joint];
+    const long = Math.hypot(p[end].x - o.x, p[end].y - o.y) || 1;
+    const [x, y] = [(p[end].x - o.x) / long, (p[end].y - o.y) / long];
+    const [a, b, d, e] = [k * y * y - x * x, -x * y * (1 + k), x * y * (1 + k), y * y - k * x * x];
+    const body: Affine = [a, b, -o.x - a * o.x - b * o.y, d, e, o.y - d * o.x - e * o.y];
+    // over the floor's line, as the solver keeps it
+    const low = Math.max(...this.all.map((q) => (this.flying.has(q) ? -Infinity : d * q.x + e * q.y + body[5])));
+    body[5] -= Math.max(0, low - FLOOR);
+    if (!piece) return body;
+    // a piece turns over as the body does, but flies its own way
+    const [cut, stump] = [p[piece.keys[0]], p[piece.stump]];
+    const [far, under] = [cut.x - stump.x, cut.y - stump.y];
+    return [a, b, body[2] - far - a * far - b * under, d, e, body[5] + under - d * far - e * under];
+  }
+
+  /** Where a place of the solver's plane is on the card, on the body or on a `piece`. */
+  place(x: number, y: number, piece: Loose | null = null): [number, number] {
+    const w = this.way(piece);
+    return w ? [w[0] * x + w[1] * y + w[2], w[3] * x + w[4] * y + w[5]] : [x, y];
+  }
+
+  /** The piece that came off a point is on (null: it is the body's). */
+  pieceOf(key: string): Loose | null {
+    return this.flying.get(this.points[key]) ?? null;
   }
 
   /** How far a part is turned from the T-pose, in radians. */

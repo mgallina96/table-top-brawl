@@ -20,6 +20,8 @@
 // ink, one in what hangs (HOLE) shows what is drawn behind it, or the garment's dark inside. A portrait with layers keeps the
 // thighs under its skirt, and drops them only once the skirt is drawn, but for what its holes show.
 //
+// A fall that ends face down is drawn through the way the body turns over (Fall.way()): from edge on, its back's pieces.
+//
 // What a kill took off (dismemberment) has pictures of its own, each on a small canvas that follows its piece over the
 // body's grid, and the body's is drawn without it; the raw ends are stains as the rest (wounds.ts), the blood on the
 // floor a picture more (bleeding.ts).
@@ -30,7 +32,7 @@ import { soilCard } from "./cardsoil";
 import { darkerOf, numbersOf } from "./inks";
 import type { Garment, Grid, Net } from "./garments";
 import { Bleeding, placeOf, type Spot } from "./bleeding";
-import { chances, Fall, FLOOR, HALF, partsOff, type Back, type FallEntry, type Loose, type LostEntry, type Pose } from "./ragdoll";
+import { chances, faceDown, Fall, FLOOR, HALF, partsOff, type Back, type FallEntry, type Loose, type LostEntry, type Pose, type Affine } from "./ragdoll";
 import { unbent, type Bent } from "./spine";
 import { BELT, HOLE, type Clothes } from "./tears";
 import type { Twitch } from "./twitch";
@@ -224,7 +226,6 @@ export interface Facet {
   piece: number;
   back: Affine;
 }
-export type Affine = [number, number, number, number, number, number];
 
 /** A pose on the mosaic's grid: `ink`, the palette's number by mosaic pixel (-1: nothing), `on`, the facet each
  * sample is on (-1: none; a mosaic pixel's four are scale x scale), and `box`, the mosaic pixels the body and its border
@@ -236,6 +237,24 @@ export interface Drawn {
   box: Box;
 }
 export type Box = [number, number, number, number];
+
+/** `way`, from the fall's plane to the card's, on the samples' grid. */
+function wayOnGrid(cut: Cut, [a, b, c, d, e, f]: Affine): Affine {
+  const k = cut.size * cut.scale;
+  const [ox, oy] = [cut.ox * cut.scale, cut.oy * cut.scale - FLOOR * k]; // the plane's zero
+  return [a, b, ox + c * k - a * ox - b * oy, d, e, oy + f * k - d * ox - e * oy];
+}
+
+/** `first`, then `then`. */
+function through([a, b, c, d, e, f]: Affine, [A, B, C, D, E, F]: Affine): Affine {
+  return [A * a + B * d, A * b + B * e, A * c + B * f + C, D * a + E * d, D * b + E * e, D * c + E * f + F];
+}
+
+/** The way back. */
+function inverse([a, b, c, d, e, f]: Affine): Affine {
+  const area = a * e - b * d;
+  return [e / area, -b / area, (b * f - c * e) / area, -d / area, a / area, (c * d - a * f) / area];
+}
 
 /** The way from the samples' grid into part `p`. */
 function partBack(cut: Cut, p: Piece, pose: Pose): Affine {
@@ -272,10 +291,13 @@ function trunkNet(cut: Cut, p: Piece, place: NonNullable<Bent["torso"]>): Grid {
 
 /** A net's triangles: two to each of its patches, each its corners on the samples' grid and the way back into the
  * piece's pixels; one with no area has none (null). */
-function triangles(cut: Cut, p: Piece, net: Grid): ({ corners: [number, number][]; back: Affine } | null)[] {
+function triangles(cut: Cut, p: Piece, net: Grid, way: Affine | null): ({ corners: [number, number][]; back: Affine } | null)[] {
   const out: ({ corners: [number, number][]; back: Affine } | null)[] = [];
   const { rows, cols } = net;
-  const at = net.points.map((q) => onGrid(cut, q));
+  const at = net.points.map((q) => {
+    const [x, y] = onGrid(cut, q);
+    return way ? ([way[0] * x + way[1] * y + way[2], way[3] * x + way[4] * y + way[5]] as [number, number]) : ([x, y] as [number, number]);
+  });
   for (let i = 0; i < rows; i++)
     for (let j = 0; j < cols; j++)
       for (const half of [0, 1]) {
@@ -329,8 +351,11 @@ function outOf(cut: Cut, p: Piece, pose: Pose): (u: number, v: number) => [numbe
 /** The number of the last garment over the legs (-1: none). */
 export const lastGarment = (pieces: Piece[]): number => pieces.reduce((n, p, i) => (p.layer === "garment" ? i : n), -1);
 
-/** The mosaic of a pose, with the garments' `nets` (a fall's, at the pose's time); `torso`: where a bent one's places are. */
-export function drawn(cut: Cut, pose: Pose, nets: Net[] = [], torso: Bent["torso"] = null): Drawn {
+/** The mosaic of a pose, with the garments' `nets` (a fall's, at the pose's time); `torso`: where a bent one's places are;
+ * `over`: the way the body turns over (Fall.way(); null: it doesn't). */
+export function drawn(cut: Cut, pose: Pose, nets: Net[] = [], torso: Bent["torso"] = null, over: Affine | null = null): Drawn {
+  const way = over && wayOnGrid(cut, over);
+  const undo = way && inverse(way);
   const { w, h, scale, pieces } = cut;
   const [W, H] = [w * scale, h * scale];
   const digit = new Int8Array(W * H).fill(-1);
@@ -352,7 +377,7 @@ export function drawn(cut: Cut, pose: Pose, nets: Net[] = [], torso: Bent["torso
     const curved = p.name === "torso" && torso;
     if (p.garment >= 0 || curved) {
       const net = curved ? trunkNet(cut, p, curved) : nets[p.garment];
-      for (const t of net ? triangles(cut, p, net) : []) {
+      for (const t of net ? triangles(cut, p, net, way) : []) {
         if (!t) continue;
         const [x0, y0, x1, y1] = around(t.corners);
         const [a, b, c, d, e, f] = t.back;
@@ -376,14 +401,19 @@ export function drawn(cut: Cut, pose: Pose, nets: Net[] = [], torso: Bent["torso
       }
       return;
     }
-    const out = outOf(cut, p, pose);
+    const flat = outOf(cut, p, pose);
+    const out = (u: number, v: number): [number, number] => {
+      const [x, y] = flat(u, v);
+      return way ? [way[0] * x + way[1] * y + way[2], way[3] * x + way[4] * y + way[5]] : [x, y];
+    };
     const [x0, y0, x1, y1] = around([out(0, 0), out(p.w, 0), out(0, p.h), out(p.w, p.h)]);
-    const back = partBack(cut, p, pose);
+    const own = partBack(cut, p, pose);
+    const back = undo ? through(undo, own) : own;
     // within(), a step at a time
-    const [c, s] = pose[p.name];
+    const [du, , , dv] = back;
     for (let Y = y0; Y < y1; Y++) {
       let [u, v] = within(back, x0, Y);
-      for (let X = x0; X < x1; X++, u += c, v -= s) {
+      for (let X = x0; X < x1; X++, u += du, v += dv) {
         if (u < 0 || v < 0 || u >= p.w || v >= p.h) continue;
         const d = veil.ink(p, Y * W + X, (v | 0) * p.w + (u | 0), v | 0, p.px[(v | 0) * p.w + (u | 0)], cut.darker);
         if (d < 0) continue;
@@ -527,9 +557,11 @@ function stainAt(p: Piece, u: number, v: number): number {
 /** The stains of each piece: `stain` painted by the card's painter on the figure standing, as on a card of that portrait
  * (`key`: the fighter), and each stained pixel put on the piece it is on. What a garment hides at the start stays clean.
  * `entry`: the fall whose garments they are (a skirt's width is its own). */
-export function stainsOf(cut: Cut, key: string, stain: Stain, make: MakeCanvas, [side, force, seed, push, , room, after]: FallEntry = [1, "normal", 0, [0, 0], true, [3, 3, 3, 3]]): Stains {
+export function stainsOf(cut: Cut, key: string, stain: Stain, make: MakeCanvas, entry: FallEntry = [1, "normal", 0, [0, 0], true, [3, 3, 3, 3]]): Stains {
+  const [side, force, seed, push, , room, after] = entry;
   // one downed, then killed, keeps the stains and the garments of the first fall
-  const fall = new Fall(cut.portrait.parts!, bodyRows(cut.portrait), after ?? [side, force, seed, push, true, room]);
+  const parts = cut.portrait.parts!;
+  const fall = new Fall(parts, bodyRows(cut.portrait), after ?? [side, force, seed, push, true, room], null, faceDown(parts, entry));
   const pose = fall.pose();
   const d = drawn(cut, pose, fall.nets);
   const clean = pixelsOf(cut, d);
@@ -637,17 +669,21 @@ export class Picture {
     return [this.cut.ox * PIXEL, (this.cut.h - this.cut.oy) * PIXEL];
   }
 
-  /** The fall now, drawn as its pose is bent. */
+  /** The fall now, drawn as its pose is bent, from the side it shows. */
   paint(fall: Fall, { pose, nets, points, torso }: Shown): void {
     const { cut, loose } = this;
+    const behind = fall.shows < 0 ? cut.back : null;
     if (loose) {
-      const [x, y] = [0, 1].map((i) => loose.keys.reduce((s, k) => s + (i ? points[k].y : points[k].x), 0) / loose.keys.length);
+      const middle = [0, 1].map((i) => loose.keys.reduce((s, k) => s + (i ? points[k].y : points[k].x), 0) / loose.keys.length);
+      const [x, y] = fall.place(middle[0], middle[1], loose);
       cut.ox = Math.round(cut.w / 2 - x * cut.size);
       cut.oy = Math.round(cut.h / 2 - (y - FLOOR) * cut.size);
       this.lift = fall.lift(loose) * cut.size * PIXEL;
       this.over = placeOf(fall, x, y, fall.lift(loose));
     }
-    paintOn(cut, drawn(cut, pose, nets, torso), this.stains, this.canvas, this.border);
+    if (behind) [behind.ox, behind.oy] = [cut.ox, cut.oy];
+    const side = behind ?? cut;
+    paintOn(side, drawn(side, pose, nets, torso, fall.way(loose)), behind ? this.stainsBehind : this.stains, this.canvas, this.border);
   }
 }
 

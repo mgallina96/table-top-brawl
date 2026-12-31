@@ -308,10 +308,10 @@ export class Twitch {
   ) {
     this.id = idOf(entry);
     const fall = make().at(Infinity);
-    const [, , seed, , stood, room, after] = entry;
+    const [, , seed, , stood, , after] = entry;
     const start = { curve: stood ? share : after ? (first ?? share) : null, held };
     const still = new Mover(state, seed, share, fall, start).at(0);
-    this.mover = new Mover(state, seed, share, fall, { ...start, clear: clearOf(fall, room, still) });
+    this.mover = new Mover(state, seed, share, fall, { ...start, clear: clearOf(fall, fall.room, still) });
     this.cast = held && fall.loose.length ? castOf(fall, make(true), held) : {};
     this.rest = fall.t;
     this.from = since < Infinity ? now - (since - fall.t) * 1000 : state === "dead" ? -Infinity : now;

@@ -174,6 +174,34 @@ blow; one tipped against a solid cell to the north SHALL slide down it, its feet
 - **WHEN** a portrait of 96 rows whose parts have no garments falls with a given side, force, seed and push
 - **THEN** its end pose is the one it had before garments existed
 
+### Requirement: Face up or face down
+
+Half of the falls that throw a body, killed or downed alive, SHALL end face down, by the fall's seed alone: the same fall ends the
+same way whenever it is seen. A body whose portrait has no `back`, and one killed lying as its card tipped over, SHALL stay face up; one killed as an
+earlier fall left it SHALL stay on the side it lay on. A body that ends face down SHALL start as the figure stood, turn over once about its
+trunk while the card tips, and lie with its back's picture, its garments' other sides and its hair showing, with the
+stains, the wounds and the movements any body has. It SHALL still go to the fall's side, stay over the floor's line and end inside the room.
+
+#### Scenario: Half of them
+
+- **WHEN** 2000 seeds are asked for a portrait with a back, and 50 of them for one with none
+- **THEN** 46% to 54% of the first end face down, the same ones for each side and force, and none of the second
+
+#### Scenario: The turn over
+
+- **WHEN** falls that end face down, to both sides, beside a wall, with and without parts taken off, are followed to their end
+- **THEN** each starts in the pose the figure stood in, changes the side it shows once, never jumps, and ends past no wall
+
+#### Scenario: Its back shows
+
+- **WHEN** a fighter whose portrait has a back with hair falls face down
+- **THEN** the first picture is the front's, the one at rest shows the back's hair, and a hand that takes the body finds it face down in the same place
+
+#### Scenario: Killed face down
+
+- **WHEN** a fighter who was downed face down is killed there
+- **THEN** the body goes on from where it lay, still face down, along the push
+
 ### Requirement: The ragdoll in 3D
 
 In the 3D view, a fighter in `falls` whom the client had drawn standing SHALL collapse on their card when they enter

@@ -206,7 +206,7 @@ its own cell. They SHALL be forgotten, the body being again as its fall left it,
 
 ### Requirement: The two sides of a body
 
-A body whose portrait has a back SHALL always be on one of two sides: its front to the camera, or its back; lying, face up or face down. It SHALL be on its front when first taken, and it SHALL be held to its side within 32 degrees, lifted,
+A body whose portrait has a back SHALL always be on one of two sides: its front to the camera, or its back; lying, face up or face down. When first taken it SHALL be on the side its fall left it on, and it SHALL be held to its side within 32 degrees, lifted,
 sliding, thrown and at rest. Off the floor the length of its trunk SHALL NOT come nearer than 33 degrees to the way the camera looks.
 
 The one way to the other side SHALL be a turn: the whole body, as one, about its length or the line it hangs along, in one direction, within 0.6 s. A turn SHALL start:

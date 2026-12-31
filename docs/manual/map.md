@@ -222,6 +222,7 @@ swings and folds with it. Wherever it lies, it still counts on the cell they die
 that cell, unless a living fighter is under the mouse too (you can [drag it about](#dragging-the-fallen), too). A fighter knocked down alive
 goes limp too, thrown the same way, but only to look at: they are still on their own cell, and are drawn there again when they
 are moved or get up. Hurt again they stay as they fell, and a blow that kills them throws them on from there.
+About half the falls turn over on the way and end face down, by chance; only a fighter whose portrait has a back can.
 You can tell who is down from who is dead by how they move. One out cold, or down for good, twitches every few seconds: a limb,
 the head, a shoulder, the whole back; one who lies awake stirs slowly instead. A dead one twitches for a few seconds after the kill,
 weaker and weaker, then lies still for good. The harder the blow that put them there, the stronger the twitches, and the longer a
