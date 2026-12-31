@@ -185,9 +185,14 @@ While a shoe is on, a rip on it SHALL mark the shoe alone. Once off, the foot SH
 
 ### Requirement: A loose shoe
 
-A shoe that comes off while the client watches SHALL fly from the foot, bounce, and lie still within 3 s, on the floor or on what stands under it, never inside a standing cell, as it was on the foot, marks included. One taken off by a hit SHALL lie in or beside the cell the rip names, in a place by its seed, also when the
+A shoe that comes off while the client watches SHALL fly from the foot, bounce, and lie still within 3 s, on the floor or on what stands under it, never inside a standing cell, as it was on the foot, marks included, but without the foot: what an open shoe's picture shows of the foot or the stocking in it SHALL NOT go with it. One taken off by a hit SHALL lie in or beside the cell the rip names, in a place by its seed, also when the
 page is loaded again; a rip with no cell SHALL leave none. One shaken off in the hand SHALL last as long as the body's place does (Where a moved body is), and then be on the foot again. A loose shoe SHALL take the light and the fog of where it lies. It SHALL be no object of the fight, SHALL NOT be taken by the hand, and a click on it SHALL be a
 click on its cell.
+
+#### Scenario: An open shoe
+
+- **WHEN** a pump or a sandal comes off
+- **THEN** the shoe alone flies and lies there, with none of the foot's skin or stocking above it
 
 #### Scenario: Knocked off alive
 

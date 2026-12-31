@@ -969,6 +969,8 @@ remembered in the data root's `settings.json`). Its shape, and why:
     only part of a side, and that part could be the torn one, so its own pixels are counted too.
   - **The shoes' line.** Below it the first layer is the shoe. A rip knows from its number in the list whether the shoe was on when it came: if so it marks the shoe,
     and the mark goes with it; if not, it tears what is on the foot. Forgetting the second half was the prototype's bug.
+    An open shoe's picture has the foot in it too, so a loose one leaves out the patches in the next layer's own inks (`shoeOnly`), but not one that reaches the toe's end: a white
+    shoe over a white sock is all shoe.
   - **A skirt hides what is under it**, in the portrait's file too: there the first layer's thighs are the next layer's, and `bodies.ts` keeps them as the
     `veiled` rows, drawn only through a hole.
   - **A portrait with no `layers` takes none of these ways**, and must be drawn to the byte as before: clothesOf() is null for it.

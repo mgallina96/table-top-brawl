@@ -62,6 +62,7 @@ const ALONG: Record<string, [number, number]> = { upper: [0, 1], lower: [1, 1.7]
 const FACE = { wide: 0.5, from: 0.5, to: 0.92 }; // the face, on the head's picture: this share of its width, these of its height
 export const BELT = 4; // a skirt's first rows are the body's own too (portraitlayers.py): from there on it hides what is under it
 const THICK: Record<string, number> = { torso: 1.9, upper_leg: 1.25 }; // how far from its bone a part still takes the card's pixels
+const FOOT = { least: 12, toe: 0.8 }; // a patch of the foot in an open shoe's picture: so many pixels, none so far down it
 const HEAD_OFF = 16; // the card's head is looked for this far round its neck on the T-pose's
 
 type Side = 0 | 1;
@@ -496,15 +497,54 @@ export class Clothes {
     });
   }
 
-  /** A shoe as it is on its foot, its marks on it: palette numbers by row, from the shoes' line down. */
+  /** A shoe as it is on its foot, its marks on it: palette numbers by row, from the shoes' line down; an open one's without the
+   * foot in it, from its own first row. */
   shoe(foot: number): { w: number; h: number; px: Int8Array } | null {
     const { own } = this;
     const p = own.pieces.find((q) => q.name === `${FEET[foot]}_lower_leg`);
     if (!p || own.shoeRow === Infinity) return null;
     const from = Math.max(0, own.shoeRow - p.y);
     const px = Int8Array.from(p.ink[0], (v, i) => (v < 0 ? -1 : this.marked(v, this.shoeMark[0][own.of(p, i)], own.of(p, i), true)));
-    return { w: p.w, h: p.h - from, px: px.slice(from * p.w) };
+    const cut = from * p.w;
+    const keep = shoeOnly(p.ink[0].slice(cut), p.ink[1]?.slice(cut) ?? new Int8Array(), p.w);
+    const top = Math.max(0, Math.floor(keep.indexOf(1) / p.w));
+    return { w: p.w, h: p.h - from - top, px: px.slice(cut).map((v, i) => (keep[i] ? v : -1)).slice(top * p.w) };
   }
+}
+
+/** Which pixels of a shoe's picture are the shoe (1): an open one's has the foot in it too, in patches of the inks of the
+ * `bare` foot's picture. One that reaches the toe's end is the shoe's own (white over a white sock). With the foot go the
+ * scraps it leaves by themselves (a strap round the ankle, a hem). A closed shoe is all of its picture. */
+function shoeOnly(ink: Int8Array, bare: Int8Array, w: number): Uint8Array {
+  const skin = new Set(bare);
+  const keep = Uint8Array.from(ink, (v) => Number(v >= 0));
+  const toe = Math.floor((ink.length / w) * FOOT.toe) * w;
+  const foot = patches(Uint8Array.from(ink, (v) => Number(v >= 0 && skin.has(v))), w).filter((c) => c.length >= FOOT.least && c.every((i) => i < toe));
+  if (!foot.length) return keep;
+  for (const i of foot.flat()) keep[i] = 0;
+  const shoe = patches(keep, w).reduce((a, b) => (b.length > a.length ? b : a), []);
+  keep.fill(0);
+  for (const i of shoe) keep[i] = 1;
+  return keep;
+}
+
+/** The patches of a grid's set pixels that touch side by side. */
+function patches(on: Uint8Array, w: number): number[][] {
+  const left = Uint8Array.from(on);
+  const out: number[][] = [];
+  left.forEach((_, first) => {
+    if (!left[first]) return;
+    left[first] = 0;
+    const patch = [first];
+    for (const i of patch)
+      for (const [j, beside] of [[i - 1, i % w > 0], [i + 1, i % w < w - 1], [i - w, true], [i + w, true]] as [number, boolean][])
+        if (beside && left[j]) {
+          left[j] = 0;
+          patch.push(j);
+        }
+    out.push(patch);
+  });
+  return out;
 }
 
 /** A place of the T-pose and the three after it: it has two pixels a side to one of the card's. */

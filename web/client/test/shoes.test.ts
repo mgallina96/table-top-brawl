@@ -168,4 +168,31 @@ describe("a loose shoe (torn-clothes)", () => {
     expect([...marked.px].some((v) => v >= FIGURE.palette.length)).toBe(true);
     expect([clean.w, clean.h]).toEqual([14, 10]);
   });
+
+  /** The right shoe with the rows from..to of its picture in the tights' ink, but for a strap at `strap`. */
+  const opened = (from: number, to: number, strap = -1) => {
+    const figure = structuredClone(FIGURE);
+    const parts = figure.parts!;
+    const p = parts.pieces.right_lower_leg;
+    const [black, tights] = [BLACK, TIGHTS].map((v) => v.toString(32));
+    const line = parts.shoes!.from - p.y;
+    const paint = (rows: string[]) => rows.map((r, y) => (y >= line + from && y < line + to && y !== line + strap ? r.replaceAll(black, tights) : r));
+    p.rows = paint(p.rows);
+    const first = parts.layers![0].pieces?.right_lower_leg;
+    if (first) parts.layers![0].pieces!.right_lower_leg = paint(first);
+    return new Clothes(wardrobeOf(figure)!, { rips: [], tearing: 2, slip: 1, gore: true, bare: [false, true] }, "k").shoe(1)!;
+  };
+
+  it('Scenario "An open shoe": it goes without the foot in it, and without a strap that hangs by nothing', () => {
+    for (const shoe of [opened(0, 5), opened(0, 5, 1)]) {
+      expect(new Set([...shoe.px].filter((v) => v >= 0))).toEqual(new Set([BLACK]));
+      expect([shoe.w, shoe.h]).toEqual([14, 5]);
+    }
+  });
+
+  it("What has the foot's colour down to the toe's end is the shoe's own", () => {
+    const shoe = opened(5, 10);
+    expect(new Set([...shoe.px].filter((v) => v >= 0))).toEqual(new Set([BLACK, TIGHTS]));
+    expect(shoe.h).toBe(10);
+  });
 });
