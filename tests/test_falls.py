@@ -52,6 +52,11 @@ def whole(fell: dict) -> dict:
     return {k: v for k, v in fell.items() if k != "lost"}
 
 
+def blow(fell: dict) -> dict:
+    """whole(), but for the share of the blow."""
+    return {k: v for k, v in whole(fell).items() if k != "share"}
+
+
 def changed(s, fid: str, **changes) -> None:
     """`fid`'s status with those changes, logged."""
     s.presenter.session.set_status(fid, {**status(s, fid), **changes})
@@ -83,20 +88,24 @@ def test_killed_standing_by_a_heavy_blow(tmp_path):
     """Scenario "Killed standing by a heavy blow": B, at 5,4, had 1 HP of 2; no turn's dead stand after it."""
     s = fight(tmp_path)
     changed(s, B, hp=1, max_hp=2)
-    assert struck(s, A, B) >= 2  # noqa: PLR2004  half of it and more
-    assert whole(status(s, B)["fell"]) == {"side": 1, "force": "heavy", "stood": True, "push": [1, 0], "room": ALL}
+    took = struck(s, A, B)
+    assert took >= 2  # noqa: PLR2004  half of it and more
+    fell = {"side": 1, "force": "heavy", "stood": True, "push": [1, 0], "room": ALL}
+    assert whole(status(s, B)["fell"]) == {**fell, "share": took / 2}
 
 
 def test_knocked_down_then_killed(tmp_path):
     """Scenario "Knocked down, then killed": A, west of B, lays them down; C, south-east, kills them lightly."""
     s = fight(tmp_path, c=(6, 5))
     knocked_down(s, A, B)
-    thrown = {"side": 1, "force": "normal", "stood": True, "push": [1, 0], "room": ALL, "at": [5, 4]}
-    assert status(s, B)["fell"] == thrown
+    thrown = status(s, B)["fell"]
+    assert blow(thrown) == {"side": 1, "force": "normal", "stood": True, "push": [1, 0], "room": ALL, "at": [5, 4]}
     changed(s, B, max_hp=100, hp=-50)
-    assert struck(s, C, B) < 15  # noqa: PLR2004  light: under 0.15 of 100
-    fell = {"side": 1, "force": "light", "stood": False, "push": [-1, -1], "room": ALL}
-    assert status(s, B)["fell"] == {**fell, "after": {k: thrown[k] for k in ("side", "force", "push", "room")}}
+    took = struck(s, C, B)
+    assert took < 15  # noqa: PLR2004  light: under 0.15 of 100
+    fell = {"side": 1, "force": "light", "stood": False, "push": [-1, -1], "room": ALL, "share": took / 100}
+    after = {k: thrown[k] for k in ("side", "force", "push", "room", "share")}
+    assert status(s, B)["fell"] == {**fell, "after": after} and thrown["share"] > 0
 
 
 def walled(rows: list[str], levels: tuple[list[str], ...] = ()) -> dict:
@@ -179,7 +188,7 @@ def test_saved_undone_and_replayed(tmp_path):
     struck(s, A, C)
     both = [status(s, f)["fell"] for f in (B, C)]
     left = {"side": -1, "force": "normal", "stood": True, "push": [-1, 0], "room": ALL, "at": [3, 4]}
-    assert [whole(f) for f in both] == [left, {"side": 1, "force": "heavy", "stood": True, "push": [1, 0], "room": ALL}]
+    assert [blow(f) for f in both] == [left, {"side": 1, "force": "heavy", "stood": True, "push": [1, 0], "room": ALL}]
     for again in (SS.open_session(session.folder), SS.replay(session.folder)):
         assert [again.state.fighters[f]["fell"] for f in (B, C)] == both
     killed(s, A, B)
@@ -223,11 +232,81 @@ def test_who_is_thrown():
     assert lying(down, down, other) == swept
     assert lying(down, {**down, "hp": 9}, other) == swept
     assert lying(down, {**down, "position": [6, 4]}, None) == {"side": 1}
+    asleep = {"asleep": True}
+    assert lying({}, asleep, other)["share"] == 0  # "Asleep with no damage"
     assert lying(down, {**down, "conditions": {}}, None) is None
     dead = {**down, "hp": -10, "position": None}
     assert lying(down, {**dead, "died_at": [5, 4]}, other)["after"]["push"] == [1, 0]
     assert "after" not in lying(down, {**dead, "died_at": [6, 4]}, other)  # thrown on by the blow
     assert "after" not in lying({**prone, "fell": {"side": 1}}, {**dead, "died_at": [5, 4]}, other)
+
+
+def test_the_share_of_a_blow():
+    """Scenarios "Killed standing by a heavy blow", "Knocked down, then killed" and "Passing out on the ground" by their
+    numbers: the share is of the blow that caused the state, whoever lay awake gets the later one's, and no other blow
+    changes it; a first fall from a save without one hands none on.
+    """
+    prone, out = {"conditions": {"prone": None}}, {"conditions": {"prone": None, "unconscious": None}}
+    actor = {"position": [4, 4]}
+    dead = {"hp": -10, "position": None, "died_at": [5, 4]}
+    heavy = {"side": 1, "force": "heavy", "stood": True, "push": [1, 0], "share": 0.5, "room": ALL}
+    assert lying({"hp": -5}, dead, actor) == heavy
+    first = lying({}, {**prone, "hp": 9}, actor)
+    assert first["share"] == 0.1  # noqa: PLR2004  a tenth of the 10
+    lay = {**prone, "hp": 9, "fell": first}
+    passed = lying(lay, {**out, "hp": 4, "fell": first}, actor)
+    assert passed == {**first, "share": 0.5}
+    beaten = {**out, "hp": 4, "fell": passed}
+    assert lying(beaten, {**beaten, "hp": 1}, actor) == passed
+    killed_so = lying(lay, {**dead, "hp": -10, "fell": first}, actor)
+    assert (killed_so["share"], killed_so["after"]["share"]) == (1.9, 0.1)
+    old = {k: v for k, v in first.items() if k != "share"}
+    assert "share" not in lying({**lay, "fell": old}, {**dead, "fell": old}, actor)["after"]
+
+
+def test_twitches_sent():
+    """Scenarios "The three states", "Killed as they lay", "Passing out" and "An older save" of "Twitches sent with the
+    map"; one asleep has a share of 0, and whoever isn't in `falls` nothing.
+    """
+    at = {"max_hp": 10, "hp": 5, "position": [1, 1]}
+
+    def fell(share: float | None, **more) -> dict:
+        own = {} if share is None else {"share": share}
+        return {"side": 1, "force": "heavy", "stood": True, "push": [1, 0], "room": ALL, **own, **more}
+
+    def lies(cond: str | None, share: float, **more) -> SimpleNamespace:
+        conditions = {cond: None} if cond else {}
+        return SimpleNamespace(status={**at, "conditions": conditions, "fell": fell(share, at=[1, 1]), **more})
+
+    def died(f: dict) -> SimpleNamespace:
+        return SimpleNamespace(status={"max_hp": 10, "hp": -9, "conditions": {}, "died_at": [2, 3], "fell": f})
+
+    who = {
+        "killed": died(fell(0.8)),
+        "out": lies("unconscious", 0.35),
+        "prone": lies("prone", 0.1),
+        "asleep": lies(None, 0.4, asleep=True),
+        "careful": SimpleNamespace(status={**at, "conditions": {"prone": None}, "fell": {"side": 1}}),
+        "lay": died(fell(0.5, after=fell(0.1))),
+        "old": died(fell(None, after=fell(None) | {"force": "light"})),
+    }
+
+    def sent() -> tuple[dict, dict]:
+        falls = LY.falls_of(who, who, {"jointed": {"parts": {"scale": 2}}}, dict.fromkeys(who, "jointed"))
+        return falls, LY.twitches_of(falls, who)
+
+    falls, twitches = sent()
+    assert twitches == {
+        "killed": ("dead", 0.8),
+        "out": ("out", 0.35),
+        "prone": ("awake", 0.1),
+        "asleep": ("awake", 0),
+        "lay": ("dead", 0.5, 0.1),
+        "old": ("dead", 0.6, 0.1),
+    }
+    who["prone"] = lies("unconscious", 0.5)
+    again, now = sent()
+    assert again == falls and now["prone"] == ("out", 0.5)
 
 
 def test_who_is_in_falls():
@@ -276,11 +355,12 @@ def test_after_the_blow(tmp_path):
     s.frame()
     fp.dice = dice()
     assert act(s, "jab")
-    assert not any({"falls", "lying"} & set(op.get("f", {})) for op in ops_of(s.frame(), "map"))
+    assert not any({"falls", "lying", "twitches"} & set(op.get("f", {})) for op in ops_of(s.frame(), "map"))
     (last,) = [op["f"] for op in motion_end(s) if "falls" in op.get("f", {})]
     side, force, seed, *how = last["falls"][B]
     assert [e[2] for e in last["lying"]] == [B] and (side, force, how) == (1, "heavy", [[1, 0], True, ALL])
     assert map_node(s)["falls"] == {B: [side, force, seed, *how]}
+    assert last["twitches"] == map_node(s)["twitches"] == {B: ["dead", status(s, B)["fell"]["share"]]}
     again = SS.open_session(fp.session.folder).state.fighters[B]
     assert again["fell"] == status(s, B)["fell"] and FL.seed_of(B, again["died_at"]) == seed
 
@@ -451,6 +531,7 @@ def test_the_play_lays_the_body(tmp_path):
     (play,) = act(s, "jab")
     (rest,) = play["rest"]
     assert (rest["op"], rest["id"]) == ("set", "map") and B in rest["f"]["falls"]
+    assert rest["f"]["twitches"] == {B: ["out", status(s, B)["fell"]["share"]]}
     m = fp.maps["map"]
     assert m.motion_time == pytest.approx(m.duration + MS.MOTION_SLACK + MS.FALL_SLACK)
     assert len(play["focus"]) == len(play["frames"])
