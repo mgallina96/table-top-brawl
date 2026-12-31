@@ -55,6 +55,17 @@ jerk and a stir, the spine's nodes and limits, the shoulders') are those in the 
 - **Walls.** A movement whose furthest or last pose would take a joint past the room is halved until it fits, at most four times, else left out.
 - **What came off.** A lost part, and what hung from it, never moves; a body cut in half has no spine and no arms to move.
 
+## What changed in practice
+
+- **Walls.** Whether a movement fits is asked for the whole pose, at every widest and last moment of the joints it moves, with the solver's own gap to a solid cell (3 units). Where the
+  fall itself left a joint nearer, that is its bound.
+- **What came off a drifted body** starts where the drift had it (`castOf()` in `spine.ts`) and keeps that offset, or it would jump by the drift at the blow. It has no movement
+  of its own, as decided.
+- **The offsets are the page's, not the scene's** (`Twitches` in `twitch.ts`, lent to each scene as the hand is): they go on over the tactical view too.
+- **A body killed where it lay keeps the first fall's card place exactly** (`footOf()` in `scene.ts`): the solver's foot is a hair off the card's, over a unit at the hand-over.
+- **A body drawn from behind needed nothing.** Only one the hand moved is, and `dragpicture.ts` draws that from its own points, which start from the pose as drawn.
+- **A blow of more than the max HP** is sent as it is and counts as 100%.
+
 ## Risks / Trade-offs
 
 - [The hand takes a curved trunk the drag's solver has as two stiff halves] → it starts from the joints as drawn, and the

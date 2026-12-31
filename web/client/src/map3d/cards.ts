@@ -21,6 +21,7 @@ import type { Cell } from "../protocol";
 import { soilCard, type Box, type Mosaic } from "./cardsoil";
 import { digitOf } from "./inks";
 import { clothesOf, type Clothes, type Torn } from "./tears";
+import type { TwitchEntry } from "./twitch";
 import { Fall, FLOOR, type FallEntry, type LostEntry, type Parts } from "./ragdoll";
 
 export const LEAN = 20; // degrees a standing card leans back from upright (upright it looks squashed from up here)
@@ -76,6 +77,7 @@ export interface Card {
   tag: boolean; // a name tag over them in the side overlay (a body has none)
   stain: Stain | null; // their soil on the picture (map-3d-cards: the gore flag on, acting or not), or none
   fall: FallEntry | null; // one who goes limp, dead or downed (map-3d-ragdoll: bodies.ts draws it), or null: the card whole
+  twitch: TwitchEntry | null; // how that body moves by itself: no part of its looks, as another state is no other fall
   lost: LostEntry | null; // what came off that body (dismemberment), or nothing
   look: StainLook; // what they bleed
   torn: Torn | null; // what their rips did to their clothes (torn-clothes), or nothing
@@ -95,12 +97,12 @@ export function looksOf(c: Card): unknown[] {
 /** The cards of a node's fighters: the living (standing, or lying when `lying` has them), then the bodies (in
  * `lying`, not living). A fighter in `figures` is their icon over their footprint (a one-cell
  * humanoid's, in `upright`, as tall as a person); the others the person shape. `portraitOf` names their portraits,
- * `falls` how those with parts fell, `lost` what came off them.
+ * `falls` how those with parts fell, `lost` what came off them, `twitches` how they move by themselves.
  * `torn` says what their rips did to their clothes. `cells` (the node's cells) give a body its label and colour, and flag the actor (ACTOR: a living fighter's label
  * cell, or any cell of their figure's footprint). With `gore` on each card carries the fighter's soil
  * (bloodied.ts's figureStains(): the living's, a body's as they died; `light`, the floor's tone), the actor's
  * included (the flat map draws theirs clean, the 3D view doesn't), painted as `cover` has it. */
-export function cardsOf(living: LivingEntry[], lying: LyingEntry[], figures: FigureEntry[], cells: Cell[][] | CellAt, gore = false, light = false, upright: string[] = [], portraitOf: Record<string, string> = {}, falls: Record<string, FallEntry> = {}, lost: Record<string, LostEntry> = {}, cover?: Cover, torn: (key: string) => Torn | null = () => null): Card[] {
+export function cardsOf(living: LivingEntry[], lying: LyingEntry[], figures: FigureEntry[], cells: Cell[][] | CellAt, gore = false, light = false, upright: string[] = [], portraitOf: Record<string, string> = {}, falls: Record<string, FallEntry> = {}, lost: Record<string, LostEntry> = {}, cover?: Cover, torn: (key: string) => Torn | null = () => null, twitches: Record<string, TwitchEntry> = {}): Card[] {
   const at: CellAt = typeof cells === "function" ? cells : (c, r) => cells[r]?.[c];
   const figs = new Map(figures.map((f) => [f[3], f]));
   const down = new Map(lying.map((e) => [e[2], e]));
@@ -131,6 +133,7 @@ export function cardsOf(living: LivingEntry[], lying: LyingEntry[], figures: Fig
       tag: alive,
       stain: soil ? { ...soil, cover } : null,
       fall: (fell && falls[key]) || null,
+      twitch: (fell && twitches[key]) || null,
       lost: (!alive && lost[key]) || null,
       look: lookOf(fell?.[5] ?? looks.get(key)),
       torn: portraitOf[key] ? torn(key) : null,

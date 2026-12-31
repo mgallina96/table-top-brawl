@@ -3,8 +3,10 @@
 `recorded()` keeps it after each turn; the session calls it where it writes the turn's marks, so a replay writes the
 same. Its `side` is there from when a fighter starts lying until they get up: every screen that turns a lying fighter
 takes it. A death adds `force`, `stood`, `push` and `room`: the web client works the fall in 3D out of them
-(`fights.present.map.layers`' `falls`). So does being downed alive, with `at`, the cell it was on: those go, all but
-the side, once they are elsewhere, and the fighter lies on their cell as if never thrown. Killed while they still lie as
+(`fights.present.map.layers`' `falls`); and `share`, how much of their max HP the turn took: the body twitches the more
+for it (`twitches`, there). So does being downed alive, with `at`, the cell it was on: those go, all but
+the side, once they are elsewhere, and the fighter lies on their cell as if never thrown. One who lay awake and then
+goes down for good gets that turn's `share`, the rest as it was. Killed while they still lie as
 thrown, their death has that fall too (`after`): the body goes on from the pose it lay in. A kill
 far past death (dismemberment) adds `lost`, what came off the body (lost_to()), whatever the gore flags. No rule and
 no AI decision reads any of it.
@@ -149,6 +151,16 @@ def recorded(
     return after
 
 
+def _share(old: Mapping, new: Mapping) -> float:
+    """The share of their max HP a turn took from a fighter (0: none)."""
+    return max(0, round((old["hp"] - new["hp"]) / new["max_hp"], 4))
+
+
+def is_limp(status: Mapping) -> bool:
+    """Whether a fighter went down for good: down or unconscious."""
+    return any(c in status["conditions"] for c in LIMP)
+
+
 def _fell(old: Mapping | None, new: Mapping, actor: Mapping | None, grid: dict | None) -> dict | None:
     """A fighter's `fell` after a turn that took them from `old` to `new`; `actor`: who acted (None: no one else)."""
     if not is_down(new):
@@ -162,15 +174,19 @@ def _fell(old: Mapping | None, new: Mapping, actor: Mapping | None, grid: dict |
         fresh = old is not None and not is_down(old) and actor is not None
         side = side_of(column_of(new), column_of(actor)) if fresh else RIGHT
     if not dead and not _thrown(old, new, actor):
-        return had if had and lies_thrown(new) else {"side": side}
+        if not (had and lies_thrown(new)):
+            return {"side": side}
+        passed_out = old is not None and is_down(old) and not is_limp(old) and is_limp(new)
+        return {**had, "share": _share(old, new)} if passed_out else had
     force = force_of((old["hp"] - new["hp"]) / new["max_hp"])
     cell = _cell(new)
     fell = {"side": side, "force": force, "stood": not is_down(old), "push": push_of(new, actor)}
     fell["room"] = room_of(cell, grid)
+    fell["share"] = _share(old, new)
     if not dead:
         fell["at"] = [int(v) for v in cell]
     elif cell and lies_thrown(old) and list(cell) == list(old["position"]):
-        fell["after"] = {k: old["fell"][k] for k in ("side", "force", "push", "room")}
+        fell["after"] = {k: old["fell"][k] for k in ("side", "force", "push", "room", "share") if k in old["fell"]}
     return fell
 
 
@@ -181,7 +197,7 @@ def _thrown(old: Mapping | None, new: Mapping, actor: Mapping | None) -> bool:
     """
     if old is None or is_down(old) or not new.get("position"):
         return False
-    return actor is not None or bool(new.get("asleep")) or any(c in new["conditions"] for c in LIMP)
+    return actor is not None or bool(new.get("asleep")) or is_limp(new)
 
 
 def lies_thrown(status: Mapping) -> bool:

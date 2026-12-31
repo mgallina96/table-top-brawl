@@ -55,7 +55,7 @@ import { Lying } from "../lying";
 import { drawPaths } from "../paths";
 import type { Cell, CellPatch, PlayFrame } from "../protocol";
 import { POOL_PX } from "../onepool";
-import { Body, cutOf, fallAt, wornCut, type Picture } from "./bodies";
+import { Body, cutOf, fallAt, fallOf, wornCut, type Cut, type Picture } from "./bodies";
 import { Bloody, ownBlood, rawEnds } from "./smears";
 import { SIDE } from "./bleeding";
 import { BORDER_PX, borderCanvas, cardCanvas, cardSide, cardsOf, inkAt, LEAN, looksOf, PERSON_CELLS, PORTRAIT_PX, RIM_PX, type Card, type Portrait } from "./cards";
@@ -68,10 +68,11 @@ import { FLOOR_DPR_STACKED, GHOST, SILHOUETTE, STACKED, STOREY, Turn, cellSet, d
 import { LooseShoe } from "./loose";
 import { cardAt, flashAt, lungeAt, motionOn, type CardMotion, type Place } from "./moves";
 import { groundAt } from "./grab";
-import { CELL, FallClock, FLOOR, partsOff } from "./ragdoll";
+import { CELL, FallClock, FLOOR, FOOT, partsOff } from "./ragdoll";
 import { FEET, Fit, flightOf, settled, Shoes } from "./shoes";
 import type { Solids } from "./solids";
 import { clothesOf, goneOf, knockedOff, SLIP, type Clothes, type Torn } from "./tears";
+import { Twitches, type Twitch } from "./twitch";
 import { MAX_VFX } from "./vfx/arc";
 import type { Rising } from "./vfx/shots";
 import { FOV, TILT, Transition, foldAt, poseAt, type Fold, type Layout, type Pose, type Toward } from "./morph";
@@ -268,6 +269,8 @@ export class Scene3D implements Stage {
   motionTime: (now: number) => number | null = () => null;
   /** The grab mode's hand (map-3d-drag): the map's, which outlives the scene. */
   hand = new Hand();
+  /** What the bodies do by themselves (map-3d-ragdoll): the map's, as the hand is. */
+  twitches = new Twitches();
   private rooms = new WeakMap<Solids, Map<number, Room>>(); // what stands on a level, by the cell's side in a body's units
   private loose = new Map<string, LooseShoe>(); // the shoes that came off (torn-clothes), by the fighter's key and the foot
   private mouse: [number, number] = [0, 0]; // while a body is held, on the canvas (CSS pixels)
@@ -531,6 +534,7 @@ export class Scene3D implements Stage {
     const inView = (c: number, r: number) => c >= c0 && r >= r0 && c < c0 + cw && r < r0 + rh;
     this.lying.update(all.flatMap((d) => [...d.lying, ...d.covered]), all.flatMap((d) => d.living), performance.now(), inView);
     const alive = all.flatMap((d) => d.living).filter((e) => inView(e[0], e[1]) && e[2] !== undefined);
+    if (all.length === this.storeys.length) this.twitches.keep(new Set(all.flatMap((d) => Object.keys(d.falls))));
     this.falling.update(all.flatMap((d) => Object.entries(d.falls)), alive.map((e) => e[2]!), performance.now());
     this.setCards();
     this.setCallouts();
@@ -678,6 +682,8 @@ export class Scene3D implements Stage {
       this.setLabels();
     }
     everyone.forEach(({ z }, i) => (this.standing[i].z = z));
+    for (const { card, fallen } of this.standing) if (card.twitch) fallen?.own?.turn(card.twitch);
+    this.sayTwitches();
     this.setDragged();
     this.setLoose(stood);
     this.canvas.dataset.cards = cards.map((c) => [c.key, c.w.toFixed(2), c.h.toFixed(2), c.lying ? 1 : 0, c.tag ? c.label : ""].join(":")).join(";");
@@ -696,7 +702,7 @@ export class Scene3D implements Stage {
   private cardsNow(): { card: Card; z: number }[] {
     const out: { card: Card; z: number }[] = [];
     for (const { data: d, grid, z } of this.storeys)
-      if (d) for (const card of cardsOf(d.living, [...d.lying, ...d.covered], d.figures, (c, r) => grid.at(c, r), d.gore, !!d.wet?.light, d.upright, d.portraitOf, d.falls, d.lost, [d.mostCovered, d.spareFace], (key) => this.tornOf(key, d))) out.push({ card, z }); // the cells as patched
+      if (d) for (const card of cardsOf(d.living, [...d.lying, ...d.covered], d.figures, (c, r) => grid.at(c, r), d.gore, !!d.wet?.light, d.upright, d.portraitOf, d.falls, d.lost, [d.mostCovered, d.spareFace], (key) => this.tornOf(key, d), d.twitches)) out.push({ card, z }); // the cells as patched
     if (!this.leveled) return out;
     // one card a fighter, on whichever level they live
     const alive = new Set(out.filter((c) => c.card.tag).map((c) => c.card.key));
@@ -804,8 +810,8 @@ export class Scene3D implements Stage {
     const whole = card.fall ? cutOf(portrait) : null;
     const clothes = clothesOf(portrait, card.torn, card.key, card.look);
     const cut = whole && wornCut(whole, clothes);
-    const fallen = cut ? new Body(cut, card.fall!, card.key, card.stain, make, d.sideOverlay, card.lost, card.look) : null;
-    fallen?.draw(this.falling.since(card.key, performance.now()));
+    const fallen = cut ? new Body(cut, card.fall!, card.key, card.stain, make, d.sideOverlay, card.lost, card.look, this.ownOf(card, cut)) : null;
+    fallen?.draw(this.falling.since(card.key, performance.now()), performance.now());
     const picture = fallen?.canvas ?? cardCanvas(card, d.icons, make, d.portraits, clothes);
     const [cx, cz] = [card.cell[0] + card.size / 2, card.cell[1] + card.size / 2];
     const px = card.w / (portrait ? cardSide(portrait) : picture.width); // a pixel of the picture, in cells
@@ -854,6 +860,13 @@ export class Scene3D implements Stage {
     });
     this.scene.add(body);
     return { card, z: 0, clothes, fallen, border, pieces, dragged: [], shades: [], line: null, ghost: false, hidden: false, looks, body, mesh, picture, feet, marker, tag, topStand, top: topStand.clone(), litAt: `${cx},${cz}` };
+  }
+
+  /** What the body of `card` does by itself: what it did, when this is its card made again. */
+  private ownOf({ key, fall, lost, twitch }: Card, cut: Cut): Twitch | null {
+    if (!fall || !twitch) return null;
+    const now = performance.now();
+    return this.twitches.of(key, fall, lost, (whole) => fallOf(cut, fall, whole ? null : lost), twitch, this.falling.since(key, now), now);
   }
 
   /** `s` kept, its border in the colour its card has now (a body's looks leave it out: looksOf()). */
@@ -1037,7 +1050,7 @@ export class Scene3D implements Stage {
    * cell's. The tactical transition lays it flat sooner. What came off lies on the same plane, each piece's own card
    * where its canvas is. `under`: how many bodies lie over it, where they cross. */
   private collapse(s: Standing, body: Body, now: number, under: number): void {
-    if (!body.still && body.draw(this.falling.since(s.card.key, now)))
+    if (!body.still && body.draw(this.falling.since(s.card.key, now), now))
       for (const m of [s.border, ...meshesOf(s), ...s.pieces.map((p) => p.border)]) if (m) ((m.material as THREE.ShaderMaterial).uniforms.map.value as THREE.Texture).needsUpdate = true;
     const flat = Math.max(body.tip, this.fold.e);
     const px = s.card.w / cardSide(body.whole.portrait);
@@ -1056,9 +1069,33 @@ export class Scene3D implements Stage {
     });
   }
 
-  /** How far south of its cell's middle a body's card has its foot. */
+  /** A display frame of what the bodies at rest do by themselves (map-3d-ragdoll): of those whose picture changes, on a level
+   * that is drawn and not in the hand, the one that waited longest drawn; whether there was one. */
+  private stepTwitches(now: number): boolean {
+    let [first, since]: [Standing | null, number] = [null, Infinity];
+    for (const s of this.standing) {
+      const own = s.fallen?.own;
+      const on = this.storeys[s.z]?.drawn;
+      if (!own || s.fallen!.limp || !on || on.resting || s.dragged.some((d) => d.thing.piece < 0)) continue;
+      const due = own.due(now);
+      if (due !== null && due < since) [first, since] = [s, due];
+    }
+    if (!first) return false;
+    first.fallen!.stir(now);
+    for (const m of [first.mesh, first.border]) if (m) ((m.material as THREE.ShaderMaterial).uniforms.map.value as THREE.Texture).needsUpdate = true;
+    this.sayTwitches();
+    return true;
+  }
+
+  private sayTwitches(): void {
+    this.canvas.dataset.twitches = this.standing.flatMap((s) => (s.fallen?.own ? [`${s.card.key},${s.fallen.own.pictures}`] : [])).join(";");
+  }
+
+  /** How far south of its cell's middle a body's card has its foot. One killed as an earlier fall left them lies where that one's
+   * card has it: the solver's own foot is a hair off the card's. */
   private footOf(s: Standing, body: Body): number {
     const px = s.card.w / cardSide(body.whole.portrait);
+    if (body.lay !== null && body.entry[6]) return body.lay * px + FOOT_AHEAD * s.card.size - FOOT * body.unit * px;
     return body.lay === null ? FOOT_AHEAD * s.card.size + body.carry * px : (body.lay + RIM_PX) * px;
   }
 
@@ -1552,6 +1589,7 @@ export class Scene3D implements Stage {
     moved = this.stepLevels(now) || moved;
     moved = this.stepDragged(now) || moved;
     moved = this.stepLoose(now) || moved;
+    moved = this.stepTwitches(now) || moved;
     // map-3d-motion: the cards while a motion plays (and once at its end), a turn; then the effects (map-3d-vfx)
     const t = this.motionTime(now);
     const turning = this.lying.moving(now) || this.standing.some((s) => s.fallen && !s.fallen.still);
@@ -1708,7 +1746,7 @@ export class Scene3D implements Stage {
     return true;
   }
 
-  /** A body that was never moved, or a piece of it, as the solver takes it: lying where the card shows it. */
+  /** A body that was never moved, or a piece of it, as the solver takes it: lying where and as the card shows it. */
   private lying3d(s: Standing, body: Body, piece: number): Thing | null {
     const { key, cell, size, w } = s.card;
     const px = w / cardSide(body.whole.portrait);
@@ -1719,7 +1757,7 @@ export class Scene3D implements Stage {
     const loose = piece < 0 ? null : fall.loose[piece];
     // where the card's plane has the fall's zero: collapse()'s place, flat, with the foot a rim over its lower edge
     const from: [number, number] = [(cell[0] + size / 2) / unit, (cell[1] + size / 2 + this.footOf(s, body) - RIM_PX * px) / unit - FLOOR];
-    const rag = new Rag(fall, from, room, loose, this.lift([cell[0], cell[1], s.z]) / unit);
+    const rag = new Rag(fall, from, room, loose, this.lift([cell[0], cell[1], s.z]) / unit, body.shown ?? fall);
     const own = loose ? `${key}/${loose.root}` : key;
     const blood = this.bloodOf(s, body, rag, unit, own);
     const { shoes: worn, layers } = body.whole.portrait.parts!;

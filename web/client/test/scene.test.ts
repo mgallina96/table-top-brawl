@@ -11,6 +11,9 @@ import { BODY_Y, Scene3D, type SceneData } from "../src/map3d/scene";
 import { inkAt, type Portrait } from "../src/map3d/cards";
 import { cause } from "../src/map3d/hand";
 import type { FallEntry, LostEntry } from "../src/map3d/ragdoll";
+import type { Bent } from "../src/map3d/spine";
+import type { TwitchEntry } from "../src/map3d/twitch";
+import { FallWait } from "../src/follow";
 import type { Cell, CellPatch } from "../src/protocol";
 import jointed from "../../../tests/fixtures/data/portraits/jointed.json";
 
@@ -27,7 +30,7 @@ const fighter = (x: number, y: number, key: string): LivingEntry => [x, y, key, 
 function node(over: Partial<SceneData> = {}): SceneData {
   return {
     cells: rows(), floor: rows(), solids: { at: [0, 0], shapes: [], cells: Array.from({ length: ROWS }, () => Array(COLS).fill(0)) },
-    living: [fighter(2, 2, "a"), fighter(8, 5, "b")], calls: [], upright: [], lying: [], covered: [], figures: [], icons: {}, portraits: {}, portraitOf: {}, falls: {}, lost: {}, light: null, fog: null,
+    living: [fighter(2, 2, "a"), fighter(8, 5, "b")], calls: [], upright: [], lying: [], covered: [], figures: [], icons: {}, portraits: {}, portraitOf: {}, falls: {}, lost: {}, twitches: {}, light: null, fog: null,
     ground: [], markStyle: { opacity: 1, blood: "#8a1f1f", scorch: "#111111" }, freshFrom: 0, round: 1, raised: [], liquid: null, wet: null, spills: null,
     paths: [], pathColours: undefined, flames: [], cold: [], gore: false, overkill: false, mostCovered: 0.35, spareFace: 0.6, sideOverlay: false, bg: "#000000", ...over,
   };
@@ -459,6 +462,230 @@ describe("a body in parts (map-3d-ragdoll)", () => {
       expect((m.x - was.x) * push[0] + (m.z - was.z) * push[1]).toBeGreaterThan(0.1);
       expect([falls(), turn()]).toEqual(["a,rest", 1]);
     }
+  });
+
+  describe("what it does by itself", () => {
+    const UNIT = 1.45 / 100; // a card is 96 rows of the portrait and its rim wide
+    type Fallen = { fallen: { shown: Bent } };
+    const how = (...a: TwitchEntry) => ({ twitches: { a } });
+    const pictures = () => Number(scene.canvas.dataset.twitches!.split(";").find((e) => e.startsWith("a,"))?.split(",")[1]);
+    /** Where the joints are drawn, in cells of the map. */
+    const joints = (key = "a") => {
+      const s = card(key);
+      const { points } = (s as unknown as Fallen).fallen.shown;
+      const unit = UNIT;
+      return Object.fromEntries(Object.entries(points).map(([k, q]) => [k, [q.x * unit, s.mesh.position.z + (q.y - 96) * unit]]));
+    };
+    const furthest = (a: Record<string, number[]>, b: Record<string, number[]>) => Math.max(...Object.keys(a).map((k) => Math.hypot(a[k][0] - b[k][0], a[k][1] - b[k][1]))) / UNIT;
+    /** `s` seconds of display frames. */
+    const pass = (s: number, ms = 16) => {
+      for (let t = 0; t < s * 1000; t += ms) tick(ms);
+    };
+
+    it('Scenarios "Idle between twitches" and "A knockdown": it renders while a twitch lasts, at most 12 times a second, and not between two', () => {
+      shown(alive());
+      scene.set({ ...downed(STOOD), ...how("out", 0.8) });
+      followed();
+      pass(0.2);
+      const [first, drawnAt]: [number, number[]] = [look(), []];
+      for (let i = 0, was = scene.renders; i < 1000; i++) {
+        const [before, shots] = [look(), pictures()];
+        tick(16);
+        if (scene.renders > was) drawnAt.push(now);
+        expect(scene.renders - was).toBe(pictures() - shots); // a render for a picture, and for nothing else
+        if (pictures() === shots) expect(look()).toBe(before);
+        was = scene.renders;
+      }
+      expect(look()).not.toBe(first);
+      expect(drawnAt.length).toBeGreaterThan(12);
+      expect(drawnAt.length).toBeLessThan(16 * 12 * 0.6); // over 16 s: still for much of it
+      const second = drawnAt.map((t) => drawnAt.filter((u) => u >= t && u < t + 1000).length);
+      expect(Math.max(...second)).toBeLessThanOrEqual(13);
+      expect([falls(), turn(), scene.fallsNow]).toEqual(["a,rest", 1, false]);
+    });
+
+    it('Scenario "The turn goes on": the wait ends once the body has lain for its moment, though it twitches', () => {
+      shown(alive());
+      const wait = new FallWait(() => scene.fallsNow);
+      scene.set({ ...downed(STOOD), ...how("dead", 1) });
+      const start = now;
+      let rest = 0;
+      for (tick(); wait.waits(now) && now - start < 6000; tick()) if (!rest && falls() === "a,rest") rest = now;
+      expect(rest).toBeGreaterThan(0);
+      expect(now - rest).toBeLessThan(800);
+      const had = pictures();
+      expect(had).toBeGreaterThan(0);
+      pass(1);
+      expect(pictures()).toBeGreaterThan(had);
+    });
+
+    it('Scenario "A death seen": its last twitches, then the picture never changes; "Opened again": that one at once', () => {
+      shown(alive());
+      const over = how("dead", 0.8);
+      scene.set(dead(STOOD, over));
+      followed();
+      const fallen = look();
+      pass(6);
+      const [rest, renders] = [look(), scene.renders];
+      expect(rest).not.toBe(fallen);
+      pass(4, 50);
+      expect([look(), scene.renders]).toEqual([rest, renders]);
+      const first = scene;
+      scene = new Scene3D(canvas(600, 400), first.renderer, METRICS);
+      scene.resize(600, 400, 1);
+      scene.see({ cam: [0, 0, COLS, ROWS], flat: [0, 0, COLS, ROWS], zoom: 1 });
+      scene.set(dead(STOOD, over));
+      expect([falls(), look(), pictures()]).toEqual(["a,rest", rest, 0]);
+      const seen = scene.renders;
+      tick();
+      pass(4, 50);
+      expect([look(), scene.renders - seen]).toEqual([rest, 1]);
+      first.dispose();
+    });
+
+    it("The tactical view meanwhile: a scene made again, given the page's, goes on from the pose it had", () => {
+      shown(alive());
+      const over = how("out", 0.8);
+      scene.set({ ...downed(STOOD), ...over });
+      followed();
+      pass(20, 50);
+      const was = joints();
+      const first = scene;
+      scene = new Scene3D(canvas(600, 400), first.renderer, METRICS);
+      scene.twitches = first.twitches;
+      scene.resize(600, 400, 1);
+      scene.see({ cam: [0, 0, COLS, ROWS], flat: [0, 0, COLS, ROWS], zoom: 1 });
+      scene.set({ ...downed(STOOD), ...over });
+      expect(furthest(was, joints())).toBeLessThan(1e-6);
+      first.dispose();
+    });
+
+    it('Scenarios "Killed after a minute on the ground" and "Hit while down": the pose stays, then goes on from where it was', () => {
+      shown(alive());
+      scene.set({ ...downed(STOOD), ...how("out", 0.5) });
+      followed();
+      const fell = joints();
+      pass(60, 50);
+      const was = joints();
+      expect(furthest(fell, was)).toBeGreaterThan(5);
+      const hurt: SceneData["living"] = [[5, 4, "a", { blood: 3 }, undefined, "#7fb2ff", "A"], fighter(9, 6, "b")];
+      const [clean, moved] = [colours(), look()];
+      scene.set({ ...downed(STOOD), ...how("out", 0.5), gore: true, living: hurt, lying: down({ blood: 3 }) });
+      expect([look(), falls()]).toEqual([moved, "a,rest"]);
+      expect(furthest(was, joints())).toBeLessThan(1e-6);
+      expect(colours()).not.toBe(clean);
+      scene.set(dead([1, "heavy", 7, [1, 0], false, [3, 3, 3, 3], STOOD], how("dead", 0.8, 0.5)));
+      expect([falls(), turn()]).toEqual(["a,running", 1]);
+      expect(furthest(was, joints())).toBeLessThan(1);
+      followed();
+      pass(6);
+      expect(furthest(was, joints())).toBeGreaterThan(5);
+      const [rest, renders] = [look(), scene.renders];
+      pass(2, 50);
+      expect([look(), scene.renders]).toEqual([rest, renders]);
+    });
+
+    it('Scenario "Passing out": another state and share, and they don\'t fall again', () => {
+      shown(alive());
+      scene.set({ ...downed(STOOD), ...how("awake", 0.1) });
+      followed();
+      pass(10, 50);
+      const [was, stand] = [joints(), vi.spyOn(Scene3D.prototype as unknown as { stand: () => unknown }, "stand")];
+      scene.set({ ...downed(STOOD), ...how("out", 0.6) });
+      expect(stand).not.toHaveBeenCalled();
+      expect([falls(), furthest(was, joints())]).toEqual(["a,rest", 0]);
+      tick();
+      expect(falls()).toBe("a,rest");
+      pass(8, 50);
+      expect(furthest(was, joints())).toBeGreaterThan(3);
+    });
+
+    it('Scenario "Only lying down": one not in `falls`, or with no parts, never moves', () => {
+      shown(alive());
+      const { parts: _, ...whole } = portraits.jointed;
+      for (const d of [{ ...downed(null), ...how("awake", 1) }, { ...downed(STOOD), ...how("awake", 1), portraits: { jointed: whole } }]) {
+        scene.set(d);
+        pass(1);
+        const [was, renders] = [look(), scene.renders];
+        pass(10, 50);
+        expect([look(), scene.renders, scene.canvas.dataset.twitches]).toEqual([was, renders, ""]);
+      }
+    });
+
+    it('Scenario "Several at once": no frame draws two, and each goes on; none on a level that isn\'t drawn', () => {
+      const keys = ["a", "b", "c", "d"];
+      const all = (over: Partial<SceneData>) => node({ portraits, portraitOf: Object.fromEntries(keys.map((k) => [k, "jointed"])), living: keys.map((k, i) => fighter(2 + 2 * i, 4, k)), ...over });
+      const each = <T,>(v: (i: number) => T) => Object.fromEntries(keys.map((k, i) => [k, v(i)]));
+      shown(all({}));
+      const fallen = all({ lying: keys.map((k, i) => [2 + 2 * i, 4, k, 1]), falls: each((i): FallEntry => [1, "heavy", i, [1, 0], true, [3, 3, 3, 3]]), twitches: each((): TwitchEntry => ["out", 1]) });
+      scene.set(fallen);
+      pass(4);
+      const counts = () => scene.canvas.dataset.twitches!.split(";").map((e) => Number(e.split(",")[1]));
+      const before = counts();
+      let busy = 0;
+      for (let i = 0; i < 1200; i++) {
+        const was = counts();
+        tick(16);
+        const drew = counts().reduce((n, v, k) => n + v - was[k], 0);
+        expect(drew).toBeLessThanOrEqual(1);
+        busy += drew;
+      }
+      counts().forEach((n, i) => expect(n - before[i]).toBeGreaterThan(12));
+      expect(busy).toBeGreaterThan(100);
+      const level = scene["level"];
+      vi.spyOn(level, "resting", "get").mockReturnValue(true);
+      const off = counts();
+      for (let i = 0; i < 300; i++) scene["stepTwitches"]((now += 16));
+      expect(counts()).toEqual(off);
+    });
+
+    const grabbed = () => {
+      const at = middle(card()).project(scene["camera"]);
+      return scene.grab(((at.x + 1) / 2) * 600, ((1 - at.y) / 2) * 400, false);
+    };
+    const body3 = () => {
+      const { rag, unit } = scene.hand.of("a")[0];
+      return Object.fromEntries(rag.pts.map((q) => [q.key, [q.x * unit - 5.5, q.z * unit - 4.5]]));
+    };
+
+    it('Scenario "Taken after its twitches": from the joints as drawn, and at the first step within 3 units of them', () => {
+      shown(alive());
+      scene.set(dead(STOOD, how("dead", 1)));
+      followed();
+      const fell = joints();
+      pass(8);
+      const was = joints();
+      expect(furthest(fell, was)).toBeGreaterThan(5);
+      expect(grabbed()).toBe(true);
+      const { rag } = scene.hand.of("a")[0];
+      const same = () => {
+        const got = body3();
+        const both = Object.fromEntries(Object.keys(was).filter((k) => got[k]).map((k) => [k, got[k]]));
+        // the plane of the card has its foot a rim over its edge: the same for every joint
+        const off = [0, 1].map((i) => both.pelvis[i] - was.pelvis[i]);
+        expect(Math.hypot(...off)).toBeLessThan(0.05);
+        return furthest(both, Object.fromEntries(Object.entries(was).map(([k, p]) => [k, [p[0] + off[0], p[1] + off[1]]])));
+      };
+      expect(same()).toBeLessThan(1e-6);
+      rag.step();
+      expect(same()).toBeLessThan(3);
+    });
+
+    it('Scenario "Taken while it twitches": the hand and its own fall alone move it, and it rests in that pose', () => {
+      shown(alive());
+      scene.set(dead(STOOD, how("dead", 1)));
+      followed();
+      pass(1);
+      const had = pictures();
+      expect(had).toBeGreaterThan(0);
+      expect(grabbed()).toBe(true);
+      scene.hand.release();
+      pass(6);
+      const [rest, renders] = [body3(), scene.renders];
+      expect(scene.canvas.dataset.dragged).toContain("rest");
+      pass(4, 50);
+      expect([body3(), scene.renders, pictures()]).toEqual([rest, renders, had]);
+    });
   });
 
   describe("with parts lost (dismemberment)", () => {

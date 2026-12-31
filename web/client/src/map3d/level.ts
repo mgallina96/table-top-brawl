@@ -42,6 +42,7 @@ import { buildSolids, type Quad, type Solids } from "./solids";
 import type { LevelSmears } from "./smears";
 import { builtSides, cornerU, placeStains, sideKey, smearStains, StainAtlas, type BuiltSide } from "./stains";
 import type { Rip } from "./tears";
+import type { TwitchEntry } from "./twitch";
 import { KIND_NAMES, MAX_VFX, Pieces, SPECK } from "./vfx/arc";
 import { CRACK_HEIGHT, CRACK_SIZE } from "./vfx/dust";
 import { VfxMeshes } from "./vfx/draw";
@@ -82,6 +83,7 @@ export interface SceneData {
   portraits: Record<string, Portrait>;
   portraitOf: Record<string, string>; // {fighter key: the name of theirs in `portraits`}
   falls: Record<string, FallEntry>; // {fighter key: how they fell}: the bodies that go limp (map-3d-ragdoll)
+  twitches: Record<string, TwitchEntry>; // {fighter key: how the body moves by itself}, of those in `falls`
   lost: Record<string, LostEntry>; // {fighter key: what came off}, of those in `falls` (dismemberment)
   rips: Record<string, Rip[]>; // {fighter key: what tore their clothes}, of those whose portrait has layers (torn-clothes)
   tearing: number; // settings.json's `tearing` and `shoes_slip`

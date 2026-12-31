@@ -901,6 +901,19 @@ remembered in the data root's `settings.json`). Its shape, and why:
 - **One downed alive goes limp the same way**, but stays in `living`: their tag and clicks are their cell's, the hand can't
   take them, and out of `falls` their card is drawn whole on their cell, on the lying clock that ran beside the fall. The fall's clock (`ragdoll.ts`)
   keeps a start per entry, not per fighter, or a death right after would be drawn at rest at once.
+- **The downed twitch and the dead soon stop (twitching-bodies): a layer over the fall, never in its solver.** `twitch.ts` works out offsets of
+  the joints from the resting pose and `spine.ts` bends the pose by them, with a spine and shoulders the solver doesn't have: in the
+  solver they would have changed every approved fall. The numbers were tuned with the user on the change's prototype.
+  - The state and the share are sent beside the entry (`twitches`). Pitfall: in it, passing out would be another fall, and they would
+    drop again; in a card's looks, it would be built again.
+  - A body that twitches is at rest: `still`, `limp` and `dataset.falls` don't know of it, or the turn and the camera would wait for ever.
+    So the scene is not idle with someone downed: a browser test waits on `falls`, never for `renders` to stop.
+  - The movements depend on all those before them, so time only goes forward, in whole pictures. The page keeps them (`Twitches`, lent to each scene as
+    the hand is), and a kill goes on from the pose as drawn. A reload loses a living one's drift, and a kill's with it; the dead's end is
+    worked out again.
+  - A part cut off a drifted body keeps the place it had (castOf()), or it would jump at the blow.
+  - The torso needs a net of its own (12 x 6): a garment's is too coarse to curve. A straight one is read as any part, so with no bend
+    the picture is the fall's to the pixel.
 - **Killed as they lay thrown, the second fall works out the first** (`after`, the entry's last): it starts from the first's end, its
   points moved to a flat card's plane, and keeps its nets, so nothing jumps and a reload ends alike. Their stains are painted on the first
   fall's figure, or they would change at the death. Such a body's canvas is larger: it may be thrown twice.
@@ -1084,7 +1097,7 @@ three places; empty at rest), `sheet` (the tactical sheet's characters and lines
 end pose (the 3D canvas opaque) until set false; map-3d-cards': `soil`
 (`key=stainKey` of each soiled card), `chest` (`key=label` printed), `actor` (the marked card's key), `rings` (the
 cards whose side ring shows), `borders` (the portraits bordered in the side overlay); map-3d-ragdoll's: `falls` (`key,running` or `key,rest` of each
-body in parts); dismemberment's: `lost` (`key=part,part` of each body with a piece off); map-3d-drag's: `dragged` (`key:x,y,z,held`, `moving` or `rest`, then `front` or `back`, the side it shows, of each body the hand moved, its middle in cells over its level's floor; a piece's key is `key/part`); map-3d-smears': `smears` (`floor,tops,sides`: how many cells of the level shown hold some of what the dragged bodies laid) and `wiped` (cells whose pools they wiped or pushed blood on), neither said before the first; torn-clothes': `torn` (`key=front|back` of each card whose clothes tear: the share of each garment that is gone, outermost first) and `shoes`
+body in parts) and `twitches` (`key,pictures`: how many its own movements drew); dismemberment's: `lost` (`key=part,part` of each body with a piece off); map-3d-drag's: `dragged` (`key:x,y,z,held`, `moving` or `rest`, then `front` or `back`, the side it shows, of each body the hand moved, its middle in cells over its level's floor; a piece's key is `key/part`); map-3d-smears': `smears` (`floor,tops,sides`: how many cells of the level shown hold some of what the dragged bodies laid) and `wiped` (cells whose pools they wiped or pushed blood on), neither said before the first; torn-clothes': `torn` (`key=front|back` of each card whose clothes tear: the share of each garment that is gone, outermost first) and `shoes`
 (`key/left@level:x,y,z,rest` or `flying` of each loose one); map-3d-wall-stains': `stains` (`sides,slots`), `stainSides` (`x,z,face:count`, sorted),
 `stainUploads` (stain texture sends), `covers` (`col,row=stainKey` of each stained cover top), `calls` (the last
 render's draw calls); and on the flat map's

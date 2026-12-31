@@ -221,7 +221,13 @@ killed on the ground they are jolted where they lie. The body stays as it fell, 
 swings and folds with it. Wherever it lies, it still counts on the cell they died on, and a click on it is a click on
 that cell, unless a living fighter is under the mouse too (you can [drag it about](#dragging-the-fallen), too). A fighter knocked down alive
 goes limp too, thrown the same way, but only to look at: they are still on their own cell, and are drawn there again when they
-are moved or get up. Hurt again they stay as they fell, and a blow that kills them throws them on from there. The others lie flat as they are. A body keeps the dirt it
+are moved or get up. Hurt again they stay as they fell, and a blow that kills them throws them on from there.
+You can tell who is down from who is dead by how they move. One out cold, or down for good, twitches every few seconds: a limb,
+the head, a shoulder, the whole back; one who lies awake stirs slowly instead. A dead one twitches for a few seconds after the kill,
+weaker and weaker, then lies still for good. The harder the blow that put them there, the stronger the twitches, and the longer a
+dead one's last ones go on. A joint doesn't go back quite where it was, so the pose changes as time passes. This too is only to look
+at: it changes nothing in the fight, and a page loaded again starts the living over from the pose they fell in.
+The others lie flat as they are, and never move. A body keeps the dirt it
 died with, and the fighter whose turn it is keeps theirs (unlike the flat map).
 A thin white ring on the floor around the feet of the fighter whose turn it is shows in every light and through the
 fog. Everything else is the flat map's: the floor's marks and puddles, the paths, the cursor and the

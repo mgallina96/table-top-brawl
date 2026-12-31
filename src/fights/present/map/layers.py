@@ -59,6 +59,7 @@ SHOT = "shot"  # a flight's effect kind (web-shot-lines)
 PUFF = "_puff"  # a spill's burn's effect kind: the spill's kind and this (spills: "acid_puff")
 GORE_FIELDS = ("cut", "over", "share", "gore", "left", "tone")  # a mark's gore fields, its ground entry's 11th element
 SOIL_STEP = 0.05  # a look's share of a fighter's soil is rounded to this (fighter-soil: the stained labels)
+OLD_SHARES = {FL.LIGHT: 0.1, FL.NORMAL: 0.3, FL.HEAVY: 0.6}  # a fall's `share` by its force, in a save without it
 RIGHT = FL.RIGHT  # the side a lying fighter's label falls to with nothing known (web-lying-labels): clockwise
 FIRE_TILES = frozenset({"fire", "fireplace", "brazier"})  # tiles whose light flickers like a fire's
 NAMED_KINDS = frozenset({"neon_sign", "strobe"})  # tiles whose light is a kind of its own
@@ -103,7 +104,8 @@ def ground_layers(
     `icons` and `baselines` (glyph-icons: each icon's baseline in view box units, icons.baseline()), `upright` the ids
     of the figures as tall as a person in 3D (upright()). `portraits` and `portrait_of` (fighter-portraits): those of
     the fighters shown, at any frame (portraits_of()); `falls` (map-3d-ragdoll) how those who collapse in 3D fell
-    (falls_of()), `lost` (dismemberment) what came off them (lost_of()). `turn_paths`: the previews the turn playing in
+    (falls_of()), `lost` (dismemberment) what came off them (lost_of()), `twitches` how they move once they lie there
+    (twitches_of()). `turn_paths`: the previews the turn playing in
     `anim` was chosen with, as `path_frames` (path_frames()). `liquid` (liquid-surfaces): the window's cells and one
     round it whose tile has a `liquid`, by liquid (liquid_cells()). `flames` (standing-flames): likewise those whose
     tile has `flames` (flame_cells()). `light` (web-dynamic-lighting): the map's walls, cover and lights for the
@@ -214,6 +216,7 @@ def ground_layers(
         "portrait_of": portrait_of,
         "falls": (falls := falls_of((e[2] for e in (*lying, *covered)), by_id, portraits, portrait_of)),
         "lost": lost_of(falls, by_id),
+        "twitches": twitches_of(falls, by_id),
         "effects": (
             *fire_effects(anim, (dx0, dy0), near),
             *gore_effects(anim, (dx0, dy0), near),
@@ -780,6 +783,29 @@ def lost_of(falls: Iterable[str], by_id: Mapping[str, dict]) -> dict[str, tuple]
         return {}
     lost = {f: R.st(by_id[f])["fell"].get("lost") for f in falls}
     return {f: (x["harm"], x["over"], x["parts"]) for f, x in lost.items() if x}
+
+
+def twitches_of(falls: Iterable[str], by_id: Mapping[str, dict]) -> dict[str, tuple]:
+    """`(state, share)` by id of those in `falls`: how a body that lies moves by itself in 3D (map-3d-ragdoll).
+
+    `state`: `dead`, `out` (down for good) or `awake`; `share`: of the max HP, what the blow that caused it took (0: one
+    asleep). One killed as they lay thrown has the share of that first fall third. They are beside the entry in
+    `falls`, not in it: another entry is another fall.
+    """
+    out = {}
+    for f in falls:
+        s = R.st(by_id[f])
+        fell = s["fell"]
+        state = "dead" if R.dead_status(s) else "out" if FL.is_limp(s) else "awake"
+        out[f] = (state, 0 if state == "awake" and s.get("asleep") else share_of(fell))
+        if was := fell.get("after"):
+            out[f] += (share_of(was),)
+    return out
+
+
+def share_of(fell: Mapping) -> float:
+    """The share of the max HP a fall's blow took; by its force in a save from before it was recorded."""
+    return fell["share"] if "share" in fell else OLD_SHARES[fell["force"]]
 
 
 def is_lying(c: dict) -> bool:

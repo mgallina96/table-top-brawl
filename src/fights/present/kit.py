@@ -817,6 +817,7 @@ class MapLayers(Component):
         None  # map-3d-ragdoll: {fighter id: (side, force, seed, push, stood, room[, after])}, limp in 3D
     )
     lost: dict | None = None  # dismemberment: {fighter id: (harm, over, parts)}, what came off the bodies in `falls`
+    twitches: dict | None = None  # map-3d-ragdoll: {fighter id: (state, share[, share])}, how those in `falls` move
     light: dict | None = (
         None  # web-dynamic-lighting: the map's light for the client's light pass (layers.light_field())
     )
@@ -898,7 +899,8 @@ class Map(MapLayers):
     `portrait_of` whose each is; `falls` (map-3d-ragdoll) how those with parts fell, `(side, force, seed,
     push, stood, room)`, and maybe the fall before it, by fighter id (layers.falls_of()), and `lost`
     (dismemberment) what came off them, `(harm,
-    over, parts)` (layers.lost_of()); only the 3D view draws them. `rips` (torn-clothes): what tore the clothes of
+    over, parts)` (layers.lost_of()), and `twitches` how they move as they lie, `(state, share)`
+    (layers.twitches_of()); only the 3D view draws them. `rips` (torn-clothes): what tore the clothes of
     the fighters whose portrait has layers, `(kind, hp, seed, part, side, cell)` each, by fighter id
     (layers.rips_on()), with `tearing` and `shoes_slip`, the settings the 3D view tears them by.
     `light` (web-dynamic-lighting): the map's walls, cover, lights, darkness, the rules' lit cells and the light
