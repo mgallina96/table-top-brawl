@@ -866,6 +866,19 @@ remembered in the data root's `settings.json`). Its shape, and why:
   fixed centre and adds, and nothing in it may be drawn at a place that depends on the share. A card's wounds are worked out from the status
   ([engine.md](engine.md)) and never saved; the picture is painted when faceKey() changes (the canvas's `data-face`, for tests). The
   cheek that acid is on is the barer one, by the parts and not by the seed.
+- **A face's looks are patches, and its flinch an event (fighter-faces).** Six full grids would be six times the same hair, and with one palette for
+  them all no tone flickers from one look to the next. Only what moved may differ: a few changed pixels by themselves are
+  the tones' doing, and portraitlooks.py drops them. Every look is cut, shifted and outlined as the neutral picture is. In `faces.ts` a wound's place is asked of the neutral
+  face's parts, whatever the look: ask it of the look's and a cut jumps when the jaw drops. What was added for the looks (the other eye's tint, the whites
+  through a bruise) is kept from faces without them, which draw to the pixel as before.
+  The resting look is a function of the state (`roster.look_of()`), so the viewer and a reload agree; a flinch is not, and isn't worked out from HP falling
+  in the client, where an undo would wince. Its value carries the turn, so the same card painted again is no news. 900 ms is the client's own clock: a hit's flash is too short to read a face.
+  Nothing shows before the flash: when a motion starts the cards are already the turn's end, so `roster.held()` gives the faces back their old look until the frame that lights them.
+  One who is dead on the card but has neither `limp` nor `shock` is such a face, and isn't painted grey yet.
+- **An open mouth is found by what is in it (fighter-faces).** Teeth (greyer than skin), the dark and the tongue; the opening is what those span, as a
+  mouth has no dents. Thresholds on the skin's tones alone took the lower lip with it. A thin dark line with no teeth is a mouth that is shut, and must give no `m`:
+  the client bloodies whatever is `m`. Nothing in the importer may go by who it is; a dark skin's wider light and shade comes in by degrees with its
+  tone. `tones` move the median and keep light and shade as they are: scaled, black hair loses its strands.
 - **A death goes limp in the client (map-3d-ragdoll).** The wire says how each body fell (`falls`: side, force, seed,
   push, `stood`, room), never a pose: `ragdoll.ts` works it out, with no clock and no `Math.random`, counting fixed steps, so a slow page, a
   reload and another tab end in the same pose. The solver's numbers were approved by eye against

@@ -243,6 +243,35 @@ def test_who_is_thrown():
     assert "after" not in lying({**prone, "fell": {"side": 1}}, {**dead, "died_at": [5, 4]}, other)
 
 
+def test_moved_while_down(tmp_path):
+    """Scenarios "Moved while down for good" and "Moved while down": dragged elsewhere the unconscious keep the share of
+    their blow beside the side, the awake nothing but the side; who passes out elsewhere gets that turn's. None of them
+    is thrown on the map."""
+    prone, out = {"conditions": {"prone": None}}, {"conditions": {"prone": None, "unconscious": None}}
+    actor = {"position": [4, 4]}
+    beaten = lying({}, {**out, "hp": 5}, actor)
+    lay = {**out, "hp": 5, "fell": beaten}
+    dragged = lying(lay, {**lay, "position": [6, 4]}, actor)
+    assert dragged == {"side": 1, "share": 0.5}
+    moved = {**lay, "position": [6, 4], "fell": dragged}
+    assert lying(moved, {**moved, "position": [7, 4]}, actor) == dragged
+    awake = {**prone, "hp": 5, "fell": lying({}, {**prone, "hp": 5}, actor)}
+    assert lying(awake, {**awake, "position": [6, 4]}, actor) == {"side": 1}
+    assert lying(awake, {**out, "hp": 1, "position": [6, 4], "fell": awake["fell"]}, actor) == {"side": 1, "share": 0.4}
+    s = fight(tmp_path, parts=True)
+    thrown = {**beaten, "at": [5, 4]}
+    changed(s, B, conditions=out["conditions"], fell=thrown)
+    assert set(falls_of(s)) == {B}
+    changed(s, B, position=[6, 4], fell=dragged)
+    assert falls_of(s) == {}
+
+
+def falls_of(s) -> dict:
+    """The map node's `falls`, the fight's screen drawn again."""
+    s.presenter.refresh_status()
+    return map_node(s).get("falls") or {}
+
+
 def test_the_share_of_a_blow():
     """Scenarios "Killed standing by a heavy blow", "Knocked down, then killed" and "Passing out on the ground" by their
     numbers: the share is of the blow that caused the state, whoever lay awake gets the later one's, and no other blow

@@ -823,6 +823,17 @@ def portrait_face() -> dict:
         return listing(pattern(f"[{chars}]{{{PT.FACE_SIDE}}}"), some=True) | size
 
     point = {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}
+    place = whole(0, PT.FACE_SIDE - 1)
+    grid = {key: f".{PT.FACE_PARTS}" if key == "parts" else ".0-9a-z" for key in PT.PATCH_GRIDS}
+    patch = record(
+        list(PT.PATCH_KEYS),
+        x=place,
+        y=place,
+        **{
+            key: listing(pattern(f"[{chars}]{{1,{PT.FACE_SIDE}}}"), some=True) | {"maxItems": PT.FACE_SIDE}
+            for key, chars in grid.items()
+        },
+    ) | {"description": "What the look changes: its place, then rows, parts and closed of one size, . for no change."}
     return record(
         list(PT.FACE_KEYS),
         palette=listing(pattern(PT.COLOUR.pattern), some=True)
@@ -830,12 +841,18 @@ def portrait_face() -> dict:
         rows=square(".0-9a-z", "The face from the front, as the portrait's rows: 56 of 56."),
         parts=square(
             f".{PT.FACE_PARTS}",
-            "What each pixel is, for the wounds: s skin, n neck, h hair, e eye, l lips, g glasses, c cloth; "
+            "What each pixel is, for the wounds: s skin, n neck, h hair, e eye, l lips, g glasses, c cloth, "
+            "m the inside of an open mouth; "
             ". where the rows have nothing.",
         ),
         closed=square(".0-9a-z", "What the closed eyes change, over the rows; . leaves the pixel as it is."),
         points=record(list(PT.FACE_POINTS), **dict.fromkeys(PT.FACE_POINTS, point))
         | {"description": "Where the features are, [x, y] in its pixels."},
+        looks=record([], **dict.fromkeys(PT.LOOKS, patch))
+        | {
+            "description": "The same face out cold, struck down, hurt and so on, as patches on it (fights-portrait "
+            "--look makes them)."
+        },
     ) | {"description": "The face on the fighters' bar, which shows their wounds (fights-portrait --face makes it)."}
 
 

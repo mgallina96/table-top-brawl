@@ -1505,7 +1505,7 @@
             "pattern": "^(?:#[0-9a-fA-F]{6})$"
           },
           "minItems": 1,
-          "maxItems": 24,
+          "maxItems": 32,
           "description": "Its colours, #rrggbb each, the darkest first."
         },
         "rows": {
@@ -1522,11 +1522,11 @@
           "type": "array",
           "items": {
             "type": "string",
-            "pattern": "^(?:[.snhelgc]{56})$"
+            "pattern": "^(?:[.snhelgcm]{56})$"
           },
           "minItems": 56,
           "maxItems": 56,
-          "description": "What each pixel is, for the wounds: s skin, n neck, h hair, e eye, l lips, g glasses, c cloth; . where the rows have nothing."
+          "description": "What each pixel is, for the wounds: s skin, n neck, h hair, e eye, l lips, g glasses, c cloth, m the inside of an open mouth; . where the rows have nothing."
         },
         "closed": {
           "type": "array",
@@ -1591,6 +1591,320 @@
           ],
           "additionalProperties": false,
           "description": "Where the features are, [x, y] in its pixels."
+        },
+        "looks": {
+          "type": "object",
+          "properties": {
+            "limp": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 55
+                },
+                "y": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 55
+                },
+                "rows": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^(?:[.0-9a-z]{1,56})$"
+                  },
+                  "minItems": 1,
+                  "maxItems": 56
+                },
+                "parts": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^(?:[.snhelgcm]{1,56})$"
+                  },
+                  "minItems": 1,
+                  "maxItems": 56
+                },
+                "closed": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^(?:[.0-9a-z]{1,56})$"
+                  },
+                  "minItems": 1,
+                  "maxItems": 56
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "rows",
+                "parts",
+                "closed"
+              ],
+              "additionalProperties": false,
+              "description": "What the look changes: its place, then rows, parts and closed of one size, . for no change."
+            },
+            "shock": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 55
+                },
+                "y": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 55
+                },
+                "rows": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^(?:[.0-9a-z]{1,56})$"
+                  },
+                  "minItems": 1,
+                  "maxItems": 56
+                },
+                "parts": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^(?:[.snhelgcm]{1,56})$"
+                  },
+                  "minItems": 1,
+                  "maxItems": 56
+                },
+                "closed": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^(?:[.0-9a-z]{1,56})$"
+                  },
+                  "minItems": 1,
+                  "maxItems": 56
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "rows",
+                "parts",
+                "closed"
+              ],
+              "additionalProperties": false,
+              "description": "What the look changes: its place, then rows, parts and closed of one size, . for no change."
+            },
+            "wince": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 55
+                },
+                "y": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 55
+                },
+                "rows": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^(?:[.0-9a-z]{1,56})$"
+                  },
+                  "minItems": 1,
+                  "maxItems": 56
+                },
+                "parts": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^(?:[.snhelgcm]{1,56})$"
+                  },
+                  "minItems": 1,
+                  "maxItems": 56
+                },
+                "closed": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^(?:[.0-9a-z]{1,56})$"
+                  },
+                  "minItems": 1,
+                  "maxItems": 56
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "rows",
+                "parts",
+                "closed"
+              ],
+              "additionalProperties": false,
+              "description": "What the look changes: its place, then rows, parts and closed of one size, . for no change."
+            },
+            "spent": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 55
+                },
+                "y": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 55
+                },
+                "rows": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^(?:[.0-9a-z]{1,56})$"
+                  },
+                  "minItems": 1,
+                  "maxItems": 56
+                },
+                "parts": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^(?:[.snhelgcm]{1,56})$"
+                  },
+                  "minItems": 1,
+                  "maxItems": 56
+                },
+                "closed": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^(?:[.0-9a-z]{1,56})$"
+                  },
+                  "minItems": 1,
+                  "maxItems": 56
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "rows",
+                "parts",
+                "closed"
+              ],
+              "additionalProperties": false,
+              "description": "What the look changes: its place, then rows, parts and closed of one size, . for no change."
+            },
+            "scream": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 55
+                },
+                "y": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 55
+                },
+                "rows": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^(?:[.0-9a-z]{1,56})$"
+                  },
+                  "minItems": 1,
+                  "maxItems": 56
+                },
+                "parts": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^(?:[.snhelgcm]{1,56})$"
+                  },
+                  "minItems": 1,
+                  "maxItems": 56
+                },
+                "closed": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^(?:[.0-9a-z]{1,56})$"
+                  },
+                  "minItems": 1,
+                  "maxItems": 56
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "rows",
+                "parts",
+                "closed"
+              ],
+              "additionalProperties": false,
+              "description": "What the look changes: its place, then rows, parts and closed of one size, . for no change."
+            },
+            "fierce": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 55
+                },
+                "y": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 55
+                },
+                "rows": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^(?:[.0-9a-z]{1,56})$"
+                  },
+                  "minItems": 1,
+                  "maxItems": 56
+                },
+                "parts": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^(?:[.snhelgcm]{1,56})$"
+                  },
+                  "minItems": 1,
+                  "maxItems": 56
+                },
+                "closed": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^(?:[.0-9a-z]{1,56})$"
+                  },
+                  "minItems": 1,
+                  "maxItems": 56
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "rows",
+                "parts",
+                "closed"
+              ],
+              "additionalProperties": false,
+              "description": "What the look changes: its place, then rows, parts and closed of one size, . for no change."
+            }
+          },
+          "required": [],
+          "additionalProperties": false,
+          "description": "The same face out cold, struck down, hurt and so on, as patches on it (fights-portrait --look makes them)."
         }
       },
       "required": [

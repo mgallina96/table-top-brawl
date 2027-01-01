@@ -1,10 +1,14 @@
 // The faces of the fighters' bar and their wounds (fighter-faces): paintFace()'s pixels, on the fixture portrait
-// `faced` (dark hair with a fringe-high brow, open eyes, lips, a neck, a collar) and on it changed.
+// `faced` (dark hair with a fringe-high brow, open eyes, lips, a neck, a collar) and on it changed, and on `looked`, the
+// same face with every look but `fierce`.
 import { describe, expect, it } from "vitest";
-import { FACE_SIDE as N, faceKey, paintFace, type Face, type Wounds } from "../src/faces";
+import { FACE_SIDE as N, faceKey, Flinch, FLINCH, paintFace, withLook, type Face, type Look, type Wounds } from "../src/faces";
 import fixture from "../../../tests/fixtures/data/portraits/faced.json";
+import withLooks from "../../../tests/fixtures/data/portraits/looked.json";
 
 const FACE = fixture.face as unknown as Face;
+const LOOKED = withLooks.face as unknown as Face;
+const LOOKS = ["", "limp", "shock", "wince", "spent", "scream"] as const;
 const ALL = N * N;
 const parts = (f: Face) => f.parts.join("");
 const pixel = (a: Uint8ClampedArray, i: number) => [...a.subarray(4 * i, 4 * i + 4)];
@@ -12,11 +16,11 @@ const lum = ([r, g, b]: number[]) => 0.3 * r + 0.59 * g + 0.11 * b;
 const at = (x: number, y: number) => y * N + x;
 /** The pixels of `b` that aren't as in `a`. */
 const changed = (a: Uint8ClampedArray, b: Uint8ClampedArray) => Array.from({ length: ALL }, (_, i) => i).filter((i) => pixel(a, i).join() !== pixel(b, i).join());
-const paint = (wounds: Wounds = {}, { face = FACE, who = "zoe", blood = "", dead = false } = {}) => paintFace(face, who, wounds, blood, dead);
+const paint = (wounds: Wounds = {}, { face = FACE, who = "zoe", blood = "", dead = false, look = "" as Look | "" } = {}) => paintFace(face, who, wounds, blood, dead, look);
 /** The face with what `edit` makes of each pixel's [colour, part]. */
-function edited(edit: (x: number, y: number, colour: string, part: string) => [string, string]): Face {
-  const grid = FACE.rows.map((row, y) => [...row].map((c, x) => edit(x, y, c, FACE.parts[y][x])));
-  return { ...FACE, rows: grid.map((r) => r.map((p) => p[0]).join("")), parts: grid.map((r) => r.map((p) => p[1]).join("")) };
+function edited(edit: (x: number, y: number, colour: string, part: string) => [string, string], of = FACE): Face {
+  const grid = of.rows.map((row, y) => [...row].map((c, x) => edit(x, y, c, of.parts[y][x])));
+  return { ...of, rows: grid.map((r) => r.map((p) => p[0]).join("")), parts: grid.map((r) => r.map((p) => p[1]).join("")) };
 }
 const DARK = "0"; // the fixture's hair, in its palette
 const red = ([r, g, b]: number[]) => r > 1.6 * g && r > 1.6 * b && r > 60;
@@ -35,6 +39,21 @@ describe("the same wounds, larger", () => {
           if (k % 6 === 0) expect(now.length).toBeGreaterThan(last.length);
           last = now;
         }
+      }
+    });
+  // and on each look of a face
+  for (const look of LOOKS.slice(1))
+    it(`looking ${look}`, () => {
+      for (const kind of ["slashing", "blunt", "piercing", "acid"] as const) {
+        const clean = paint({}, { face: LOOKED, look });
+        let last: number[] = [];
+        for (let k = 1; k <= 20; k++) {
+          const now = changed(clean, paint({ [kind]: k / 20 }, { face: LOOKED, look }));
+          const held = new Set(now);
+          expect(last.filter((i) => !held.has(i)), `${kind} ${k / 20}`).toEqual([]);
+          last = now;
+        }
+        expect(last.length).toBeGreaterThan(20);
       }
     });
 });
@@ -200,4 +219,99 @@ it("painted again only for what shows", () => {
   expect(faceKey("faced", "zoe", { acid: 0.1, blunt: 0.2 }, undefined, false)).toBe(key);
   expect(faceKey("faced", "zoe", { blunt: 0.25, acid: 0.1 }, "", false)).not.toBe(key);
   expect(faceKey("faced", "zoe", { blunt: 0.2, acid: 0.1 }, "", true)).not.toBe(key);
+});
+
+/** The parts of a face in one of its looks. */
+const partsIn = (look: Look) => parts(withLook(LOOKED, look).face);
+
+it("a look the face lacks", () => {
+  // closed eyes for shock, the neutral face for the rest
+  const clean = paint();
+  const shut = paint({}, { look: "shock" });
+  const lids = [...FACE.closed.join("")].flatMap((c, i) => (c === "." ? [] : [i]));
+  expect(changed(clean, shut).length).toBeGreaterThan(0);
+  expect(changed(clean, shut).filter((i) => !lids.includes(i))).toEqual([]);
+  expect(changed(shut, paint({}, { look: "limp" }))).toEqual([]);
+  for (const look of ["spent", "fierce", "wince", "scream"] as const) expect(changed(clean, paint({}, { look })), look).toEqual([]);
+  // with some: shock falls back on limp, scream on wince
+  const { limp, wince } = LOOKED.looks!;
+  const face = { ...LOOKED, looks: { limp, wince } };
+  expect(changed(paint({}, { face, look: "shock" }), paint({}, { face: LOOKED, look: "limp" }))).toEqual([]);
+  expect(changed(paint({}, { face, look: "scream" }), paint({}, { face: LOOKED, look: "wince" }))).toEqual([]);
+});
+
+it("another look", () => {
+  const cuts = (look: Look | "") => changed(paint({}, { face: LOOKED, look }), paint({ slashing: 0.5 }, { face: LOOKED, look }));
+  const calm = parts(LOOKED);
+  const still = (i: number) => calm[i] === "s" && partsIn("wince")[i] === "s" && Math.floor(i / N) < 40; // the cheeks and the brow
+  const [neutral, wince] = [cuts("").filter(still), cuts("wince").filter(still)];
+  expect(neutral.length).toBeGreaterThan(20);
+  expect(wince).toEqual(neutral);
+});
+
+it("into the mouth", () => {
+  const inside = [...partsIn("scream")].flatMap((c, i) => (c === "m" ? [i] : []));
+  const bottom = Math.max(...inside.map((i) => Math.floor(i / N)));
+  const teeth = new Set<string>(); // the inside as `blunt` 0.7 leaves it: bloodied, and the same for whoever, as no run is
+  let past = 0;
+  for (let k = 0; k < 12; k++) {
+    const who = `b${k}`;
+    const clean = paint({}, { face: LOOKED, look: "scream", who });
+    const some = new Set(changed(clean, paint({ blunt: 0.3 }, { face: LOOKED, look: "scream", who })));
+    expect(inside.filter((i) => some.has(i))).toEqual([]);
+    const hurt = paint({ blunt: 0.7 }, { face: LOOKED, look: "scream", who });
+    const now = new Set(changed(clean, hurt));
+    expect(inside.filter((i) => !now.has(i))).toEqual([]);
+    teeth.add(inside.map((i) => pixel(hurt, i).join()).join(" "));
+    const under = inside.filter((i) => Math.floor(i / N) === bottom).map((i) => i + N);
+    past += under.filter((i) => now.has(i) && red(pixel(hurt, i))).length;
+  }
+  expect(teeth.size).toBe(1);
+  expect(past).toBeGreaterThan(0);
+});
+
+it("one eye left", () => {
+  // the hair hangs over the right eye
+  const hide = (x: number, y: number, c: string, p: string): [string, string] => (p !== "." && x > 28 && y < 36 ? [DARK, "h"] : [c, p]);
+  const bare = (look: Look) => {
+    const patch = LOOKED.looks![look]!;
+    const over = (rows: string[]) => rows.map((row, k) => [...row].map((c, j) => (patch.x + j > 28 && patch.y + k < 36 ? "." : c)).join(""));
+    return { ...patch, rows: over(patch.rows), parts: over(patch.parts), closed: over(patch.closed) };
+  };
+  const face: Face = { ...edited(hide, LOOKED), closed: LOOKED.closed.map((row) => row.slice(0, 29) + ".".repeat(N - 29)), looks: { limp: bare("limp"), shock: bare("shock"), spent: bare("spent") } };
+  const eye = at(20, 26);
+  for (const who of ["zoe", "aida", "b3"]) {
+    const [shock, spent] = (["shock", "spent"] as const).map((look) => lum(pixel(paint({ blunt: 0.9 }, { face, look, who }), eye)));
+    expect(shock).toBeGreaterThan(140);
+    expect(spent).toBeLessThan(90);
+  }
+});
+
+it("killed outright", () => {
+  const [dead, alive] = [true, false].map((d) => paint({}, { face: LOOKED, look: "shock", dead: d }));
+  const spread = ([r, g, b]: number[]) => Math.max(r, g, b) - Math.min(r, g, b);
+  expect(spread(pixel(dead, at(28, 38)))).toBeLessThan(0.45 * spread(pixel(alive, at(28, 38))));
+  const [eye, lid] = [pixel(dead, at(17, 26)), pixel(paint({}, { face: LOOKED, look: "limp", dead: true }), at(17, 26))];
+  expect(lum(eye)).toBeGreaterThan(1.3 * lum(lid)); // open
+  // and with no look told, its eyes are closed
+  expect(changed(paint({}, { face: LOOKED, dead: true }), paint({}, { face: LOOKED, look: "limp", dead: true }))).toEqual([]);
+});
+
+it("for a moment", () => {
+  const f = new Flinch(undefined);
+  expect(f.shown(undefined, "fierce", 0)).toEqual({ look: "fierce", left: 0 });
+  expect(f.shown("wince:3", "fierce", 1000)).toEqual({ look: "wince", left: FLINCH });
+  expect(f.shown("wince:3", "fierce", 1500)).toEqual({ look: "wince", left: FLINCH - 500 }); // the same again: not anew
+  expect(f.shown("wince:3", "fierce", 1000 + FLINCH)).toEqual({ look: "fierce", left: 0 });
+  f.shown("wince:4", "fierce", 2000);
+  expect(f.shown(undefined, "fierce", 2100).look).toBe("wince"); // the next turn doesn't cut it short
+  expect(f.shown("scream:4", "fierce", 3000).look).toBe("scream");
+  expect(f.shown("scream:4", "shock", 3100)).toEqual({ look: "shock", left: 0 }); // down: at once
+  expect(f.shown("scream:4", "", 3200).look).toBe("");
+  expect(new Flinch("wince:3").shown("wince:3", "", 0)).toEqual({ look: "", left: 0 }); // there from the start
+});
+
+it("painted again for another look", () => {
+  const key = (look: Look | "") => faceKey("looked", "zoe", {}, "", false, look);
+  expect(new Set(LOOKS.map(key)).size).toBe(LOOKS.length);
 });

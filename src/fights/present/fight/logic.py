@@ -36,7 +36,7 @@ from fights.present.fight.auto import TAKE, AutoPlay
 from fights.present.fight.board import Board
 from fights.present.fight.log import STRIP_SIZES, LogStrip
 from fights.present.fight.narrate import Narrate
-from fights.present.fight.roster import RosterPanel, side_words
+from fights.present.fight.roster import RosterPanel, flinches, looks, side_words
 from fights.present.fight.setup import misfits, zone_problem
 from fights.present.fight.stream import Stream
 from fights.present.fight.text import NO_SPOT, SELF, SUMMARY_STYLE, fmt_initiative, fmt_roll, is_self, out_label
@@ -201,6 +201,8 @@ class FightLogic:
         # how often each (fighter, action id, situation) was played this fight: the AI penalizes loops (not saved)
         self.memory = AI.Repeats()
         self.motion_target: str | None = None  # the target of the turn being animated (its hit lights the roster)
+        self.held_looks: dict[str, str] = {}  # the faces' looks before the turn being animated (roster.held())
+        self.flinches: dict[str, str] = {}  # who the last played turn hurt, and how they show it (roster.flinches())
         self.roster_flashed = False  # the roster was last drawn with a flash on (drawn again once the frame has none)
         self.history: dict[tuple, int] = self.memory.history
         # the stall clock: quiet rounds in a row, passed to every suggestion (idle moves cost more; not saved)
@@ -1782,6 +1784,7 @@ class FightLogic:
         (marks.spill_areas()) for a host that draws their spray (spills).
         """
         self.memory.record(R.fid(actor), a["id"], fp)
+        self.flinches = flinches(ev, self.chars, self.turn_no)
         self.auto_streak = self.auto_streak + 1 if self.auto_acting else 0  # a user turn (or step) resets it
         self.summaries = []  # a played turn starts the group `Y` copies
         self.summary_actor = R.fid(actor)
@@ -1816,6 +1819,7 @@ class FightLogic:
             return self.after_turn(ev, actor)
         calls = callout_frames(anim, calls, ev.actor, ev.target)  # with a move after the action: shown before it
         self.motion_target = ev.target
+        self.held_looks = looks(self.roster_cards)  # as the bar last drew them: before the turn
         self.dest, self.away, self.away_mode = None, None, False  # the turn is over: no destination to show
         self.then, self.then_mode, self.aim = None, False, None
         self.shells, self.hit_ids = [], {}
@@ -1823,11 +1827,13 @@ class FightLogic:
         view = self.board.map_view()
 
         def done() -> None:
+            self.held_looks = {}
             if calls:
                 view.hold_callouts(calls)  # before the next turn begins: its own turn replaces them
             self.after_turn(ev, actor)
 
         view.play(anim, done)
+        self.roster.refresh_roster()  # the faces as they were, till the blow lands
         return None
 
     @property

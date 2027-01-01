@@ -128,6 +128,7 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("src/fights/portraitface.py", NOTHING),
     ("src/fights/portraitparts.py", NOTHING),
     ("src/fights/portraitlayers.py", NOTHING),
+    ("src/fights/portraitlooks.py", NOTHING),
     ("src/fights/*cli.py", NOTHING),  # fights-resolve, fights-world, ...: the command lines without a screen
 ]
 

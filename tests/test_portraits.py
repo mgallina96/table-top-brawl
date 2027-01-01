@@ -21,7 +21,7 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw
 
-from fights import portraiter
+from fights import portraiter, portraitface
 from fights import portraitlayers as PL
 from fights import portraitmaker as PM
 from fights import portraitparts as PP
@@ -68,7 +68,7 @@ def test_a_valid_portrait():
     p = PT.load("duo")
     assert (p.width, p.height, p.palette, p.rows) == (2, 2, ("#101010", "#e0b0a0"), (".0", "1."))
     assert p.source and p.wire() == DUO
-    assert PT.names() == ["backed", "duo", "faced", "halves", "jointed", "layered", "skirted"]
+    assert PT.names() == ["backed", "duo", "faced", "halves", "jointed", "layered", "looked", "skirted"]
 
 
 def test_a_colour_outside_the_palette(portraits_in):
@@ -1863,7 +1863,7 @@ def test_a_face(portraits_in):
         ({"rows": squares("0")[1:]}, "rows"),
         ({"parts": squares("x")}, "x"),
         ({"rows": squares("1")}, "1"),
-        ({"palette": ["#000000"] * 25}, "24"),
+        ({"palette": ["#000000"] * 33}, "32"),
         ({"points": {"nose": [1, 2]}}, "left_eye"),
         ({"points": FLAT["points"] | {"chin": [28, 90]}}, "chin"),
         ({"closed": None}, "closed"),
@@ -1978,6 +1978,199 @@ class Face:
         return [int(light[:, x].argmin()) for x in range(col - 7, col + 8) if light[:, x].min() < sum(HEAD_SKIN)]
 
 
+def a_look(size: int = 2, **changes: object) -> dict:
+    """A patch of one character, `size` pixels a side, at 4,5."""
+    return {"x": 4, "y": 5, "rows": ["0" * size] * size, "parts": ["m" * size] * size, "closed": ["." * size] * size} | changes
+
+
+def test_a_face_with_looks(portraits_in, tmp_path):
+    """Scenario "A face with looks": valid, written a row a line and read back, and on the bar."""
+    face = FLAT | {"looks": {"limp": a_look(), "shock": a_look(3)}}
+    portraits_in("looking", face=face)
+    p = PT.load("looking")
+    assert p.face == face and p.face_wire() == face
+    Path(portraits_in("again")).write_text(portraiter.file_text(p), encoding="utf-8")
+    assert PT.load("again").face == face
+    portraits_in("calm", face=FLAT)
+    assert "looks" not in PT.load("calm").face
+
+
+@pytest.mark.parametrize(
+    ("looks", "named"),
+    [
+        ({"smile": a_look()}, "smile"),
+        ({"shock": a_look(parts=["mm"])}, "shock"),
+        ({"shock": a_look(x=55)}, "shock"),
+        ({"shock": a_look(rows=["03", "00"])}, "shock"),
+        ({"shock": a_look(closed=None)}, "shock"),
+    ],
+    ids=["its name", "a row fewer", "past the edge", "a colour", "no closed"],
+)
+def test_a_bad_look(portraits_in, looks, named):
+    """Scenario "A bad look": an error naming the file, the face and the look."""
+    portraits_in("bad", face=FLAT | {"looks": looks})
+    with pytest.raises(PT.PortraitError, match="bad") as found:
+        PT.load("bad")
+    assert "face" in str(found.value) and named in str(found.value)
+
+
+def test_a_look_off_the_figure(portraits_in):
+    """A patch's pixel where the face has nothing is refused."""
+    bare = {k: ["." * PT.FACE_SIDE, *FLAT[k][1:]] for k in ("rows", "parts")}
+    portraits_in("bad", face=FLAT | bare | {"looks": {"limp": a_look(y=0)}})
+    assert "limp" in PT.error("bad")
+
+
+TEETH, GORGE = (236, 232, 226), (44, 12, 16)
+DROP = 18  # how far the jaw comes down: two pixels of the face
+
+
+def expression(path: Path, *, shut: bool = False, gape: bool = False, drop: int = 0, collar: bool = False, light: int = 0) -> Path:
+    """close_up() with its eyes `shut` (a dark lash line on a lid in shade), or its mouth open (`gape`: teeth over the dark, between
+    red lips), or its chin `drop` px lower; a red `collar` right under the chin; its right side `light` levels lighter."""
+    with Image.open(close_up(path)) as im:
+        im = im.copy()
+    d = ImageDraw.Draw(im)
+    if collar:
+        d.rectangle((390, 634, 510, CLOSE), fill=(170, 26, 30))
+    if collar or drop:
+        d.chord((325, 290, 575, JAW + drop), 20, 160, fill=HEAD_SKIN)
+    if drop:
+        d.ellipse((410, 556, 490, 584), fill=LIPS)
+    if shut:
+        for name in ("left_eye", "right_eye"):
+            x, y = CLOSE_POINTS[name]
+            d.ellipse((x - 38, y - 18, x + 38, y + 15), fill=(186, 136, 114))
+            d.line([(x - 36, y + 2), (x - 14, y + 9), (x + 14, y + 9), (x + 36, y + 2)], fill=(40, 24, 22), width=7)
+    if gape:
+        d.ellipse((408, 540, 492, 606), fill=LIPS)
+        d.ellipse((418, 550, 482, 594), fill=GORGE)
+        d.rectangle((426, 553, 474, 563), fill=TEETH)
+    if light:
+        a = np.asarray(im).astype(int)
+        lit = (a == np.array(HEAD_SKIN)).all(-1) & (np.arange(CLOSE) > CLOSE // 2)
+        im = Image.fromarray(np.where(lit[..., None], a + light, a).astype(np.uint8))
+    im.save(path)
+    return path
+
+
+@pytest.fixture
+def looked(faced, tree, tmp_path):
+    """Give Zoya a face and looks: each a dict of expression()'s arguments, `neutral` the face's own; hints with `tones`."""
+
+    def run(neutral: dict | None = None, tones: dict | None = None, **looks: dict) -> tuple[int, str]:
+        hints = read(Path(close_up_hints(tmp_path / "h.json")))
+        if tones:
+            hints["close_up"]["tones"] = tones
+        args = ["--hints", str(write(tmp_path / "h.json", hints))]
+        args += ["--face", str(expression(tmp_path / "neutral.png", **(neutral or {})))]  # the last --face is the one
+        for name, drawn in looks.items():
+            args += ["--look", name, str(expression(tmp_path / f"{name}.png", **drawn))]
+        return faced(*args, hints=False)
+
+    return run
+
+
+def in_look(f: Face, name: str) -> dict[str, np.ndarray]:
+    """The `rows`, the `parts` and the `closed` of a look of theirs, a character each."""
+    return {k: np.array([list(r) for r in rows]) for k, rows in portraitface.looking(f.face, name).items()}
+
+
+def test_two_looks(looked, tree):
+    """Scenario "Two looks"."""
+    assert looked(limp={"shut": True}, scream={"gape": True})[0] == 0
+    f = Face(tree)
+    assert list(f.face["looks"]) == ["limp", "scream"] and len(f.face["palette"]) <= PT.FACE_COLOURS
+    rows = np.array([list(r) for r in f.face["rows"]])
+    brow, lid, lips = (f.at(450, y)[1] for y in (400, 462, 530))
+    for name in ("limp", "scream"):
+        moved = in_look(f, name)["rows"] != rows
+        assert moved[brow:].any() and not moved[:brow].any() and not moved[lid + 1 : lips - 1].any(), name
+    limp, scream = (in_look(f, n)["rows"] != rows for n in ("limp", "scream"))
+    assert limp[brow : lid + 1].any() and not scream[brow : lid + 1].any()
+    assert scream[lips:].any() and not limp[lips:].any()
+
+
+def test_an_open_mouth(looked, tree):
+    """Scenario "An open mouth"; the shut mouth of the neutral face and of the other look has no `m`."""
+    looked(limp={"shut": True}, scream={"gape": True})
+    f = Face(tree)
+    look = in_look(f, "scream")
+    x, teeth = f.at(450, 558)
+    deep, under = f.at(450, 580)[1], f.at(450, 601)[1]
+    assert list(look["parts"][[teeth, deep, under], x]) == ["m", "m", "l"]
+    tones = PM.to_lab(np.array([[int(c[i : i + 2], 16) for i in (1, 3, 5)] for c in f.face["palette"]], float))[:, 0]
+    assert tones[int(look["rows"][teeth, x], 36)] > tones[int(look["rows"][deep, x], 36)] + 0.3  # noqa: PLR2004  light on dark
+    assert "m" not in "".join(f.face["parts"]) and not (in_look(f, "limp")["parts"] == "m").any()
+
+
+def test_a_dropped_jaw(looked, tree):
+    """Scenario "A dropped jaw"."""
+    looked({"collar": True}, scream={"collar": True, "drop": DROP, "gape": True})
+    f = Face(tree)
+    x, chin = f.at(450, JAW)
+    was = [f.face["parts"][y][x] for y in range(chin - 1, chin + 3)]
+    now = list(in_look(f, "scream")["parts"][chin - 1 : chin + 3, x])
+    assert now.count("s") >= was.count("s") + 2, (was, now)  # noqa: PLR2004  two pixels
+
+
+def test_real_lids(looked, tree):
+    """Scenario "Real lids": the scream's eyes close with the lids of limp, a dark line in them."""
+    looked(limp={"shut": True}, scream={"gape": True})
+    f = Face(tree)
+    limp, scream = in_look(f, "limp"), in_look(f, "scream")
+    lids = scream["closed"] != PT.EMPTY
+    assert lids.any() and (scream["closed"][lids] == limp["rows"][lids]).all()
+    tones = PM.to_lab(np.array([[int(c[i : i + 2], 16) for i in (1, 3, 5)] for c in f.face["palette"]], float))[:, 0]
+    for name in ("left_eye", "right_eye"):
+        x, y = f.at(*CLOSE_POINTS[name])
+        lid = [tones[int(c, 36)] for c in scream["closed"][y - 3 : y + 4, x] if c != PT.EMPTY]
+        assert min(lid) < max(lid) - 0.15  # noqa: PLR2004  a line, not a flat patch
+
+
+def test_a_tone_to_match(looked, tree):
+    """Scenario "A tone to match"."""
+    want = {"skin": "#9a6450", "hair": "#14100f"}
+    looked({"light": 24}, want, limp={"shut": True, "light": 24})
+    f = Face(tree)
+    parts = np.array([list(r) for r in f.face["parts"]])
+    for part, tone in (("s", want["skin"]), ("h", want["hair"])):
+        middle = np.median(PM.to_lab(f.colours()[parts == part].astype(float)), 0)
+        to = PM.to_lab(np.array([[int(tone[i : i + 2], 16) for i in (1, 3, 5)]], float))[0]
+        assert np.abs(middle - to).max() < 0.06, part  # noqa: PLR2004  close
+    shaded, lit = (f.colours()[y][x].sum() for x, y in (f.at(390, 540), f.at(510, 540)))
+    assert lit > shaded
+
+
+def test_no_looks(faced, tree):
+    """`--face` without `--look` makes a face with no looks."""
+    faced()
+    assert "looks" not in Face(tree).face
+
+
+@pytest.mark.parametrize(
+    ("args", "names"),
+    [
+        (["--look", "limp", "LOOK"], "--face"),
+        (["--face", "LOOK", "--look", "smile", "LOOK"], "smile"),
+        (["--face", "LOOK", "--look", "limp", "LOOK", "--look", "limp", "LOOK"], "twice"),
+        (["--face", "LOOK", "--look", "limp", "SMALL"], "--look limp"),
+    ],
+    ids=["alone", "no look", "twice", "another size"],
+)
+def test_a_look_refused(tree, tmp_path, capsys, args, names):
+    """Scenario "A look alone" and the other refusals: each names what is wrong, and writes nothing."""
+    before = write(portrait_file(tree), DUO | {"source": HINTS}).read_bytes()
+    drawn = {"LOOK": close_up(tmp_path / "look.png"), "SMALL": tmp_path / "small.png"}
+    with Image.open(drawn["LOOK"]) as im:
+        im.crop((0, 0, CLOSE, CLOSE - 10)).save(drawn["SMALL"])
+    hints = ["--hints", close_up_hints(tmp_path / "h.json"), "--setting", "child"]
+    code = portraiter.main(["Zoya Mitchell", *(str(drawn.get(a, a)) for a in args), *hints])
+    said = capsys.readouterr()
+    assert code and names in said.out + said.err
+    assert portrait_file(tree).read_bytes() == before
+
+
 def test_a_face_added(faced, tree):
     """Scenario "A face added"."""
     before = PT.read(portrait_file(tree))
@@ -2060,8 +2253,6 @@ def test_the_lips_own_tones(faced, tree):
 
 def test_the_fringe_of_the_features():
     """Scenario "The fringe at the eyes": the channels are put back by what the features show, not the head's edge."""
-    from fights import portraitface  # noqa: PLC0415  the extra `portraits`, which the importer's tests need
-
     y, x = np.mgrid[0:200, 0:200]
     eyes = (np.hypot(x - 80, (y - 90) * 1.6) < 9) | (np.hypot(x - 120, (y - 90) * 1.6) < 9)  # noqa: PLR2004  the drawing
     true = np.where(eyes, 40.0, 210.0)
@@ -2112,8 +2303,16 @@ def test_only_a_preview_of_the_face(faced, tree, tmp_path):
 
 @pytest.mark.parametrize(
     "changes",
-    [{"points": None}, {"glasses": "yes"}, {"extra": 1}, {"outline": [[0.1, 0.1]]}],
-    ids=["no points", "glasses", "a key", "an outline of one point"],
+    [
+        {"points": None},
+        {"glasses": "yes"},
+        {"extra": 1},
+        {"outline": [[0.1, 0.1]]},
+        {"tones": {}},
+        {"tones": {"skin": "red"}},
+        {"tones": {"lips": "#aa2030"}},
+    ],
+    ids=["no points", "glasses", "a key", "an outline of one point", "no tones", "no colour", "a tone of no part"],
 )
 def test_bad_close_up_hints(faced, tree, tmp_path, changes):
     """A `close_up` out of shape is refused, naming it."""
