@@ -758,8 +758,8 @@ def falls_of(lying: Iterable[str], by_id: Mapping[str, dict], portraits: dict, p
     """`(side, force, seed, push, stood, room)` by id of those of `lying` who go limp in 3D (map-3d-ragdoll).
 
     Those whose `fell` says how they died, or were downed where they still lie (falls.py), and
-    whose portrait has parts. One killed as they lay thrown has that fall last, a seventh.
-    A save from before `room` was recorded has all of it on every side.
+    whose portrait has parts. One killed as they lay thrown has that fall seventh; one whose fall was between levels
+    its `drop` eighth, the seventh then None when there is none. An entry with neither has six.
     """
     out = {}
     for f in lying:
@@ -767,12 +767,22 @@ def falls_of(lying: Iterable[str], by_id: Mapping[str, dict], portraits: dict, p
         fell = s.get("fell")
         cell = s.get("died_at") or (s["position"] if FL.lies_thrown(s) else None)
         if fell and "force" in fell and cell and portraits.get(portrait_of.get(f), {}).get("parts"):
-            room = fell.get("room") or [FL.FAR] * len(FL.SIDES)
-            seed = FL.seed_of(f, cell)
-            out[f] = (fell["side"], fell["force"], seed, fell["push"], fell["stood"], room)
-            if was := fell.get("after"):  # on the same cell, so of the same seed
-                out[f] += ((was["side"], was["force"], seed, was["push"], True, was["room"]),)
+            seed = FL.seed_of(f, cell)  # of the fall before it too, which was on the same cell
+            was = fell.get("after")
+            out[f] = _fall_entry(fell, seed, _fall_entry(was, seed) if was else None)
     return out
+
+
+def _fall_entry(fell: Mapping, seed: int, after: tuple | None = None) -> tuple:
+    """falls_of()'s entry of one fall.
+
+    A save from before `room` was recorded has all of it on every side; a first fall without `stood` was from standing.
+    """
+    room = fell.get("room") or [FL.FAR] * len(FL.SIDES)
+    entry = (fell["side"], fell["force"], seed, fell["push"], fell.get("stood", True), room)
+    if drop := fell.get("drop"):
+        return (*entry, after, drop)
+    return entry if after is None else (*entry, after)
 
 
 def lost_of(falls: Iterable[str], by_id: Mapping[str, dict]) -> dict[str, tuple]:
