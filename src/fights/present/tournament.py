@@ -686,7 +686,7 @@ class Bracket(Presenter):
     """The bracket screen: each stage so far as a column, the next match highlighted, the fighters still in.
 
     A round robin shows its table beside one matchday (the current one; left and right go to the ones before and
-    after), then its playoff's columns; a points format its points table beside one round, likewise. Enter plays the
+    after), then its playoff's columns; a points format its points table over one round, likewise. Enter plays the
     next match, `a` hands the selected fighter to the AI or takes them back, `A` does it for everyone, `p` pauses
     auto-play or resumes it, `ctrl+q` quits (the state is saved). Unless auto-play is paused (`paused`, the
     tournament's switch, which the next match gets), a next match with all its fighters on the AI starts by itself
@@ -753,7 +753,8 @@ class Bracket(Presenter):
         table = K.Static(
             points_text(state) if state.by_points else table_text(state) if state.round_robin else "",
             id="table",
-            style={"width": "auto", "margin": "0 4 0 0"} | ({} if self.tabled else {"display": "none"}),
+            style={"width": "auto", "margin": "0 0 1 0" if state.by_points else "0 4 0 0"}
+            | ({} if self.tabled else {"display": "none"}),
         )
         columns = [
             K.Static(
@@ -764,6 +765,12 @@ class Bracket(Presenter):
             )
             for i, t in enumerate(stage_columns(state, self.day))
         ]
+        # a points table grows a column a round: its round goes under it, with the pane's whole width
+        layout = (
+            K.Column(table, *columns, id="stagerow", style={"height": "auto"})
+            if state.by_points
+            else K.Row(table, *columns, id="stagerow")
+        )
         stages, people = self.PANELS
         people_ids = state.fighters_in()
         high = self.highlighted.get(PEOPLE)
@@ -776,7 +783,7 @@ class Bracket(Presenter):
             K.Pane(
                 title=state.record["name"],
                 key=stages.key,
-                body=(K.Row(table, *columns, id="stagerow"),),
+                body=(layout,),
                 id="stages",
                 scroll=True,
                 classes="",

@@ -230,8 +230,8 @@ than two entrants to field SHALL be skipped, with no match and no points.
 
 ### Requirement: The bracket of a points tournament
 
-For a points tournament the bracket screen SHALL show the table (rank, entrant, the points of each round played, the total) beside one
-round: the current one, left and right going to the others. A round SHALL be titled with its number and type ("Round 2 of 5 · Free for all", "Agility",
+For a points tournament the bracket screen SHALL show the table (rank, entrant, the points of each round played, the total) and under it one
+round, each over the whole width of the pane: the current one, left and right going to the others. A round SHALL be titled with its number and type ("Round 2 of 5 · Free for all", "Agility",
 "Duels", "Random teams", " · high risk" after it) and SHALL show its entrants: to play, drawn teams with their members; played, in order of place with their
 points, a run with its turns or "didn't finish", a duel's winner marked, the bye; a round to come, only its title and scenario. The sub-title SHALL name
 the next match ("Next: free for all, 8 fighters", "Next: Aida Grassi runs", "Next: Aida Grassi vs Wolf"). Every other key, the countdown and the auto-play
@@ -247,6 +247,11 @@ SHALL work as for a round robin.
 - **WHEN** two of four runners have run
 - **THEN** the round lists their turns, the third is marked next, and the table has no points for that round yet
 
+#### Scenario: Room for the round
+
+- **WHEN** the bracket of an agility tournament is shown
+- **THEN** the round is under the table, not beside it
+
 #### Scenario: Looking back
 
 - **WHEN** the player presses left on round 2
@@ -256,12 +261,17 @@ SHALL work as for a round robin.
 
 A match of a points tournament SHALL play in the fight screen as any tournament match, its sub-title starting with the round's title, and, when the round has more
 than one match, the match ("Round 3 of 5 · Agility · Run 2 of 6"). Its intro SHALL name who is in it: every entrant of a free for all, the random teams
-with their members, or the runner alone. Sides SHALL be locked, `K` refused and undo refused once it is recorded, as in any tournament match.
+with their members, or the runner alone. A fight with nobody left to fight, as a lone run is, SHALL not say that it has stalled. Sides SHALL be locked, `K` refused and undo refused once it is recorded, as in any tournament match.
 
 #### Scenario: A lone runner
 
 - **WHEN** the second of six runs of round 3 opens
 - **THEN** only that runner is in the fight, and the sub-title starts with "Round 3 of 5 · Agility · Run 2 of 6"
+
+#### Scenario: Running is no stall
+
+- **WHEN** a lone runner plays three turns without reaching the finish
+- **THEN** neither the log nor a notice says the fight has stalled
 
 #### Scenario: All on auto
 

@@ -331,11 +331,11 @@ class AutoPlay:
         """Count the turn just over on the stall clock (played or skipped).
 
         Count the turn just over on the stall clock (played or skipped); once the pressure starts, and every
-        time it grows by a step, say so in the log.
+        time it grows by a step, say so in the log, unless there is nobody to fight (a runner alone on a course).
         """
         was = self.fight.stall.quiet
         self.fight.stall.note(before, self.stall_view(), len(self.fight.order))
-        if self.fight.stall.quiet > was and self.fight.stall.quiet >= AI.QUIET_ROUNDS:
+        if self.fight.stall.quiet > was and self.fight.stall.quiet >= AI.QUIET_ROUNDS and self.foes_left():
             self.fight.log_line(
                 f"The fight has stalled ({self.fight.stall.quiet} rounds): idle moves cost more", "magenta"
             )
@@ -343,6 +343,13 @@ class AutoPlay:
                 self.fight.notify(
                     f"The fight has stalled ({self.fight.stall.quiet} rounds): idle moves cost more", severity="warning"
                 )
+
+    def foes_left(self) -> bool:
+        """Someone in the fight, a fixture aside, still has a live foe who isn't a fixture."""
+        f = self.fight
+        people = [c for c in f.chars if not R.fixed(c)]
+        with AI.attitudes_in(f.attitudes):
+            return any(AI.live_foes(c, people, f.sides, f.lethal) for c in people)
 
     def repeats(self, fid: str, action_id: str, fp: tuple) -> int:
         """How many times fighter `fid` played `action_id` in the situation `fp`."""

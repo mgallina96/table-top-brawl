@@ -66,10 +66,10 @@ out each matchday, each of them once). `←` and `→` step through the matchday
 the ones to come with their pairs and bye. With a playoff, a line under the table marks the last place that goes through;
 the playoff's rounds follow as knockout columns ("seeded by the table" until the matchdays are over).
 
-![The All-Rounder's table after its first two rounds, beside its third](images/bracket-points.png)
+![The All-Rounder's table after its first two rounds, over its third](images/bracket-points.png)
 
-For a points tournament, the bracket shows the **table** (rank, entrant, the points of each round, the total) beside
-one round, titled with its type ("Round 2 of 4 · Free for all"). `←` and `→` go to the other rounds: one played lists
+For a points tournament, the bracket shows the **table** (rank, entrant, the points of each round, the total) and
+under it one round, titled with its type ("Round 2 of 4 · Free for all"). `←` and `→` go to the other rounds: one played lists
 its entrants in order of place with their points (a run with its turns, or "didn't finish"), one to come only its
 scenario. Random teams are listed with their members once they are drawn.
 

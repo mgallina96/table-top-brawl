@@ -10,6 +10,7 @@ from fights.present.start import runs as PS_RUNS
 from fights.engine import resolve as R
 from fights.engine import schema as S
 from fights.engine import tournament as T
+from fights.present import kit as K
 from fights.present import tournament as PT
 from fight_harness import press, until
 from test_points_tournaments import CREWS, WIN, duels, place, points, run, started, typed
@@ -112,6 +113,13 @@ def test_between_runs(tmp_path):
     ]
 
 
+def test_the_round_is_under_the_table(tmp_path):
+    """Beside it, a window of the usual width cut the runners' turns off."""
+    bracket = PT.Bracket(started(tmp_path, points("agility", 4, [COURSE] * 2)))
+    (stages,) = [c for c in K.walk(bracket.view()) if getattr(c, "id", None) == "stagerow"]
+    assert isinstance(stages, K.Column) and [c.id for c in stages.children] == ["table", "stage0"]
+
+
 def test_duels_and_drawn_teams_in_the_bracket(tmp_path):
     rounds = [typed("duel"), typed("random_teams", team_size=2, high_risk=1), typed("free_for_all")]
     bye = PT.bracket_text(started(tmp_path, points("mixed", 5, [typed("duel")]), "odd"), 0).plain
@@ -197,6 +205,25 @@ def test_lost_on_the_roofs(tmp_path, monkeypatch, limit, last):
     m = state.match(0, 0)
     assert seen["at the limit"] is None
     assert T.decided(m) and m["turns"] is None and m["how"] == T.TIME_UP and state.next_match() == (0, 1)
+
+
+@pytest.mark.parametrize(("kind", "scenario", "stalls"), [("agility", COURSE, False), ("free_for_all", FFA, True)])
+def test_running_is_no_stall(tmp_path, monkeypatch, kind, scenario, stalls):
+    """Three quiet rounds: a lone runner has nobody to fight, so nothing is said (the clock still counts for the AI)."""
+    state = started(tmp_path, points(kind, 3, [scenario]))
+    seen = {}
+
+    async def quiet(app, pilot):
+        for _ in range(3 * len(app.order)):
+            app.autoplay.note_stall(app.autoplay.stall_view())
+        seen["quiet"] = app.stall.quiet
+        seen["said"] = [n[0] for n in app.harness.notifications if "has stalled" in n[0]]
+        await press(pilot, "ctrl+q")
+
+    scripted(monkeypatch, [go, quiet])
+    play(state, args_for(tmp_path))
+    assert seen["quiet"] == 3 and bool(seen["said"]) is stalls
+    assert ("has stalled" in log_of(state)) is stalls
 
 
 def test_a_runner_goes_down(tmp_path, monkeypatch):
