@@ -17,6 +17,8 @@ as plain dicts.
   zone able *finish* (`finishing()`, `finish_runner()`): recorded with the round in `ScenarioState.finished` and taken
   off the map like one who flees, but not fled. A finished runner counts as standing and safe for every other
   objective.
+- The order of falling (points-tournaments): a match that places its fighters by it starts with `ScenarioState.fallen`
+  a list, which `check_outcome()` keeps up to date (`note_fallen()`); in every other fight it is None and not saved.
 - `preset_fates(state, statuses)`: what became of each preset at the outcome (a campaign's flags read it).
 - Triggers: `round` (at the start of that round), `entered` + `side` (one of the side ends a turn in the zone),
   `down` + `count` (that many of the side are not able).
@@ -42,6 +44,7 @@ DEFAULT_TEXT = {
     "take": "the job is done",
     "finish": "they made it",
 }
+DEAD_SHARE = -1.0  # a dead fighter's share of max HP (hp_share()): below anyone alive
 NOBODY = "nobody made it"  # a `finish` with no runner home
 
 
@@ -60,7 +63,9 @@ class ScenarioState:
     `aftermath_left`: the extra rounds still to start after the current one. `peace`: a peaceful place's fight is in
     its peace state (peace-mode: no turn order, nobody fights). `finished`: the runners of a `finish` objective who
     made it, in finishing order, as {id, round} (obstacle-courses). `split`: the fighters who split apart and left
-    (creature-split): down for `protect`, never fled, never finished.
+    (creature-split): down for `protect`, never fled, never finished. `fallen`: in a match whose places are the order
+    of falling (a tournament's free for all), the fighters who started it and are out now, in the order they went out,
+    as {id, round, turn, share: their share of max HP then, None when they left}; None: not kept.
     """
 
     round: int = 1
@@ -79,6 +84,7 @@ class ScenarioState:
     peace: bool = False
     finished: list = field(default_factory=list)
     split: list = field(default_factory=list)
+    fallen: list | None = None
 
     def to_json(self) -> dict:
         """The state as plain JSON values (from_json() reads it back)."""
@@ -99,6 +105,7 @@ class ScenarioState:
             **({"peace": True} if self.peace else {}),
             **({"finished": [dict(f) for f in self.finished]} if self.finished else {}),
             **({"split": list(self.split)} if self.split else {}),
+            **({"fallen": [dict(f) for f in self.fallen]} if self.fallen is not None else {}),
         }
 
     @classmethod
@@ -142,6 +149,8 @@ class ScenarioState:
             if isinstance(f, dict) and f.get("id") is not None
         ]
         out.split = [str(n) for n in data.get("split") or []]
+        if isinstance(data.get("fallen"), list):
+            out.fallen = [dict(f) for f in data["fallen"] if isinstance(f, dict) and f.get("id") is not None]
         return out
 
     def note(self, chars: Sequence[dict], sides: dict | None = None) -> None:
@@ -160,6 +169,31 @@ class ScenarioState:
             side = R.side_of(c, sides)
             if side is not None and not R.fixed(c):
                 self.started.setdefault(side, []).append(R.fid(c))
+
+    def note_fallen(self, chars: Sequence[dict], sides: dict | None, turn: int) -> None:
+        """Bring `fallen` up to date after turn number `turn` (nothing when it isn't kept).
+
+        Of the fighters who started the fight, those out now and not listed go to its end, those back in come off it.
+        One who split apart is out when nobody of their side can act (the pieces stand for them).
+        """
+        if self.fallen is None:
+            return
+        by_id = {R.fid(c): c for c in chars}
+        standing = {R.side_of(c, sides) for c in chars if able(c)}
+
+        def out(fid: str, side: str) -> bool:
+            if fid in self.split:
+                return side not in standing
+            return fid not in by_id or not able(by_id[fid])
+
+        gone = [i for side, ids in self.started.items() for i in ids if out(i, side)]
+        kept = [f for f in self.fallen if f["id"] in gone]
+        listed = {f["id"] for f in kept}
+        self.fallen = kept + [
+            {"id": i, "round": self.round, "turn": turn, "share": hp_share(by_id[i]) if i in by_id else None}
+            for i in gone
+            if i not in listed
+        ]
 
     def finished_ids(self) -> list[str]:
         """The runners who finished, in finishing order."""
@@ -226,6 +260,14 @@ def preset_fates(state: ScenarioState, statuses: dict[str, dict]) -> dict[str, s
 def able(c: dict) -> bool:
     """Counts for the objectives: not dead, able to act, not a fixture."""
     return not R.dead(c) and R.can_act(c) and not R.fixed(c)
+
+
+def hp_share(c: dict) -> float:
+    """A fighter's HP as a share of their max (dead: below anyone alive), to tell apart who is better off."""
+    if R.dead(c):
+        return DEAD_SHARE
+    s = R.st(c)
+    return s["hp"] / max(s["max_hp"], 1)
 
 
 def side_name(side: str) -> str:
@@ -435,13 +477,15 @@ def check_outcome(
     state: ScenarioState,
     *,
     ended_turn: dict | None = None,
+    turn: int = 0,
 ) -> dict | None:
-    """The first objective met, in list order, as an outcome, or None.
+    """The first objective met, in list order, as an outcome, or None (who fell, in turn number `turn`, noted first).
 
     The first objective met, in list order, as an outcome ({side, result, type, text}), or None. `ended_turn`:
     the fighter whose turn just ended (reach, take).
     """
     state.note(chars, sides)
+    state.note_fallen(chars, sides, turn)
     for o in objectives:
         if out := met(o, chars, sides, state, ended_turn, grid=grid):
             return out

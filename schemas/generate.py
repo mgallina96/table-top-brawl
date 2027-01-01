@@ -529,6 +529,8 @@ HELP: dict[str, dict[str, str]] = {  # the fields documented nowhere else, by mo
     "TournamentRound": {
         "scenario": "The round's scenario, by file name, name or path.",
         "high_risk": "Turns each fighter still has after the outcome, to the death (true is 1; 0 a normal round).",
+        "type": "A mixed tournament's round: what is played.",
+        "team_size": "With random_teams: how many fighters make a team.",
     },
     "CampaignEntry": {"sheet": SHEET_PATH, "creature": CREATURE_ID},
     "Join": {

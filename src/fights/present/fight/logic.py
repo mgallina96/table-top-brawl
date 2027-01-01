@@ -1004,7 +1004,9 @@ class FightLogic:
             self.bring_wave(i)
         if self.sc.done:
             return False
-        outcome = OB.check_outcome(self.objectives, self.chars, self.grid, self.sides, self.sc, ended_turn=ended_turn)
+        outcome = OB.check_outcome(
+            self.objectives, self.chars, self.grid, self.sides, self.sc, ended_turn=ended_turn, turn=self.turn_no
+        )
         if outcome is None:
             return False
         self.finish_scenario(outcome, next_up=next_up)

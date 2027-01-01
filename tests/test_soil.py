@@ -165,9 +165,10 @@ class TestHealingCleans:
         assert out["hp"] == 13 and out["soil"] == {"blood": 7}
 
     def test_between_matches(self):
-        """Scenario "Between matches": recover() gives 10 of 20 back: blood 14 becomes 4."""
-        s = {"hp": 6, "max_hp": 20, "stamina": 1, "max_stamina": 10, "conditions": {}, "soil": {"blood": 14}}
-        assert T.recover(s, who="B")["soil"] == {"blood": 4}
+        """Scenario "Between matches": recover() gives 10 of 20 back, and leaves no soil at all."""
+        s = {"hp": 6, "max_hp": 20, "stamina": 1, "max_stamina": 10, "conditions": {}}
+        out = T.recover(s | {"soil": {"blood": 14, "burnt": 3}}, who="B")
+        assert out["hp"] == 16 and "soil" not in out
 
 
 class TestCarried:

@@ -1258,7 +1258,7 @@ class TestHighRiskFiles:
         assert S.tournament_errors(cup(rounds=[DUEL, {"scenario": DUEL, "high_risk": "yes"}]))[0].startswith(
             "rounds 2: "
         )
-        assert S.ROUND_FIELDS == {"scenario", "high_risk"}
+        assert S.ROUND_FIELDS == {"scenario", "high_risk", "type", "team_size"}
 
     def test_an_objects_scenario_is_linted(self):
         assert "rounds 2: no scenario 'nowhere'" in B.tournament_errors(cup(rounds=[DUEL, {"scenario": "nowhere"}]))

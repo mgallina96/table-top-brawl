@@ -8,10 +8,12 @@ fight; this module decides everything that isn't a turn.
   entrants (a participant is an entrant of one, a team an entrant of its members); `tournament_catalog(folder)`.
 - `draw(names, rng)`: a knockout round's pairs; `circle(names)`: a round robin's matchdays; `bracket_order(n)`: a
   playoff's seeds in bracket order.
+- The points formats (points-tournaments): `ladder()`, `pot()`, `team_shares()`, `run_places()` score a round;
+  `fall_places()` places a free for all's entrants by the order they fell.
 - `winner_of()`, `stalled()`, `tiebreak()`, `referee_outcome()`: how a match ends.
 - `recover(status, start=)`: what a fighter keeps into their next match without full recovery.
 - `TournamentState`: the folder's `tournament.json` (the tournament as loaded, the seed and how many draws were made,
-  a round robin's schedule and table coin, every stage's matches and results, the statuses between matches, who
+  a round robin's schedule, a table's coin, every stage's matches and results, the statuses between matches, who
   controls whom, the match being played).
 
 Every random choice comes from the tournament's seed: draw number k uses `random.Random(f"{seed}:{k}")`, so the
@@ -22,6 +24,7 @@ from __future__ import annotations
 
 import copy
 import json
+import math
 import os
 import random
 import tempfile
@@ -30,6 +33,7 @@ from typing import TYPE_CHECKING
 
 from fights.engine import balance as B
 from fights.engine import filenames as FN
+from fights.engine import objectives as OB
 from fights.engine import resolve as R
 from fights.engine import rest as RS
 from fights.engine import settings as SET
@@ -47,31 +51,45 @@ FIELD_HELP = {
     "random seed is picked when the tournament starts and kept in its state.",
     "round_limit": "Scenario rounds per match: a match with no outcome when the next round would begin is decided by "
     "the referee (the larger share of max HP left, then a coin). Without one, a match goes on until its outcome.",
-    "format": "`knockout` (the default: pairs drawn each round, the loser leaves) or `round_robin` (everyone meets "
-    "everyone once over the matchdays; a win is a point; the table decides, or its top goes to a playoff).",
+    "format": "`knockout` (the default: pairs drawn each round, the loser leaves), `round_robin` (everyone meets "
+    "everyone once over the matchdays; a win is a point; the table decides, or its top goes to a playoff), or one in "
+    "which everyone stays in and a points table decides: `free_for_all` (everyone in one fight each round, the last "
+    "to fall scoring most), `agility` (each alone on a course, the fewest turns scoring most) or `mixed` (each round "
+    "its own `type`).",
     "full_recovery": "true: every match starts everyone fresh, a death included (but one in a high-risk round). false "
     "(the default): half max HP back between rounds, knockdowns healing one a round, and the dead forfeit.",
     "participants": "The fighters, one entrant each (or give `teams`): a knockout has 2, 4, 8, 16 or 32 entrants, "
-    "a round robin 3 to 16.",
+    "a round robin 3 to 16, a free for all or a mixed tournament 2 to 16, an agility one 2 to 32.",
     "participants.sheet": "A fighter sheet, as a path under data/: `fighters/<file>.json` (like a scenario's presets).",
     "participants.creature": "A common creature's id (`wolf`). Two with the same name are numbered: Wolf, Wolf 2.",
     "participants.auto": "true: the AI plays them when the tournament starts (default false). Never locked: A, the "
     "sides screen and the bracket screen change it.",
     "teams": "The crews, one entrant each (instead of `participants`): every team the same size, at least 2. A team "
-    "match is one fight with both teams in the scenario's slots.",
+    "match is one fight with both teams in the scenario's slots, a free for all one with every team. An agility or a "
+    "mixed tournament takes participants only.",
     "teams.name": "The team's name (the bracket and the logs): unique, and not a fighter's name.",
     "teams.members": "The team's fighters, each like a participant (`sheet` or `creature`, and `auto`), in the order "
     "they take their side's slots.",
     "rounds": "One scenario per round, the first round first, by file name, name or path: a knockout has log2 of its "
     "entrants (2: 1 round, 4: 2, 8: 3, ...), a round robin one per matchday (the entrants less one when even, as "
-    "many as the entrants when odd). Each must have its slots on two sides, a team's size on each. An entry may be "
+    "many as the entrants when odd), a points format from 1 to 20. Each must have its slots on two sides, a team's "
+    "size on each (a free for all: on as many sides as entrants or more; a course: a `finish` objective). An entry "
+    "may be "
     '`{"scenario": ..., "high_risk": N}`: a high-risk round, where everyone fights to the death and each '
     "fighter has N more turns after the outcome (N from 1 to 10; `true` is 1, 0 a normal round); a death there "
-    "sticks, full recovery or not.",
+    "sticks, full recovery or not (never on a course). In a `mixed` tournament every entry is such an object with a "
+    "`type`: `duel` (pairs drawn), `free_for_all`, `agility` or `random_teams` (teams drawn for that round alone, with "
+    "`team_size` fighters each).",
     "playoff": "A round robin only: 2, 4 or 8 of the table's top go into a knockout seeded by the table (1 v 4, "
     "2 v 3), whose final's winner wins the tournament. Without one, the table's top wins.",
     "playoff_rounds": "One scenario per playoff round (log2 of the playoff: 2: 1, 4: 2, 8: 3), each a string or "
     '`{"scenario": ..., "high_risk": N}` like a round.',
+}
+TYPE_TITLES = {  # a round's type in its title
+    S.DUEL: "Duels",
+    S.FREE_FOR_ALL: "Free for all",
+    S.AGILITY: "Agility",
+    S.RANDOM_TEAMS: "Random teams",
 }
 STATE_FILE = "tournament.json"  # in a tournament's folder, beside each match's fight folder
 STATE_VERSION = 2  # tournament.json keyed by fighter id; a state without "version" keys fighters by name
@@ -80,8 +98,13 @@ AI, PLAYER = "ai", "player"  # who controls a fighter (the state's `control`)
 REFEREE_TEXT = "the referee calls it for them"
 WALKOVER = "walkover"  # a match's `how` when one side can't field anyone
 WALKOVER_TEXT = "the other side can't field anyone"
-DEAD_SHARE = -1.0  # a dead fighter's share of max HP in the tiebreak: below anyone alive
 KNOCKOUT, MATCHDAY, PLAYOFF = "knockout", "matchday", "playoff"  # a stage's `kind`
+ROUND = "round"  # ... of a points format: its `type` is one of S.ROUND_TYPES
+RUN_LIMIT = 40  # an agility run's rounds when the tournament has no `round_limit`: an AI may never find the way
+TEAM_WORDS = ("One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight")  # random teams: at most 16 in twos
+STILL_UP = math.inf  # fall_places(): the turn an entrant still standing went out
+TIME_UP = "time"  # a run's `how` when it reached its limit
+TIME_UP_TEXT = "the time is up"
 COIN = 0.5  # a fair coin: rng.random() below it
 HIGH_RISK_LETHALITY = "dead"  # everyone's lethality when a high-risk match starts
 
@@ -115,7 +138,8 @@ def load_tournament(path: str | Path, scenarios: str | Path | None = None) -> di
 
     {name, path, seed, round_limit, format, full_recovery, team_size, playoff, fighters: [{id, name, sheet, creature,
     auto, team}], entrants: [{name, members: [fighter ids]}], rounds, playoff_rounds, high_risk_rounds,
-    high_risk_playoff_rounds (the extra turns per round, 0: not high risk)}: each sheet absolute (resolved
+    high_risk_playoff_rounds (the extra turns per round, 0: not high risk)}, and for a points format round_types and
+    round_team_sizes (random teams'; else None) per round: each sheet absolute (resolved
     like a scenario preset's), the fighters numbered across the whole tournament, each round's scenario found like
     --scenario (a file, then relative to the tournament's folder, then by file stem or name in `scenarios`, default
     R.SCENARIOS_PATH). Any error of balance.tournament_errors() is a SystemExit naming the file.
@@ -156,6 +180,14 @@ def load_tournament(path: str | Path, scenarios: str | Path | None = None) -> di
         ],
         "high_risk_rounds": [S.round_high_risk(r) for r in data["rounds"]],
         "high_risk_playoff_rounds": [S.round_high_risk(r) for r in data.get("playoff_rounds", [])],
+        **(
+            {
+                "round_types": [S.round_type(data["format"], r) for r in data["rounds"]],
+                "round_team_sizes": [S.round_team_size(r) for r in data["rounds"]],
+            }
+            if data.get("format") in S.POINTS_FORMATS
+            else {}
+        ),
     }
 
 
@@ -242,6 +274,70 @@ def bracket_order(n: int) -> list[int]:
     return order[:n]
 
 
+def ladder(n: int) -> list[int]:
+    """The points of `n` places, the last one first: 0, 1, 2, 3, 5, 8, 13... (each the sum of the two before)."""
+    out = [0, 1, 2]
+    while len(out) < n:
+        out.append(out[-1] + out[-2])
+    return out[:n]
+
+
+def pot(n: int) -> int:
+    """What a round played by `n` fighters pays in all: the sum of the ladder over them."""
+    return sum(ladder(n))
+
+
+def team_shares(sizes: Sequence[int]) -> list[int]:
+    """What each member of a random team gets, the first placed team first: `sizes`, the teams' members in that order.
+
+    The pot over all the fighters, split between the teams in proportion to the ladder over the teams, each part
+    divided among the team's members, rounded down.
+    """
+    steps = ladder(len(sizes))[::-1]
+    whole = pot(sum(sizes))
+    return [whole * step // (sum(steps) * size) for step, size in zip(steps, sizes, strict=True)]
+
+
+def run_places(matches: Sequence[dict]) -> list[list[str]]:
+    """An agility round's runners who finished, by their `turns`: the fewest first, equal ones in one place."""
+    times = sorted({m["turns"] for m in matches if m.get("turns") is not None})
+    return [[m["slots"][0] for m in matches if m.get("turns") == t] for t in times]
+
+
+def run_points(matches: Sequence[dict]) -> dict[str, int]:
+    """{runner: points} of an agility round played: the ladder over its runners (who didn't finish: 0)."""
+    left = ladder(len(matches))
+    out = dict.fromkeys((m["slots"][0] for m in matches), 0)
+    for level in run_places(matches):
+        out.update(dict.fromkeys(level, left[-1]))  # equal runs share the better place...
+        del left[-len(level) :]  # ... and take up as many as they are
+    return out
+
+
+def fall_places(fallen: Sequence[dict], groups: dict[str, Sequence[dict]], rng: random.Random) -> list[str]:
+    """The entrants of a free for all, the first placed first.
+
+    `groups` {entrant: their fighters as they are now}, `fallen` the scenario state's order of falling. An entrant is
+    out when their last fighter goes out, and the later the better; those who went out in the same turn, and those
+    still standing, are told apart by the larger mean share of max HP (the fallen's: as they fell), then by a coin of
+    `rng`.
+    """
+    falls = {f["id"]: f for f in fallen}
+
+    def key(entrant: str) -> tuple[float, float]:
+        mine = groups[entrant]
+        out = [falls.get(R.fid(c)) for c in mine]
+        turn = STILL_UP if None in out else max((f["turn"] for f in out), default=0)
+        shares = [
+            f["share"] if f and f["share"] is not None else OB.hp_share(c) for f, c in zip(out, mine, strict=True)
+        ]
+        return turn, sum(shares) / len(shares) if shares else OB.DEAD_SHARE
+
+    order = list(groups)
+    rng.shuffle(order)  # the coin: the sort keeps this order between equal ones
+    return sorted(order, key=key, reverse=True)
+
+
 def stage_name(i: int, n: int) -> str:
     """Bracket round `i` (from 0) of `n` in words: "Final", "Semifinal", else "Round 2 of 4"."""
     if i == n - 1:
@@ -270,25 +366,23 @@ def could_act_again(c: dict) -> bool:
     return not R.dead(c) and not R.fixed(c) and R.st(c)["hp"] > 0
 
 
+def run_over_outcome(side: str | None) -> dict:
+    """A run that reached its limit, as a scenario outcome lost by the runner's `side` (no digits in the text)."""
+    who = f"{OB.side_name(side)} lose" if side else "Nobody wins"
+    return {"side": side, "result": "lose", "type": TIME_UP, "text": f"{who}: {TIME_UP_TEXT}"}
+
+
 def stalled(chars: Iterable[dict]) -> bool:
     """No fighter of the match can act any more, nor ever will: the tiebreak decides at once."""
     return not any(could_act_again(c) for c in chars)
-
-
-def hp_share(c: dict) -> float:
-    """A fighter's HP as a share of their max (dead: below anyone alive), for the tiebreak."""
-    if R.dead(c):
-        return DEAD_SHARE
-    s = R.st(c)
-    return s["hp"] / max(s["max_hp"], 1)
 
 
 def side_share(side: dict | Sequence[dict]) -> float:
     """A side's mean share of max HP across its fighters (one fighter, or a list of them), for the tiebreak."""
     fighters = list(side) if isinstance(side, list | tuple) else [side]
     if not fighters:
-        return DEAD_SHARE
-    return sum(hp_share(c) for c in fighters) / len(fighters)
+        return OB.DEAD_SHARE
+    return sum(OB.hp_share(c) for c in fighters) / len(fighters)
 
 
 def tiebreak[X: (dict, list)](a: X, b: X, rng: random.Random) -> X:
@@ -327,7 +421,7 @@ def wounds_after(start: int, end: int) -> int:
     return max(start - 1, 0) + max(end - start, 0)
 
 
-def recover(status: dict, *, start: int | None = None, who: str = "") -> dict:
+def recover(status: dict, *, start: int | None = None, who: str = "") -> dict:  # noqa: ARG001  `who`: the callers name the fighter, nothing here is drawn for them any more
     """A fighter's status going into their next match, without full recovery.
 
     Half their max HP back (rounded down) on top of the HP they ended with, below 0 included, at least 1 and never above
@@ -335,13 +429,11 @@ def recover(status: dict, *, start: int | None = None, who: str = "") -> dict:
     no condition, held object, position or `died_at` (a status holds no grapple). Their knockdowns are
     wounds_after(`start`, their knockdowns now): `start` is what they carried into the match they just played (None:
     they played none, a bye or a walkover); `wounded` stays while any is left. Action charges come back and they can
-    be mended again (RECHARGED). The HP it gives back clean them as a heal does (soil.clean(), seeded by `who`, the
-    fighter's id).
+    be mended again (RECHARGED). They are clean again (fighter-soil), in the same torn clothes (torn-clothes).
     """
     s = copy.deepcopy(status)
-    before = s["hp"]
     s["hp"] = min(s["max_hp"], max(s["hp"] + s["max_hp"] // 2, 1))
-    SOIL.clean(s, s["hp"] - before, who)
+    s.pop(SOIL.SOIL, None)
     s["stamina"] = s["max_stamina"]
     end = s.get("knockdowns", 0)
     knockdowns = wounds_after(end if start is None else start, end)
@@ -482,6 +574,10 @@ class TournamentState(RunState):
     `status` ({fighter: status as they left their last match, recovered between stages}), `control` ({fighter: "ai"
     | "player"}), `current` (the match being played: [stage, match], or None), `winner` (an entrant) and `killed`
     (the fighters killed in a high-risk match). A stage drawn from a high-risk round has `high_risk` its extra turns.
+    A points format's stage (kind ROUND) also has its `type`, a random-teams one its `teams` (entrants of that stage
+    alone), and once over its `points` ({entrant: points}) and `first` (who placed first); its matches of more or less
+    than two entrants have no winner but `done`, with `entrant_sides` as drawn and `places` (lists of entrants, the best
+    first) or, a run, `turns` (None: not finished).
     Every fighter is its id (fighter_id()); entrants are their names.
     """
 
@@ -603,6 +699,11 @@ class TournamentState(RunState):
         return self.record["format"] == S.ROUND_ROBIN
 
     @property
+    def by_points(self) -> bool:
+        """The tournament is one of the points formats: everyone stays in, a points table decides it."""
+        return self.record["format"] in S.POINTS_FORMATS
+
+    @property
     def teams(self) -> bool:
         """The entrants are teams (else participants, one fighter each)."""
         return self.record["team_size"] > 1
@@ -624,7 +725,7 @@ class TournamentState(RunState):
         return self.fighter(fighter).get("team")
 
     def fielded(self, entrant: str, si: int | None = None) -> list[str]:
-        """The fighters `entrant` puts in a match (of stage `si`): the living; with full recovery, all but the `killed`."""
+        """The fighters `entrant` puts in a match (of stage `si`): the living (full recovery: all but the `killed`)."""
         names = self.members(entrant, si)
         if self.record["full_recovery"]:
             return [n for n in names if n not in self.killed]
@@ -642,9 +743,9 @@ class TournamentState(RunState):
         return rng
 
     def remaining(self) -> list[str]:
-        """The entrants still in, in the file's order (a round robin's matchdays: everyone)."""
+        """The entrants still in, in the file's order (a round robin's matchdays, a points format: everyone)."""
         everyone = self.entrant_names()
-        if not self.stages or self.stages[-1]["kind"] == MATCHDAY:
+        if not self.stages or self.stages[-1]["kind"] in (MATCHDAY, ROUND):
             return everyone
         last = self.stages[-1]["matches"]
         if all(decided(m) for m in last):
@@ -655,7 +756,9 @@ class TournamentState(RunState):
     def draw_stage(self) -> dict:
         """The next stage drawn (a knockout round, a matchday or a playoff round), its walkovers decided at once."""
         i = len(self.stages)
-        if not self.round_robin:
+        if self.by_points:
+            stage = self._points_stage(i)
+        elif not self.round_robin:
             stage = self._knockout_stage(i)
         elif i < len(self.schedule):
             stage = self._matchday_stage(i)
@@ -664,6 +767,60 @@ class TournamentState(RunState):
         self.stages.append(stage)
         self.walkovers(i)
         return stage
+
+    def round_type(self, si: int) -> str:
+        """The type of round `si` of a points format, drawn or not (S.ROUND_TYPES)."""
+        return self.record["round_types"][si]
+
+    def _points_stage(self, i: int) -> dict:
+        """Round `i` of a points format: its matches by its type, among the entrants who can field anyone.
+
+        With fewer than two of them it has no match (`skipped`).
+        """
+        rng = self.rng()
+        kind = self.round_type(i)
+        scenario = R.load_scenario(self.record["rounds"][i])
+        stage = {"kind": ROUND, "type": kind, "scenario": scenario, "matches": [], "high_risk": self.round_high_risk(i)}
+        people = [e for e in self.entrant_names() if self.fielded(e)]
+        if len(people) < S.SIDES_MIN:
+            return stage | {"skipped": True}
+        sides = list(dict.fromkeys(s.get("side") for s in scenario["slots"]))
+        if kind == S.DUEL:
+            bye = self._bye(people, rng) if len(people) % 2 else None
+            pairs = draw([e for e in people if e != bye], rng)
+            stage["matches"] = [new_match(coin_order(pair, rng), i, j) for j, pair in enumerate(pairs, 1)]
+            return stage | {"bye": bye}
+        if kind == S.AGILITY:
+            rng.shuffle(people)
+            stage["matches"] = [
+                new_match([e], i, j) | {"entrant_sides": {e: sides[0]}} for j, e in enumerate(people, 1)
+            ]
+            return stage
+        if kind == S.RANDOM_TEAMS:
+            stage["teams"] = self._random_teams(people, self.record["round_team_sizes"][i], rng)
+            people = [t["name"] for t in stage["teams"]]
+        drawn = dict(zip(people, rng.sample(sides, len(people)), strict=True))
+        stage["matches"] = [new_match(people, i, 1) | {"entrant_sides": drawn}]
+        return stage
+
+    def _bye(self, people: list[str], rng: random.Random) -> str:
+        """Who sits out a duel round of an odd number of `people`: one of those with the fewest byes so far."""
+        had = [stage.get("bye") for stage in self.stages]
+        fewest = min(had.count(e) for e in people)
+        return rng.choice([e for e in people if had.count(e) == fewest])
+
+    def _random_teams(self, people: list[str], size: int, rng: random.Random) -> list[dict]:
+        """`people` dealt at random into as many teams as `size` needs to hold them (at least two).
+
+        [{name, members: [fighter ids]}], "Team One" first.
+        """
+        order = list(people)
+        rng.shuffle(order)
+        count = max(-(-len(order) // size), S.SIDES_MIN)
+        return [
+            {"name": f"Team {TEAM_WORDS[k]}", "members": [n for e in order[k::count] for n in self.members(e)]}
+            for k in range(count)
+        ]
 
     def _knockout_stage(self, i: int) -> dict:
         """Knockout round `i`: the remaining entrants paired at random, each pair's sides by a coin."""
@@ -702,8 +859,11 @@ class TournamentState(RunState):
         """Every undecided match of stage `si` (but the one being played) where a side can field no one: a walkover.
 
         Won by the other entrant; when neither can field anyone, a coin picks the winner. With full recovery only an
-        entrant whose fighters were all killed in high-risk matches can't field anyone.
+        entrant whose fighters were all killed in high-risk matches can't field anyone. Never in a points format's round:
+        it is drawn among those who can be fielded, each in one match of it.
         """
+        if self.stages[si]["kind"] == ROUND:
+            return
         for mi, m in enumerate(self.stages[si]["matches"]):
             if decided(m) or self.current == [si, mi]:
                 continue
@@ -750,6 +910,56 @@ class TournamentState(RunState):
 
         return sorted(rows.values(), key=lambda r: (-r["points"], -head_to_head(r["entrant"]), last(r["entrant"])))
 
+    def points_table(self) -> list[dict]:
+        """A points format's table in rank order: [{entrant, rounds: [points per round over], points, first}].
+
+        A round's points are None when it was skipped. Level on points, the rounds they placed `first` in come first,
+        then the coin drawn when the table is final (`tiebreak`), by name before that.
+        """
+        over = [stage for stage in self.stages if "points" in stage]
+        rows = []
+        for e in self.entrant_names():
+            mine = [stage["points"].get(e) for stage in over]
+            first = sum(e in stage["first"] for stage in over)
+            rows.append({"entrant": e, "rounds": mine, "points": sum(p or 0 for p in mine), "first": first})
+
+        def last(e: str) -> object:
+            return self.tiebreak.index(e) if self.tiebreak else e
+
+        return sorted(rows, key=lambda r: (-r["points"], -r["first"], last(r["entrant"])))
+
+    def place_points(self, si: int, places: Sequence[str]) -> dict[str, int]:
+        """What each entrant of stage `si`'s free for all gets for its `places` (the first placed first).
+
+        The ladder's points over them; random teams: each of their members' share of the pot.
+        """
+        if self.stages[si]["type"] == S.RANDOM_TEAMS:
+            shares = team_shares([len(self.members(e, si)) for e in places])
+        else:
+            shares = ladder(len(places))[::-1]
+        return dict(zip(places, shares, strict=True))
+
+    def _score_round(self, si: int) -> None:
+        """Round `si` of a points format is over: its `points` ({entrant: points}) and who placed `first` in it."""
+        stage = self.stages[si]
+        matches, kind = stage["matches"], stage["type"]
+        stage["points"], stage["first"] = {}, []
+        if not matches:
+            return
+        if kind == S.DUEL:
+            first = [m["winner"] for m in matches]
+            got = dict.fromkeys(first, pot(sum(len(m["slots"]) for m in matches)) // len(matches))
+        elif kind == S.AGILITY:
+            first, got = next(iter(run_places(matches)), []), run_points(matches)
+        else:
+            places = [e for level in matches[0]["places"] for e in level]
+            first, got = places[:1], self.place_points(si, places)
+            if kind == S.RANDOM_TEAMS:  # the teams were this round's alone: their members' points
+                names = {e: [self.name_of(n) for n in self.members(e, si)] for e in places}
+                first, got = names[places[0]], {n: got[e] for e in places for n in names[e]}
+        stage["points"] = dict.fromkeys(self.entrant_names(), 0) | got
+        stage["first"] = list(first)
+
     def settle_table(self) -> None:
         """The table is final: the coin for the entrants still level is drawn once (kept in `tiebreak`)."""
         if self.tiebreak is None:
@@ -770,6 +980,20 @@ class TournamentState(RunState):
     def match(self, si: int, mi: int) -> dict:
         """Match `mi` of stage `si`."""
         return self.stages[si]["matches"][mi]
+
+    def match_type(self, si: int) -> str:
+        """What the matches of stage `si` are: a knockout's, matchday's or playoff's a duel (of teams too)."""
+        return self.stages[si].get("type") or S.DUEL
+
+    def match_words(self, si: int, mi: int) -> str:
+        """Who is in match (si, mi), in a line: "Aida Grassi vs Wolf", "free for all, 8 fighters", "Wolf runs"."""
+        kind, slots = self.match_type(si), self.match(si, mi)["slots"]
+        if kind == S.AGILITY:
+            return f"{slots[0]} runs"
+        if kind == S.DUEL:
+            return " vs ".join(slots)
+        what = f"{len(slots)} teams" if self.teams else f"{sum(len(self.fielded(e, si)) for e in slots)} fighters"
+        return f"{S.TYPE_WORDS[kind]}, {what}"
 
     def match_folder(self, si: int, mi: int) -> Path:
         """The fight folder of match `mi` of stage `si`."""
@@ -804,10 +1028,28 @@ class TournamentState(RunState):
             out.update(zip(mine, self.fielded(e, si), strict=False))
         return out
 
+    def carried(self, fid: str, sheet: dict) -> dict | None:
+        """The status fighter `fid` (their `sheet`) starts a match with: None, a fresh one.
+
+        Without full recovery their tournament status (recovered between the stages); with it a fresh one in the clothes
+        their matches left them (torn-clothes). Always clean, a state saved before recovery cleaned included.
+        """
+        s = self.status.get(fid)
+        if s is None:
+            return None
+        if self.record["full_recovery"]:
+            if not (rips := RIPS.rips_of(s)):
+                return None
+            s = R.fresh_status(sheet) | {RIPS.RIPS: rips}
+        out = copy.deepcopy(s)
+        out.pop(SOIL.SOIL, None)
+        RIPS.lift(out)
+        return out
+
     def open_match(self, si: int, mi: int) -> dict:
         """Match (si, mi)'s fight opened in its folder, each fielded fighter's tournament status put in its state.
 
-        Without full recovery each fighter starts from their tournament status; with it, fresh. The match records
+        Each fighter starts from what they carry (carried()), or fresh. The match records
         its fighters ({entrant: fielded}), their sides and their knockdowns at its start (saved). Returns {folder,
         scenario (the stage's, its slots those filled, in order), names (slot order), files (sheet_for() each), sides
         ({fighter: side}), entrants, fighters, entrant_sides, auto (the fighters on the AI), high_risk, lethal
@@ -820,18 +1062,17 @@ class TournamentState(RunState):
         names = [at[k] for k in sorted(at)]
         sides = {at[k]: sc["slots"][k].get("side") for k in sorted(at)}
         fighters = {e: [n for n in names if n in self.members(e, si)] for e in m["slots"]}
-        carried = {} if self.record["full_recovery"] else self.status
+        files = [self.sheet_for(n) for n in names]
+        sheets = {n: R.load(path) for n, path in zip(names, files, strict=True)}
+        carried = {n: s for n in names if (s := self.carried(n, sheets[n])) is not None}
         m.update(
-            fighters=fighters,
-            sides=sides,
-            start_knockdowns={n: (carried.get(n) or {}).get("knockdowns", 0) for n in names},
+            fighters=fighters, sides=sides, start_knockdowns={n: carried.get(n, {}).get("knockdowns", 0) for n in names}
         )
         folder = self.match_folder(si, mi)
-        files = [self.sheet_for(n) for n in names]
         fight = R.open_fight(folder, sheets=files)
-        for n, path in zip(names, files, strict=True):
-            if n in carried and n not in fight.state.fighters:  # a new match: what they carry on, as their status
-                fight.join(R.load(path), carried[n])
+        for n, status in carried.items():
+            if n not in fight.state.fighters:  # a new match: what they carry on, as their status
+                fight.join(sheets[n], status)
         self.save()
         return {
             "folder": folder,
@@ -855,8 +1096,22 @@ class TournamentState(RunState):
         stage, the fighters still in recover and the next stage is drawn (or the tournament's winner is set). In a
         high-risk match the fighters left dead are `killed`.
         """
-        m = self.match(si, mi)
-        m.update(winner=winner, how=outcome.get("type"), text=outcome.get("text"))
+        self.match(si, mi)["winner"] = winner
+        self._recorded(si, mi, outcome, statuses)
+
+    def record_places(self, si: int, mi: int, places: Sequence[str], outcome: dict, statuses: dict[str, dict]) -> None:
+        """A free for all's outcome: its entrants' `places`, the first placed first (no winner, `done`); saved."""
+        self.match(si, mi).update(done=True, places=[[e] for e in places])
+        self._recorded(si, mi, outcome, statuses)
+
+    def record_run(self, si: int, mi: int, turns: int | None, outcome: dict, statuses: dict[str, dict]) -> None:
+        """A run's outcome: the `turns` the runner took to finish, None when they didn't (no winner, `done`); saved."""
+        self.match(si, mi).update(done=True, turns=turns)
+        self._recorded(si, mi, outcome, statuses)
+
+    def _recorded(self, si: int, mi: int, outcome: dict, statuses: dict[str, dict]) -> None:
+        """Match (si, mi) is decided: how, the statuses, the killed; then whatever that decides in turn; saved."""
+        self.match(si, mi).update(how=outcome.get("type"), text=outcome.get("text"))
         self.status.update(copy.deepcopy(statuses))
         if self.stage_high_risk(si):
             self.killed += [n for n, s in statuses.items() if is_dead(s) and n not in self.killed]
@@ -874,11 +1129,17 @@ class TournamentState(RunState):
         """The last stage is decided: the fighters still in recover, then the next stage or the tournament's winner."""
         si = len(self.stages) - 1
         stage = self.stages[si]
-        if stage["kind"] == MATCHDAY and si == len(self.schedule) - 1:
+        if stage["kind"] == ROUND:
+            self._score_round(si)
+        if (stage["kind"] == MATCHDAY and si == len(self.schedule) - 1) or (
+            stage["kind"] == ROUND and si == self.stage_count() - 1
+        ):
             self.settle_table()
         self.recover_stage(si)
         if si < self.stage_count() - 1:
             self.draw_stage()
+        elif stage["kind"] == ROUND:
+            self.winner = self.points_table()[0]["entrant"]
         elif stage["kind"] == MATCHDAY:
             self.winner = self.table()[0]["entrant"]
         else:
@@ -889,7 +1150,7 @@ class TournamentState(RunState):
         return len(self.record["rounds"]) + (len(self.record["playoff_rounds"]) if self.record["playoff"] else 0)
 
     def recover_stage(self, si: int) -> None:
-        """Stage `si` is over: without full recovery, every living fighter of the entrants still in recovers (recover()).
+        """Stage `si` is over: without full recovery, the living fighters of the entrants still in recover().
 
         `start`: the knockdowns they carried into their match of this stage (a bye, a walkover or a match they didn't
         play: None, so one wound comes off).
@@ -910,6 +1171,8 @@ class TournamentState(RunState):
 
     def stage_kind(self, si: int) -> str:
         """The kind of stage `si`, drawn or not."""
+        if self.by_points:
+            return ROUND
         if not self.round_robin:
             return KNOCKOUT
         return MATCHDAY if si < len(self.record["rounds"]) else PLAYOFF
@@ -929,9 +1192,14 @@ class TournamentState(RunState):
         return self.round_high_risk(si)
 
     def stage_label(self, si: int) -> str:
-        """Stage `si` in words: "Semifinal", "Round 1 of 3", "Matchday 2 of 5"; a playoff round as a knockout's."""
+        """Stage `si` in words: "Semifinal", "Round 1 of 3", "Matchday 2 of 5"; a playoff round as a knockout's.
+
+        A points format's round with its type: "Round 2 of 5 · Free for all".
+        """
         kind = self.stage_kind(si)
         days = len(self.record["rounds"])
+        if kind == ROUND:
+            return f"Round {si + 1} of {days} · {TYPE_TITLES[self.round_type(si)]}"
         if kind == MATCHDAY:
             return f"Matchday {si + 1} of {days}"
         if kind == PLAYOFF:

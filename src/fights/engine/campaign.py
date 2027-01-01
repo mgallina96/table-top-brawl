@@ -25,6 +25,7 @@ from fights.engine import balance as B
 from fights.engine import filenames as FN
 from fights.engine import resolve as R
 from fights.engine import schema as S
+from fights.engine import soil as SOIL
 from fights.engine import tournament as T
 
 if TYPE_CHECKING:
@@ -218,9 +219,13 @@ def carry(status: dict) -> dict:
 
     Half their max HP back on top of what they ended with (at least 1, at most the max), one knockdown healed
     (`wounded` kept while any is left), full stamina, no conditions and no position; the held object, the pack and
-    the worn gear as the step ended (consumables with the uses they have left).
+    the worn gear as the step ended (consumables with the uses they have left). What soils them is carried too, less
+    what the HP it gives back cleans (soil.clean()); only a tournament's recovery leaves no soil.
     """
     out = T.recover(status)
+    if soil := SOIL.soil_of(status):
+        out[SOIL.SOIL] = soil
+        SOIL.clean(out, out["hp"] - status["hp"])
     out["holding"] = copy.deepcopy(status.get("holding"))
     return out
 

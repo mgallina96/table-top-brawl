@@ -1,0 +1,44 @@
+{
+  "name": "Crews at Once",
+  "seed": 7,
+  "format": "free_for_all",
+  "teams": [
+    {
+      "name": "Night Shift",
+      "members": [
+        {
+          "sheet": "fighters/aida_grassi.json"
+        },
+        {
+          "sheet": "fighters/zoie_ross.json"
+        }
+      ]
+    },
+    {
+      "name": "The Pack",
+      "members": [
+        {
+          "creature": "wolf"
+        },
+        {
+          "creature": "wolf"
+        }
+      ]
+    },
+    {
+      "name": "Regulars",
+      "members": [
+        {
+          "sheet": "fighters/pete_rammer.json"
+        },
+        {
+          "sheet": "fighters/luz_avalos.json"
+        }
+      ]
+    }
+  ],
+  "rounds": [
+    "tournament_free_for_all",
+    "tournament_free_for_all"
+  ]
+}

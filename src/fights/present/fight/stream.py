@@ -189,7 +189,9 @@ class Ahead:
         if self.sc.done:
             return False
         return (
-            OB.check_outcome(self.objectives, self.chars, self.grid, self.sides, self.sc, ended_turn=ended_turn)
+            OB.check_outcome(
+                self.objectives, self.chars, self.grid, self.sides, self.sc, ended_turn=ended_turn, turn=self.turn_no
+            )
             is not None
         )
 
