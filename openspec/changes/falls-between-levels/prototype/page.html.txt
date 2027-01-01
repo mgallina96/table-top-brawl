@@ -1,0 +1,17 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Falls between levels</title>
+<style>
+:root{color-scheme:dark}body{margin:0;background:#141618;color:#d8dadd;font:14px/1.5 system-ui,sans-serif}
+header,#numbers{display:flex;flex-wrap:wrap;gap:8px 16px;padding:10px 16px}input{width:60px;margin-left:5px}canvas{display:block}
+</style>
+<header>
+<button id="again">Fall again</button><button id="new">New falls</button>
+<label>Levels <select id="levels"><option>1<option>2<option>3<option>4</select></label>
+<label>From <select id="from"><option>standing<option>lying</select></label>
+<label>Blow <select id="force"><option>normal<option>light<option>heavy</select></label>
+<label>Lands <select id="beside"><option value="0">below<option value="-1">east of it<option value="1">west of it</select></label>
+<label>Figure <select id="figure"><option>jointed<option>skirted<option>backed</select></label>
+<label>Speed <select id="speed"><option>1<option>0.25<option>0.1</select></label>
+</header>
+<div id="numbers"></div>
+<canvas id="view" width="1460" height="640"></canvas>
+<script>__SCRIPT__</script></html>

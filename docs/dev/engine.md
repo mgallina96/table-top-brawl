@@ -282,6 +282,10 @@ n times (resolve is pure). Object, tileset and map lints live beside it (`lint_o
 - **A living fighter's fall is only for show**: their position never changes. `at` ties it to the cell it was recorded on, so
   whatever moves them (a crawl, a drag, the host's `place`) ends it with no hook of its own. A blow doesn't; one that kills them there keeps that fall in
   the death's `after`, as the client starts the body from it. Lying down on one's own turn is no fall.
+- **`drop` comes from the turn's `Fell` event, not from the two states**: a change of level would take a stair for a fall. It counts only if its `to`
+  is the cell the fighter ends the turn on; one moved on afterwards lies as with none. Who lies at the turn's end decides, not the event's `prone`: the
+  landing's own effects come after the check. It is an offset from the landing cell, rows within a level: the engine's levels are bands of one grid
+  while each map node counts its own rows, and an offset means the same in both. `side` and `push` are from the cell they went over for the same reason.
 - **`share` is the damage that caused the state, not the last blow's**: it sets how strongly the client has them twitch. So a blow to one
   already down leaves it, while passing out on a later turn than the fall rewrites it alone: rewriting the rest too would throw them again.
   A save from before it has none, and `layers.share_of()` guesses from `force`.

@@ -897,7 +897,8 @@ class Map(MapLayers):
     text then draws those fighters' footprints as blank cells in their label's look (map_text(floor_flag=),
     glyph-icons). `portraits` (fighter-portraits): the portraits of the fighters shown, by name (Portrait.wire()), and
     `portrait_of` whose each is; `falls` (map-3d-ragdoll) how those with parts fell, `(side, force, seed,
-    push, stood, room)`, and maybe the fall before it, by fighter id (layers.falls_of()), and `lost`
+    push, stood, room)`, and maybe the fall before it and the `drop` of one between levels, by fighter id
+    (layers.falls_of()), and `lost`
     (dismemberment) what came off them, `(harm,
     over, parts)` (layers.lost_of()), and `twitches` how they move as they lie, `(state, share)`
     (layers.twitches_of()); only the 3D view draws them. `rips` (torn-clothes): what tore the clothes of

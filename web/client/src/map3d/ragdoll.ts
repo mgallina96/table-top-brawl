@@ -11,6 +11,9 @@
 // Half the falls end face down (faceDown(), by the seed): the body turns over about its trunk as the card tips. The solver
 // knows nothing of it: it works out the fall to the other side, front up, in a room mirrored too, and way() says where that is
 // on the card, turned over on the way and mirrored at the end, when the picture is the back's.
+// A fall between levels (`drop`) has a time in the air before all that: the body, its middle still in the plane, turns to its side with
+// its limbs trailing, over no floor; then the floor is there and it goes on as any fall, with the speed it came down with. Its
+// height and its way across are the scene's (moves.ts). `t` counts from the edge, `since` from the landing.
 // What the body wears over its legs hangs on it (garments.ts): it moves nothing of the body, but that a skirt keeps the
 // knees within its hem.
 // The numbers were tuned by eye with the user on the prototypes (openspec: map-3d-ragdoll, free-falls and dismemberment, prototype/): the
@@ -19,6 +22,7 @@
 // No clock and no Math.random: the time comes in, the chance from the seed, and steps are counted, so the same inputs
 // give the same body whatever the frames drawn. No three.js and no canvas: bodies.ts draws it, scene.ts places it.
 import { Nets, type Garment, type Net, type NetPoint } from "./garments";
+import { STOREY } from "./levels";
 
 /** A portrait's body in parts (portraits.py): left and right are the picture's; `joints` and the pieces' places are in
  * the parts' pixels, `scale` of them to one of the portrait's; `stand`: each piece's angle in the portrait's pose;
@@ -63,8 +67,27 @@ export interface Shape {
 /** How a fighter fell, as the map node's `falls` has it: the side (1 right, -1 left), the force, the seed, the push (the
  * way of the blow on the floor, a sign by column and one by row; [0, 0]: none), whether they were killed standing, and
  * the room: the cells free to the west, the north, the east and the south of theirs. `after`: the fall that downed them, if
- * they were killed as it left them. */
-export type FallEntry = [side: number, force: string, seed: number, push: [number, number], stood: boolean, room: [number, number, number, number], after?: FallEntry];
+ * they were killed as it left them. `drop`: one between levels: the columns and the rows from the cell they landed on to
+ * the one they went over, and how many levels. */
+export type FallEntry = [side: number, force: string, seed: number, push: [number, number], stood: boolean, room: [number, number, number, number], after?: FallEntry | null, drop?: Drop];
+export type Drop = [columns: number, rows: number, levels: number];
+
+/** The air's numbers, all of a fall between levels that isn't any other fall's (docs/dev/web.md): change them on the prototype
+ * (openspec: falls-between-levels, prototype/). Speeds are in the fall's units (a 96th of the figure's height) a second. */
+export const AIR_S = 0.4; // one level takes this long in the air, several that times the root of their number: a storey under the drag's gravity
+export const DROP = {
+  turn: [26, 52], // how far it turns toward its side on the way, in degrees, one from standing (from, to) ...
+  turnLying: [8, 28], // ... and one from lying, flat as it is
+  settle: 0.35, // how much of that turning a flat one keeps as it lands
+  trail: 1500, // how hard the air holds the limbs back, one from standing (units a second squared at the landing's speed of one level)
+  loose: 0.45, // how much of what the blow does to each limb it does in the air: the rest of it waits for the landing
+  adrift: 0.2, // how much of their throw the parts that came off have in the air; from the landing on, the rest of it, but none of it up
+  land: 0.5, // how much of the speed it comes down with the body has as the floor stops it, one from standing ...
+  splay: 230, // ... and how fast that throws out the limbs of one from lying, a level
+  buckle: [60, 150], // how fast the knees give way to the landing of a level (from, to)
+  cross: 1.5, // a landing beside the hole: over the last level it goes across with this power of the way down
+} as const;
+export const airOf = (entry: FallEntry): number => (entry[7] ? AIR_S * Math.sqrt(entry[7][2]) : 0);
 
 /** What a kill took off (dismemberment), as the map node's `lost` has it: the harm, the overkill, the parts (pieces'
  * names, or HALF). */
@@ -76,7 +99,7 @@ const THROW = [1, 2]; // the least and the most of the throw, else the overkill 
 export const FLOOR = 96; // the floor's line, and the figure's height
 export const FAR = 3; // the most free cells `room` tells of on a side (falls.py): this many, and nothing solid is known there
 export const STEP = 1 / 240; // a step, in seconds
-export const LONGEST = 2.2; // at rest by then
+export const LONGEST = 2.2; // at rest by then, from the landing on
 export const FORCES: Record<string, number> = { light: 0.6, normal: 1, heavy: 1.6 };
 export const CELL = FLOOR / 1.45; // a cell: a card is cards.ts's PERSON_CELLS of them tall
 export const FOOT = 0.3 * CELL; // a standing card's foot: this far south of its cell's middle (scene.ts's FOOT_AHEAD)
@@ -204,6 +227,13 @@ export function chances(seed: number): () => number {
   };
 }
 
+/** The middle of some points and its speed, by their masses. */
+function means(points: Point[]): [x: number, y: number, vx: number, vy: number] {
+  const m = points.reduce((s, q) => s + 1 / q.w, 0);
+  const of = (f: "x" | "y" | "vx" | "vy") => points.reduce((s, q) => s + q[f] / q.w, 0) / m;
+  return [of("x"), of("y"), of("vx"), of("vy")];
+}
+
 /** The side, the push and the room of a fall seen in a mirror. */
 function mirrored([side, , , [x, y], , [west, north, east, south]]: FallEntry): [number, [number, number], FallEntry[5]] {
   return [-side, [-x, y], [east, north, west, south]];
@@ -218,7 +248,7 @@ function holding([least, most]: [number, number], start: number): [number, numbe
 /** Whether a fall ends face down: any that throws the body, by its seed; never a body with no back to show. One killed as an
  * earlier fall left it stays on that one's side, as they share the seed; one killed lying on its card isn't thrown over. */
 export function faceDown(parts: Parts, [, , seed, , stood, , after]: FallEntry): boolean {
-  return !!parts.back && (stood || !!after) && chances(seed * 7331 + 41)() < DOWN;
+  return !!parts.back && (after ? after[4] : stood) && chances(seed * 7331 + 41)() < DOWN;
 }
 
 /** An angle in degrees as one from -180 to 180. */
@@ -255,7 +285,9 @@ export function partsOff(parts: Parts, lost: LostEntry | null): string[] {
 /** One fall, from the figure in the portrait's pose (`parts.stand`), standing or lying as the tipped card shows it, to
  * the body at rest. */
 export class Fall {
-  t = 0;
+  t = 0; // since its start
+  /** How long it is in the air before it lands (0: it starts on the floor). */
+  readonly air: number;
   still = false;
   readonly flat: boolean; // killed lying
   readonly rest: Record<string, [number, number]>;
@@ -289,6 +321,8 @@ export class Fall {
   readonly room: FallEntry[5];
   private held: Held<Point>[] = []; // every point, from the first step on
   private draped: Held<NetPoint>[] = []; // ... and the garments'
+  private aloft: { levels: number; way: [number, number]; r: () => number; sunk: number } | null = null; // not landed yet: the throw that waits for the floor
+  private thrown = new Map<Loose, [number, number]>(); // ... and that of what came off
   /** One killed standing: the lines in their plane where the solid cells to the north and to the south are. */
   private span: [number, number] = [-Infinity, Infinity];
 
@@ -297,6 +331,7 @@ export class Fall {
     const [, force, seed, , stood, , after] = entry;
     const [side, push, room] = down ? mirrored(entry) : [entry[0], entry[3], entry[5]];
     this.flat = !stood;
+    this.air = airOf(entry);
     this.room = room;
     this.backed = !!parts.back;
     this.solid = room.map((free) => (free + 0.5) * CELL) as [number, number, number, number];
@@ -326,6 +361,7 @@ export class Fall {
       this.tipFor = 0;
       this.flap(0);
       this.sever(partsOff(parts, lost), push[0] || push[1] ? push : [side, 0], lost?.[1] ?? 0, seed);
+      this.launch(side, entry[7], seed);
       return;
     }
     // the blow: at the chest and the head, away from the striker; the knees give way, to a side the seed picks. Its share
@@ -351,8 +387,114 @@ export class Fall {
     for (const k of CHEST) p[k].vx += lean;
     this.spread = [r(), r()];
     this.tipFor = 0.62 + 0.08 * r();
+    if (down && this.air) this.face();
     this.flap(0);
     this.sever(partsOff(parts, lost), [side, 0], lost?.[1] ?? 0, seed);
+    this.launch(side, entry[7], seed);
+  }
+
+  /** Seconds since it landed, or since its start with no drop (under 0: in the air). */
+  get since(): number {
+    return this.t - this.air;
+  }
+
+  /** The points of the body: all but what came off. */
+  private get own(): Point[] {
+    return this.all.filter((q) => !this.flying.has(q));
+  }
+
+  /** One who will turn over starts where way() shows them as they stood: a stance that isn't straight is another one seen
+   * over its trunk's line. (Falls with no drop don't: theirs are as they were.) */
+  private face(): void {
+    const [a, b, c, d, e, f] = this.way()!; // it goes back the same way
+    for (const q of this.all) [q.x, q.y] = [a * q.x + b * q.y + c, d * q.x + e * q.y + f];
+  }
+
+  /** Over the edge: the blow's throw waits for the floor, as the scene has the way across; the body turns to its `side`. Its
+   * chances are its own, or every other fall would be another. */
+  private launch(side: number, drop: Drop | undefined, seed: number): void {
+    if (!drop) return;
+    const r = chances(seed * 32452843 + 17);
+    const own = this.own;
+    const [mx, my, vx, vy] = means(own);
+    const [least, most] = this.flat ? DROP.turnLying : DROP.turn;
+    const spin = (side * (least + (most - least) * r()) * RAD) / this.air;
+    for (const q of own) [q.vx, q.vy] = [(q.vx - vx) * DROP.loose - spin * (q.y - my), (q.vy - vy) * DROP.loose + spin * (q.x - mx)];
+    for (const piece of this.loose) {
+      const keys = piece.keys.map((k) => this.points[k]);
+      const [, , px, py] = means(keys);
+      this.thrown.set(piece, [px, py]);
+      for (const q of keys) [q.vx, q.vy] = [q.vx - px * (1 - DROP.adrift), q.vy - py * (1 - DROP.adrift)];
+    }
+    this.aloft = { levels: drop[2], way: [vx, vy], r, sunk: Math.max(0, ...this.all.map((q) => q.y + q.pad - FLOOR)) };
+  }
+
+  /** A step in the air: no weight and no floor in the plane; the air holds back what is light, and no point goes under the line
+   * the scene lowers to the floor. */
+  private float(): void {
+    this.t += STEP;
+    const own = this.own;
+    if (!this.flat) {
+      const up = (q: Point) => DROP.trail * (this.t / AIR_S) * STEP * q.w; // the faster it falls and the lighter it is, the more
+      const mean = own.reduce((s, q) => s + up(q) / q.w, 0) / own.reduce((s, q) => s + 1 / q.w, 0);
+      for (const q of own) q.vy -= up(q) - mean;
+    }
+    const drag = Math.exp(-STEP * 0.8);
+    for (const q of this.all) {
+      q.vx *= drag;
+      q.vy *= drag;
+      [q.px, q.py] = [q.x, q.y];
+      q.x += q.vx * STEP;
+      q.y += q.vy * STEP;
+    }
+    for (let i = 0; i < ROUNDS; i++) this.round();
+    if (!this.flat)
+      for (const some of [own, ...this.loose.map((l) => l.keys.map((k) => this.points[k]))]) {
+        const under = Math.max(...some.map((q) => q.y + q.pad)) - FLOOR - this.aloft!.sunk * Math.max(0, 1 - this.t / this.air); // as it started, and the less the nearer the floor
+        if (under > 0) for (const q of some) [q.y, q.py] = [q.y - under, q.py - under];
+      }
+    for (const q of this.all) [q.vx, q.vy] = [(q.x - q.px) / STEP, (q.y - q.py) / STEP];
+    this.flap(STEP);
+    if (this.since >= 0) this.touch();
+  }
+
+  /** The floor is there: the blow's throw goes on, and the body has some of the speed it came down with. */
+  private touch(): void {
+    const { levels, way, r } = this.aloft!;
+    this.aloft = null;
+    const speed = ((2 * levels * STOREY * CELL) / this.air) * DROP.land;
+    const own = this.own;
+    const [mx, my, ux, uy] = means(own);
+    if (this.flat) {
+      const [turning, heavy] = own.reduce(([l, m], { x, y, vx, vy, w }) => [l + ((x - mx) * (vy - uy) - (y - my) * (vx - ux)) / w, m + ((x - mx) ** 2 + (y - my) ** 2) / w], [0, 0]);
+      const spin = (turning / heavy) * (1 - DROP.settle);
+      for (const q of own) [q.vx, q.vy] = [q.vx + spin * (q.y - my), q.vy - spin * (q.x - mx)];
+    }
+    for (const q of own) {
+      q.vx += way[0];
+      q.vy += way[1] + (this.flat ? 0 : speed);
+    }
+    for (const [{ keys }, [vx, vy]] of this.thrown)
+      for (const k of keys) {
+        const q = this.points[k];
+        q.vx += vx * (1 - DROP.adrift);
+        q.vy += this.flat ? vy * (1 - DROP.adrift) : Math.max(0, vy) + speed / DROP.land;
+      }
+    const hard = Math.sqrt(levels);
+    const between = ([least, most]: readonly [number, number]) => (least + (most - least) * r()) * hard;
+    if (this.flat) {
+      for (const [k] of LOOSE) {
+        const q = this.points[k];
+        if (this.flying.has(q)) continue;
+        const [x, y] = [q.x - mx, q.y - my];
+        const f = (DROP.splay * hard * (0.4 + 0.6 * r())) / (Math.hypot(x, y) || 1);
+        q.vx += x * f;
+        q.vy += y * f;
+      }
+      return;
+    }
+    const knee = r() < 0.5 ? -1 : 1;
+    for (const k of ["left_knee", "right_knee"]) if (!this.flying.has(this.points[k])) this.points[k].vx += knee * between(DROP.buckle);
   }
 
   /** The parts `off` cut from what they hung from, before the first step, and thrown along `way` (the card's plane) as
@@ -446,8 +588,8 @@ export class Fall {
 
   /** How high over the floor a piece is, off one killed lying (off a standing one the card's own tip shows it). */
   lift({ air, hop }: Loose): number {
-    const u = this.t / air;
-    return this.flat && u < 1 ? 4 * hop * u * (1 - u) : 0;
+    const u = this.since / air;
+    return this.flat && u > 0 && u < 1 ? 4 * hop * u * (1 - u) : 0;
   }
 
   /** How high over the floor the piece a point is on is (0: the body's). */
@@ -464,7 +606,7 @@ export class Fall {
   /** The garments `h` seconds on; the speed of their fastest point. */
   private flap(h: number): number {
     if (!this.worn.all.length) return 0;
-    const since = this.flat ? this.t : this.t - TIP_AT - this.tipFor / 2;
+    const since = this.flat ? this.since : this.since - TIP_AT - this.tipFor / 2;
     const ease = this.resumed ? 1 : this.flat || this.landed ? Math.min(1, Math.max(0, since / FOLDS)) : 0;
     this.worn.step(h, this.t, this.pose(), this.points, ease * ease * (3 - 2 * ease));
     let most = 0;
@@ -553,14 +695,14 @@ export class Fall {
   /** How far the card has tipped at this moment: 0 at its lean, 1 flat (it swings a little past it and back: held at 1). */
   get tip(): number {
     if (this.flat) return 1;
-    const u = Math.min(1, Math.max(0, (this.t - TIP_AT) / this.tipFor));
+    const u = Math.min(1, Math.max(0, (this.since - TIP_AT) / this.tipFor));
     return Math.min(1, u < 0.85 ? 1.06 * (u / 0.85) ** 2 : 1 + 0.06 * (1 - (u - 0.85) / 0.15) ** 2);
   }
 
   /** How much of its front the body shows, turning over: 1 all of it, -1 all of its back. */
   private get shown(): number {
     if (!this.down) return 1;
-    const u = this.flat ? 1 : Math.min(1, Math.max(0, (this.t - TIP_AT) / this.tipFor));
+    const u = this.flat ? 1 : Math.min(1, Math.max(0, (this.since - TIP_AT) / this.tipFor));
     const k = Math.cos(Math.PI * u * u * (3 - 2 * u));
     return Math.abs(k) < THIN ? (k < 0 ? -THIN : THIN) : k;
   }
@@ -587,6 +729,12 @@ export class Fall {
     // over the floor's line, as the solver keeps it
     const low = Math.max(...this.all.map((q) => (this.flying.has(q) ? -Infinity : d * q.x + e * q.y + body[5])));
     body[5] -= Math.max(0, low - FLOOR);
+    if (this.air) {
+      // one from another level turns far in the air: off the solid cells too (they are mirrored, as the fall is)
+      const xs = this.own.map((q) => a * q.x + b * q.y + body[2]);
+      const [past, short] = [Math.max(...xs) - (this.solid[0] - GAP), this.solid[2] - GAP + Math.min(...xs)];
+      body[2] -= past > 0 && short < 0 ? (past - short) / 2 : Math.max(0, past) + Math.min(0, short);
+    }
     if (!piece) return body;
     // a piece turns over as the body does, but flies its own way
     const [cut, stump] = [p[piece.keys[0]], p[piece.stump]];
@@ -681,16 +829,17 @@ export class Fall {
 
   private step(): void {
     if (!this.held.length) this.fence();
+    if (this.aloft) return this.float();
     const lean = 20 + 70 * this.tip; // the card's, in degrees back from upright (cards.ts's LEAN)
     const up = Math.max(0, Math.cos(lean * RAD)); // the share of gravity along the card
     this.t += STEP;
-    const past = this.flat ? this.t : this.t - TIP_AT - this.tipFor; // since the card landed
+    const past = this.flat ? this.since : this.since - TIP_AT - this.tipFor; // since the card landed
     const flat = past > 0;
     if (flat && !this.flat && !this.landed) this.land();
-    const drag = this.flat ? Math.exp(-STEP * (5 + 16 * this.t)) : flat ? Math.exp(-STEP * (9 + 30 * past)) : Math.exp(-STEP * 0.8);
+    const drag = this.flat ? Math.exp(-STEP * (5 + 16 * this.since)) : flat ? Math.exp(-STEP * (9 + 30 * past)) : Math.exp(-STEP * 0.8);
     for (const q of this.all) {
       const own = this.flat && this.flying.get(q); // off one lying it flies over the floor, then the floor stops it
-      const slow = own ? Math.exp(-STEP * (this.t < own.air ? ALOFT : LANDED[0] + LANDED[1] * (this.t - own.air))) : drag;
+      const slow = own ? Math.exp(-STEP * (this.since < own.air ? ALOFT : LANDED[0] + LANDED[1] * (this.since - own.air))) : drag;
       q.vy += GRAVITY * (q.light ? LIMB_GRAVITY : 1) * up * STEP;
       q.vx *= slow;
       q.vy *= slow;
@@ -713,7 +862,7 @@ export class Fall {
     }
     if (!this.rested.length) most = Math.max(most, this.flap(STEP), Math.abs(this.speed));
     if (!flat) return;
-    if (this.t + STEP > LONGEST || (most < SLOW && off < SLOW && this.loose.every(({ air }) => !this.flat || this.t > air))) this.still = true;
+    if (this.since + STEP > LONGEST || (most < SLOW && off < SLOW && this.loose.every(({ air }) => !this.flat || this.since > air))) this.still = true;
     // the body rests where it would with the pieces thrown any harder: they go on without it
     else if (most < SLOW && !this.rested.length) [this.rested, this.speed] = [this.all.filter((q) => !this.flying.has(q)).map((q) => [q, q.x, q.y]), 0];
   }
@@ -771,7 +920,7 @@ export class Fall {
       o.y += l * o.w * go[1];
     }
     this.hold();
-    if (this.flat) return;
+    if (this.flat || this.aloft) return;
     for (const q of this.all)
       if (q.y > FLOOR - q.pad) {
         q.y = FLOOR - q.pad;

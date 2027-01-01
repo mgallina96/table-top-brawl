@@ -975,7 +975,7 @@ def stained(before: FightState, after: FightState, outcome: Outcome, command: Co
     marks = MK.stain(before, after, outcome, command)
     after = after if marks is after.marks else after.replace(marks=marks)
     actor = command.actor if command is not None else outcome.actor
-    return FL.recorded(before, after, actor, MK.overkills(before, outcome))
+    return FL.recorded(before, after, actor, MK.overkills(before, outcome), outcome.events)
 
 
 def _acted(state: FightState) -> FightState:

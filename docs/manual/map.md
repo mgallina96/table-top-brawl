@@ -222,6 +222,8 @@ swings and folds with it. Wherever it lies, it still counts on the cell they die
 that cell, unless a living fighter is under the mouse too (you can [drag it about](#dragging-the-fallen), too). A fighter knocked down alive
 goes limp too, thrown the same way, but only to look at: they are still on their own cell, and are drawn there again when they
 are moved or get up. Hurt again they stay as they fell, and a blow that kills them throws them on from there.
+On a map with floors, one who goes over an open edge and ends up lying goes limp at the edge, turns as they drop, and lands on the
+floor below as they fell. Nothing else takes a body down a floor: one thrown near a hole stops at its edge.
 About half the falls turn over on the way and end face down, by chance; only a fighter whose portrait has a back can.
 You can tell who is down from who is dead by how they move. One out cold, or down for good, twitches every few seconds: a limb,
 the head, a shoulder, the whole back; one who lies awake stirs slowly instead. A dead one twitches for a few seconds after the kill,
@@ -331,7 +333,8 @@ hole, a wall under it reaches up to it, and stairs are steps. What is above the 
   shows through it in their side's colour. Under solid floor they don't show; the line under the map counts them.
 - ctrl+`,` and ctrl+`.` move the building past the camera in a quarter of a second, and the window stays where it was. A click on
   the way ends the move first.
-- A fighter who falls drops from the one floor to the other, one on the stairs climbs, and a bottle thrown over the
+- A fighter who falls drops from the one floor to the other: on their feet if they land so, limp from the edge on if they
+  end up lying (when their portrait has a body in parts). One on the stairs climbs, and a bottle thrown over the
   railing flies down to where it lands.
 - **The mouse** reaches every level you see: a click through the hole on a fighter, a table or the floor below is a
   click on that cell, and the level shown stays the same.

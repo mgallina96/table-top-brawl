@@ -8,6 +8,7 @@ falls themselves are the client's (web/client/test/ragdoll.test.ts, bodies.test.
 from __future__ import annotations
 
 import copy
+import json
 import zlib
 from types import SimpleNamespace
 
@@ -23,6 +24,7 @@ from fights.engine import settings as SET
 from fights.engine import state as SM
 from fights.present.map import layers as LY
 from fights.present.map import state as MS
+from test_map_3d import loft_fight
 from test_portraits import portrait_sheet
 from test_web_mapview import act, fire_fight, map_node, motion_end, ops_of
 
@@ -104,7 +106,7 @@ def test_knocked_down_then_killed(tmp_path):
     took = struck(s, C, B)
     assert took < 15  # noqa: PLR2004  light: under 0.15 of 100
     fell = {"side": 1, "force": "light", "stood": False, "push": [-1, -1], "room": ALL, "share": took / 100}
-    after = {k: thrown[k] for k in ("side", "force", "push", "room", "share")}
+    after = {k: thrown[k] for k in ("side", "force", "stood", "push", "room", "share")}
     assert status(s, B)["fell"] == {**fell, "after": after} and thrown["share"] > 0
 
 
@@ -387,6 +389,142 @@ def test_bodies_on_one_cell(tmp_path):
     lying, covered, falls = shown()
     assert lying == [] and {f for f, _ in covered} == {B, C} and B in falls
     assert all(len(label) == 2 for _, label in covered)  # noqa: PLR2004  a label's two characters
+
+
+# ----------------------------------------------------------------------------- a fall between levels
+
+OPEN_SHAFT = "#.....o..#"  # row 2 of each level over the ground: open air at column 6
+
+
+def shaft(tmp_path, levels: int = 1, *, parts: bool = False, motion: bool = False, b: tuple[int, int] = (5, 2)):
+    """A fight on a room with so many levels over it, a shaft of open air at 6,2: Aida at 4,2 and Zoie at `b`, on top."""
+    wall, floor = "#" * 10, "#........#"
+    over = [{"name": f"floor {i}", "rows": [wall, floor, OPEN_SHAFT, floor, floor, wall]} for i in range(1, levels + 1)]
+    ground = [wall, floor, floor, floor, "#S.......#", wall]
+    for lower in over[:-1]:
+        lower["rows"][4] = "#S.......#"
+    legend = {
+        "#": {"name": "the wall", "tags": ["wall"], "blocks": True},
+        ".": {"name": "the floor"},
+        "S": {"name": "the stairs", "up": True},
+        "o": {"name": "the open edge", "open": True},
+    }
+    path = tmp_path / "shaft.json"
+    path.write_text(json.dumps({"name": "Shaft", "rows": ground, "levels": over, "legend": legend}), encoding="utf-8")
+    s = loft_fight(tmp_path, f"4,2,{levels}", f"{b[0]},{b[1]},{levels}", map_path=str(path), motion=motion)
+    if parts:
+        session = s.presenter.session
+        sheet = copy.deepcopy(session.state.defs.sheets[B]) | {"portrait": "jointed"}
+        session.state = session.state.replace(defs=session.state.defs.with_sheet(sheet))
+    return s
+
+
+def shoved(s, check: int = 1, damage: int = 1, others: tuple[str, ...] = ()) -> dict:
+    """Aida shoves Zoie, the shove landing, with that die for the AGI check of a fall: Zoie's status after it."""
+    scripted = {"attack": 6, "defense": 1, "fall_check": check, "fall_damage": damage}
+    rolls = D.Scripted(scripted, otherwise=5, spare=True)
+    s.presenter.session.act(R.Command(actor=A, action=common("shove"), target=B, others=others), rolls)
+    return status(s, B)
+
+
+def test_shoved_over_the_edge(tmp_path):
+    """Scenario "Shoved over the edge": the side and the push from the open-air cell, the rest from the landing one."""
+    now = shoved(shaft(tmp_path))
+    fell = {"side": 1, "stood": True, "push": [1, 0], "room": [3, 1, 2, 2], "at": [6, 2], "drop": [0, 0, 1]}
+    assert tuple(now["position"]) == (6, 2)
+    assert {k: v for k, v in now["fell"].items() if k not in ("force", "share")} == fell
+
+
+def test_landed_beside(tmp_path):
+    """Scenario "Landed beside": two levels down, the cell below taken: the `drop` is from the one they land on."""
+    s = shaft(tmp_path, 2)
+    session = s.presenter.session
+    extra = copy.deepcopy(session.state.defs.sheets[A]) | {"_id": C, "name": "Pete Rammer"}
+    session.state = SS.joined_state(session.state, extra)
+    session.place(C, (6, 2))
+    changed(s, B, hp=1, max_hp=2)
+    now = shoved(s, damage=12, others=(C,))
+    assert R.dead_status(now)
+    at, fell = now["died_at"], now["fell"]
+    assert tuple(at) != (6, 2) and max(abs(at[0] - 6), abs(at[1] - 2)) == 1
+    assert fell["drop"] == [6 - at[0], 2 - at[1], 2] and fell["push"] == [1, 0] and "at" not in fell
+    assert fell["room"] == FL.room_of(at, session.state.defs.grid)
+
+
+def test_on_their_feet_after_a_drop(tmp_path):
+    """Scenario "On their feet": the AGI check passed, they stand on the landing cell with no `fell`."""
+    now = shoved(shaft(tmp_path), check=10)
+    assert tuple(now["position"]) == (6, 2) and "fell" not in now
+
+
+def test_a_jump_down_that_ends_prone(tmp_path):
+    """Scenario "A jump down that ends prone": it is a fall, though on their own turn, with no push."""
+    s = shaft(tmp_path)
+    session = s.presenter.session
+    over = R.to_cell([6, 2, 1], session.state.defs.grid)
+    jump = R.Command(actor=B, action=common("jump"), target=None, others=(), aim=over)
+    session.act(jump, D.Scripted({"fall_check": 1, "fall_damage": 1}, otherwise=5, spare=True))
+    fell = status(s, B)["fell"]
+    assert (fell["side"], fell["push"], fell["stood"], fell["drop"]) == (1, [0, 0], True, [0, 0, 1])
+
+
+def test_pushed_over_while_lying(tmp_path):
+    """Scenario "Pushed over while lying": a new `fell`, though they lay before the turn."""
+    s = shaft(tmp_path)
+    cond = {**status(s, B)["conditions"], "prone": None}
+    changed(s, B, conditions=cond, fell={"side": -1})
+    fell = shoved(s)["fell"]
+    assert (fell["side"], fell["stood"], fell["drop"], fell["at"]) == (1, False, [0, 0, 1], [6, 2])
+
+
+def test_killed_where_the_drop_left_them(tmp_path):
+    """Scenario "Killed where the drop left them": the death has no `drop`, the fall before it in `after` has."""
+    s = shaft(tmp_path)
+    first = shoved(s)["fell"]
+    session = s.presenter.session
+    session.place(A, (5, 2))
+    killed(s, A, B)
+    fell = status(s, B)["fell"]
+    assert "drop" not in fell and (fell["after"]["stood"], fell["after"]["drop"]) == (True, first["drop"])
+    who = {B: SimpleNamespace(status=status(s, B))}
+    (entry,) = LY.falls_of(who, who, {"jointed": {"parts": {"scale": 2}}}, {B: "jointed"}).values()
+    assert len(entry) == 7 and entry[6][6:] == (None, [0, 0, 1])  # noqa: PLR2004
+
+
+def test_a_drop_undone_and_replayed(tmp_path):
+    """The `drop` is the same once the folder is opened or the log replayed, and goes with an undo."""
+    s = shaft(tmp_path)
+    fell = shoved(s)["fell"]
+    session = s.presenter.session
+    for again in (SS.open_session(session.folder), SS.replay(session.folder)):
+        assert again.state.fighters[B]["fell"] == fell
+    session.undo()
+    assert "fell" not in status(s, B)
+
+
+def test_moved_on_after_a_drop():
+    """A fall counts only on the cell it landed them on: one moved on afterwards in the turn lies as with none; and
+    the rows are counted within a level."""
+    grid = walled(["......"] * 3, (["......"] * 3, ["......"] * 3))
+    fell = FL.EV.Fell(
+        who=B, frm=(2, 9), to=(3, 2), levels=2, damage=1, prone=True, check={}, edge="", level="", place=""
+    )
+    there = {"position": [3, 2]}
+    drop = FL._drop(fell, there, {"position": [1, 8]}, grid)  # noqa: SLF001
+    assert drop == ([2, 1], [1, 0], [-1, -1, 2])
+    assert FL._drop(fell, {"position": [4, 2]}, None, grid) is None  # noqa: SLF001
+
+
+def test_falls_with_a_drop():
+    """Scenario "With a drop": eight items, the seventh null, the last the drop; one on their own level has six."""
+    fell = {"side": 1, "force": "light", "stood": True, "push": [1, 0], "room": ALL}
+    dead = {"hp": -9, "max_hp": 10, "conditions": {}, "died_at": [2, 3]}
+    who = {
+        "down": SimpleNamespace(status={**dead, "fell": {**fell, "drop": [0, 0, 1]}}),
+        "here": SimpleNamespace(status={**dead, "fell": fell}),
+    }
+    got = LY.falls_of(who, who, {"jointed": {"parts": {"scale": 2}}}, dict.fromkeys(who, "jointed"))
+    assert got["down"][6:] == (None, [0, 0, 1]) and len(got["here"]) == 6  # noqa: PLR2004
 
 
 # ----------------------------------------------------------------------------- what a kill takes off (dismemberment)

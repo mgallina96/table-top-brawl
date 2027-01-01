@@ -331,13 +331,24 @@ LOFT = str(R.MAPS_PATH / "two_level_loft.json")
 GAP = [[x, y] for y in (1, 2, 3) for x in (4, 5, 6, 7)]  # the mezzanine's open air
 
 
-def loft_fight(tmp_path, aida: str, zoie: str, *, sheet: str = "Aida Grassi", map_path: str = LOFT, motion: bool = False):
-    """A web fight of Aida (first to act) and Zoie at `x,y,level` on the two-level loft, for a layers client."""
+def loft_fight(
+    tmp_path,
+    aida: str,
+    zoie: str,
+    *,
+    sheet: str = "Aida Grassi",
+    other: str = "Zoie Ross",
+    map_path: str = LOFT,
+    motion: bool = False,
+):
+    """A web fight of Aida (first to act) and Zoie (`other`: her sheet) at `x,y,level` on the two-level loft, for a
+    layers client.
+    """
     p = F.parser()
     args = p.parse_args(
         [
             sheet,
-            "Zoie Ross",
+            other,
             "--map",
             map_path,
             "--place",

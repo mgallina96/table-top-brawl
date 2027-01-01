@@ -39,6 +39,9 @@
 // attribute under the STAINS define, before the light (no draw call more). The covers' tops are stained on the
 // floor's canvas, as the flat map stains their glyphs.
 //
+// One who falls from a level to another and will lie goes limp at the edge (map-3d-ragdoll): the `play` says from the start how the
+// turn leaves them (`rest`), so their body falls from the frame they leave the open air, on its own clock, while the motion goes on.
+//
 // On a map with levels (map-3d-levels) the scene is a building: a Level3D for each level at or below the one shown,
 // which stands at y = 0 whichever it is (levels.ts). The levels above are cut away, their living fighters left as
 // ghosts; a fighter below seen through open air but hidden by the slab's edge has a silhouette. Turning to another
@@ -53,7 +56,7 @@ import { sceneOf } from "../gore";
 import { LiquidLayer, frameAt } from "../liquid";
 import { Lying } from "../lying";
 import { drawPaths } from "../paths";
-import type { Cell, CellPatch, PlayFrame } from "../protocol";
+import type { Cell, CellPatch, Op, PlayFrame } from "../protocol";
 import { POOL_PX } from "../onepool";
 import { Body, cutOf, fallAt, fallOf, wornCut, type Cut, type Picture } from "./bodies";
 import { Bloody, ownBlood, rawEnds } from "./smears";
@@ -66,9 +69,9 @@ import { Labels, type Label } from "./labels";
 import { BACKGROUND, FLOOR_DPR, Level3D, ONES, Quads, UNIT, canvasTexture, litMaterial, make, type CallEntry, type SceneData, type Stage } from "./level";
 import { FLOOR_DPR_STACKED, GHOST, SILHOUETTE, STACKED, STOREY, Turn, cellSet, dimOf, heightOf, overhead, roofed, stairHeight, veilOf } from "./levels";
 import { LooseShoe } from "./loose";
-import { cardAt, flashAt, lungeAt, motionOn, type CardMotion, type Place } from "./moves";
+import { cardAt, comingOf, droppedAt, flashAt, lungeAt, motionOn, type CardMotion, type CardPlace, type Coming, type Place } from "./moves";
 import { groundAt } from "./grab";
-import { CELL, FallClock, FLOOR, FOOT, partsOff } from "./ragdoll";
+import { airOf, CELL, FallClock, FLOOR, FOOT, partsOff, type FallEntry } from "./ragdoll";
 import { FEET, Fit, flightOf, settled, Shoes } from "./shoes";
 import type { Solids } from "./solids";
 import { clothesOf, goneOf, knockedOff, SLIP, type Clothes, type Torn } from "./tears";
@@ -278,6 +281,7 @@ export class Scene3D implements Stage {
   clock: (now: number) => number = (now) => now;
   // map-3d-motion: the motion's cards, the lying clock
   private moves: CardMotion | null = null;
+  private coming = new Map<string, Coming>(); // the falls between levels the motion has in it, until the node has them
   private lying = new Lying();
   private falling = new FallClock();
   private turning = false; // a card still turned at the last frame (one more pose lays it flat, however late it comes)
@@ -417,6 +421,7 @@ export class Scene3D implements Stage {
       if (l.data && l.data.cells !== s.data?.cells) s.grid.set(l.data.cells);
       Object.assign(s, l);
     });
+    if (this.motionTime(performance.now()) === null) this.coming.clear(); // the turn is over: the node has them, or they were undone
     const was = Math.min(this.shownZ, levels.length - 1);
     if (shown !== was || shown !== this.shownZ) this.show(shown, first);
     const s = this.storeys[shown];
@@ -534,15 +539,35 @@ export class Scene3D implements Stage {
     const inView = (c: number, r: number) => c >= c0 && r >= r0 && c < c0 + cw && r < r0 + rh;
     this.lying.update(all.flatMap((d) => [...d.lying, ...d.covered]), all.flatMap((d) => d.living), performance.now(), inView);
     const alive = all.flatMap((d) => d.living).filter((e) => inView(e[0], e[1]) && e[2] !== undefined);
-    if (all.length === this.storeys.length) this.twitches.keep(new Set(all.flatMap((d) => Object.keys(d.falls))));
-    this.falling.update(all.flatMap((d) => Object.entries(d.falls)), alive.map((e) => e[2]!), performance.now());
+    for (const [key, { entry, z }] of this.coming) if (JSON.stringify(this.storeys[z]?.data?.falls[key]) === JSON.stringify(entry)) this.coming.delete(key); // the turn's end came
+    const falls = [...all.flatMap((d) => Object.entries(d.falls)).filter(([key]) => !this.coming.get(key)?.on), ...this.begun().map(([key, c]) => [key, c.entry] as [string, FallEntry])];
+    if (all.length === this.storeys.length) this.twitches.keep(new Set(falls.map(([key]) => key)));
+    this.falling.update(falls, alive.map((e) => e[2]!), performance.now());
     this.setCards();
     this.setCallouts();
   }
 
-  /** A motion starts (map-3d-motion): its frames, for the cards' moves (from the `living` the levels have). */
-  play(frames: PlayFrame[]): void {
-    this.moves = motionOn(this.storeys.map((s) => ({ id: s.id, z: s.z, living: s.data?.living ?? [] })), frames);
+  /** The falls between levels of the motion that have begun. */
+  private begun(): [string, Coming][] {
+    return [...this.coming].filter(([, c]) => c.on);
+  }
+
+  /** At `t` of the motion (null: it is over): the bodies whose fall between levels is due go over the edge, once the frame that has
+   * them below was painted. */
+  private stepComing(t: number | null): void {
+    if (!this.coming.size) return;
+    const due = [...this.coming].filter(([key, c]) => !c.on && t !== null && t >= c.step.start && this.storeys[c.z]?.data?.living.some((e) => e[2] === key));
+    for (const [, c] of due) c.on = true;
+    if (t === null) for (const [key, c] of this.coming) if (!c.on) this.coming.delete(key); // one begun goes on till the node has it
+    if (due.length) this.setEveryone();
+  }
+
+  /** A motion starts (map-3d-motion): its frames, for the cards' moves (from the `living` the levels have); `rest`: how its turn
+   * leaves the fallen. */
+  play(frames: PlayFrame[], rest: readonly Op[] = []): void {
+    const levels = this.storeys.map((s) => ({ id: s.id, z: s.z, living: s.data?.living ?? [] }));
+    this.moves = motionOn(levels, frames);
+    this.coming = comingOf(this.moves, rest, levels);
     this.dirty = true;
     this.run();
   }
@@ -701,8 +726,16 @@ export class Scene3D implements Stage {
   /** The cards of every level's fighters, each with their level. */
   private cardsNow(): { card: Card; z: number }[] {
     const out: { card: Card; z: number }[] = [];
-    for (const { data: d, grid, z } of this.storeys)
-      if (d) for (const card of cardsOf(d.living, [...d.lying, ...d.covered], d.figures, (c, r) => grid.at(c, r), d.gore, !!d.wet?.light, d.upright, d.portraitOf, d.falls, d.lost, [d.mostCovered, d.spareFace], (key) => this.tornOf(key, d), d.twitches)) out.push({ card, z }); // the cells as patched
+    const begun = this.begun();
+    const own = new Set(begun.map(([key]) => key));
+    for (const { data: d, grid, z } of this.storeys) {
+      if (!d) continue;
+      const here = begun.filter(([, c]) => c.z === z);
+      const lying = [...[...d.lying, ...d.covered].filter((e) => !own.has(e[2])), ...here.map(([, c]) => c.lying)];
+      const more = <T,>(field: Record<string, T>, of: (c: Coming) => T | null): Record<string, T> => (here.length ? { ...field, ...Object.fromEntries(here.flatMap(([key, c]) => (of(c) ? [[key, of(c)!]] : []))) } : field);
+      const falls = more(d.falls, (c) => c.entry);
+      for (const card of cardsOf(d.living, lying, d.figures, (c, r) => grid.at(c, r), d.gore, !!d.wet?.light, d.upright, d.portraitOf, falls, more(d.lost, (c) => c.lost), [d.mostCovered, d.spareFace], (key) => this.tornOf(key, d), more(d.twitches, (c) => c.twitch))) out.push({ card, z }); // the cells as patched
+    }
     if (!this.leveled) return out;
     // one card a fighter, on whichever level they live
     const alive = new Set(out.filter((c) => c.card.tag).map((c) => c.card.key));
@@ -921,7 +954,8 @@ export class Scene3D implements Stage {
     }
     for (const s of this.standing) {
       const { card } = s;
-      const at = cardAt(this.moves, card.key, card.cell, s.z, t, (p) => this.lift(p) > 0);
+      const at = this.placeOf(s, now, t);
+      const airborne = at.level > s.z && !!s.fallen; // a body between two levels
       const centre: [number, number] = [at.x + card.size / 2, at.z + card.size / 2];
       const [lx, lz] = lungeAt(this.moves, card.key, centre, t);
       const [low, high] = [at.from, at.to].map((p) => heightOf(p[2], this.at) + this.lift(p) * (1 - this.fold.e));
@@ -930,7 +964,7 @@ export class Scene3D implements Stage {
       // how far they are over the level shown: from 0 (one of it, or below) to 1 (a ghost, a body not drawn at all)
       const up = Math.min(1, Math.max(0, at.level - this.at));
       s.ghost = up > 0.5;
-      if (s.ghost && card.tag) ghosts.push(card.key);
+      if (s.ghost && (card.tag || airborne)) ghosts.push(card.key);
       // the turn: 0 standing, 1 lying flat toward the side (the angle's sign); the lying clock knows every lying
       // card (one never drawn standing lies at once), and a turn just started reads 0 (not in keyAngles())
       const angle = angles.get(card.key) ?? 0;
@@ -951,7 +985,7 @@ export class Scene3D implements Stage {
         s.mesh.position.lerpVectors(pStand, pLie, share);
         s.mesh.scale.lerpVectors(sStand, ONE, share);
       }
-      for (const f of s.feet) f.visible = share < 0.5 && card.tag && !s.ghost;
+      for (const f of s.feet) f.visible = share < 0.5 && card.tag && !s.ghost && !card.fall?.[7]; // nothing flat under one in the air
       s.marker.visible = card.actor && !s.ghost; // set on every update: a new actor needs no rebuild
       for (const o of [...s.feet, s.marker]) ((o as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = (o.userData.alpha as number) * this.fold.fade * (1 - up);
       // a fighter down keeps their name: the tag (and a callout) comes down over the middle of the lying card
@@ -979,11 +1013,11 @@ export class Scene3D implements Stage {
       if (s.tag) s.tag.visible = !s.hidden;
       if (s.tag?.visible) tags.push(card.key);
       if (s.feet[1]?.visible) rings.push(card.key); // the side's ring (the overlay's)
-      const flash = flashAt(this.moves, cells, t, z);
+      const flash = airborne ? null : flashAt(this.moves, cells, t, z); // the landing cell's isn't theirs yet
       const on = this.storeys[z]?.drawn;
       const lit = on && !on.resting ? on : null; // a ghost has no light: their level isn't drawn
-      // a ghost: a living fighter on a level above, faded out by the tactical view; their dead aren't drawn
-      const seen = card.tag ? 1 - (1 - GHOST * this.fold.fade) * up : 1 - up;
+      // a ghost: a living fighter on a level above, faded out by the tactical view; their dead aren't drawn, but one who falls from there
+      const seen = card.tag || airborne ? 1 - (1 - GHOST * this.fold.fade) * up : 1 - up;
       const shine = ({ material }: THREE.Mesh, veil: number) => {
         const { uniforms } = material as THREE.ShaderMaterial;
         [uniforms.mul.value, uniforms.scr.value] = lit ? [lit.mul, lit.scr] : [this.plainMul, this.plainScr]; // made again when the level's shape changes
@@ -1014,7 +1048,7 @@ export class Scene3D implements Stage {
         m.depthWrite = !s.ghost;
       }
       if (s.fallen?.bled) {
-        this.bleed(s, s.fallen, lit);
+        if (!airborne) this.bleed(s, s.fallen, lit);
         for (const { shadow } of s.pieces) (shadow.material as THREE.MeshBasicMaterial).opacity *= seen * this.fold.fade;
       }
       this.ghostLine(s, y, card.tag ? up : 0);
@@ -1044,6 +1078,17 @@ export class Scene3D implements Stage {
     this.canvas.dataset.silhouettes = silhouettes.join(";"); // ... and those below seen through open air
   }
 
+  /** Where a fighter is at `now`, `t` of the motion: as the motion has it, but for one who fell between levels, whose body falls on
+   * its own time. */
+  private placeOf({ card, z, fallen }: Standing, now: number, t: number | null): CardPlace {
+    const coming = this.coming.get(card.key);
+    const drop = card.fall?.[7];
+    const since = drop ? this.falling.since(card.key, now) : Infinity;
+    if (fallen && drop && (coming || since < airOf(card.fall!))) return droppedAt(drop, coming?.step.to ?? card.cell, z, since);
+    const then = coming && t !== null ? Math.min(t, coming.step.start) : t; // at the edge until it goes: never a card on the way down
+    return cardAt(this.moves, card.key, card.cell, z, then, (p) => this.lift(p) > 0);
+  }
+
   /** A body's picture and its card at `now` (map-3d-ragdoll): the pose of the time since it fell. The card tips from its
    * lean back onto the floor about its foot, which stays where they stood but for what the blow carries it up or down the
    * map: the body lies where it fell. One killed lying is flat throughout, the middle of the card they lay on on their
@@ -1065,7 +1110,7 @@ export class Scene3D implements Stage {
       shadow.position.set(east * unit, POOL_Y, south * unit);
       shadow.scale.setScalar(SHADE_R * unit);
       (shadow.material as THREE.MeshBasicMaterial).opacity = SHADE_ALPHA * Math.min(1, up / SHADE_AT);
-      shadow.visible = !body.still && up > 0;
+      shadow.visible = !body.still && up > 0 && body.landed;
     });
   }
 
@@ -1091,11 +1136,11 @@ export class Scene3D implements Stage {
     this.canvas.dataset.twitches = this.standing.flatMap((s) => (s.fallen?.own ? [`${s.card.key},${s.fallen.own.pictures}`] : [])).join(";");
   }
 
-  /** How far south of its cell's middle a body's card has its foot. One killed as an earlier fall left them lies where that one's
+  /** How far south of its cell's middle a body's card has its foot. One killed as an earlier fall from standing left them lies where that one's
    * card has it: the solver's own foot is a hair off the card's. */
   private footOf(s: Standing, body: Body): number {
     const px = s.card.w / cardSide(body.whole.portrait);
-    if (body.lay !== null && body.entry[6]) return body.lay * px + FOOT_AHEAD * s.card.size - FOOT * body.unit * px;
+    if (body.lay !== null && body.entry[6]?.[4]) return body.lay * px + FOOT_AHEAD * s.card.size - FOOT * body.unit * px;
     return body.lay === null ? FOOT_AHEAD * s.card.size + body.carry * px : (body.lay + RIM_PX) * px;
   }
 
@@ -1592,6 +1637,7 @@ export class Scene3D implements Stage {
     moved = this.stepTwitches(now) || moved;
     // map-3d-motion: the cards while a motion plays (and once at its end), a turn; then the effects (map-3d-vfx)
     const t = this.motionTime(now);
+    this.stepComing(t);
     const turning = this.lying.moving(now) || this.standing.some((s) => s.fallen && !s.fallen.still);
     if (t !== null || this.moves || turning || this.turning || moved) {
       this.turning = turning;

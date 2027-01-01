@@ -2,8 +2,9 @@
 // settled by eye on the prototype (openspec: map-3d-ragdoll, prototype/ragdoll.html).
 import { beforeAll, describe, expect, it } from "vitest";
 import { PERSON_CELLS, type Portrait } from "../src/map3d/cards";
-import { BONES, CELL, Fall, FallClock, FLOOR, FOOT, jointsOf, LONGEST, type FallEntry, type Parts } from "../src/map3d/ragdoll";
+import { AIR_S, airOf, BONES, CELL, faceDown, Fall, FallClock, FLOOR, FOOT, jointsOf, LONGEST, type FallEntry, type Parts } from "../src/map3d/ragdoll";
 import file from "../../../tests/fixtures/data/portraits/jointed.json";
+import backedFile from "../../../tests/fixtures/data/portraits/backed.json";
 import skirtedFile from "../../../tests/fixtures/data/portraits/skirted.json";
 import { hang, NET, type Garment } from "../src/map3d/garments";
 
@@ -330,5 +331,109 @@ describe("when a body falls (map-3d-ragdoll)", () => {
     expect(clock.since("a", 6250)).toBe(1.25);
     clock.update([["a", two]], ["b"], 7000); // ... then killed: another fall
     expect(clock.since("a", 7250)).toBe(0.25);
+  });
+});
+
+describe("a fall between levels (map-3d-ragdoll)", () => {
+  const BACKED = (backedFile as unknown as Portrait).parts as Parts;
+  const dropped = (side: number, seed: number, stood: boolean, levels: number, room: Room = ALL): FallEntry => [side, "normal", seed, [side, 0], stood, room, null, [0, 0, levels]];
+
+  it("In the air AIR_S for one level, that times the root of the levels for more", () => {
+    expect(AIR_S).toBe(0.4);
+    expect([1, 2, 4].map((levels) => airOf(dropped(1, 1, true, levels)))).toEqual([0.4, 0.4 * Math.SQRT2, 0.8]);
+    expect(airOf(how(1, "normal", 1, null))).toBe(0);
+  });
+
+  describe('Scenario "Held together in a drop"', () => {
+    const faces = new Set<boolean>();
+    for (const levels of [1, 2, 4])
+      for (const stood of [true, false])
+        it(`${levels} level(s), from ${stood ? "standing" : "lying"}`, () => {
+          let [stretch, under, late, past] = [0, 0, 0, 0];
+          for (const side of [1, -1])
+            for (const [i, seed] of SEEDS.entries()) {
+              const room: Room = i % 2 ? ALL : [side < 0 ? 0 : 3, 3, side > 0 ? 0 : 3, 3]; // every other lands by a counter
+              const entry = dropped(side, seed, stood, levels, room);
+              const down = faceDown(BACKED, entry);
+              faces.add(down);
+              const f = new Fall(BACKED, FIGURE.height, entry, null, down);
+              const reach = () => Math.max(...Object.values(f.points).map(({ x, y }) => (f.place(x, y)[0] / CELL) * side)); // as it is drawn
+              const edge = reach(); // where it was already
+              while (!f.still && f.t < f.air + LONGEST + 1) {
+                f.at(f.t + 0.05);
+                stretch = Math.max(stretch, stretchOf(f));
+                if (stood) for (const k in f.points) under = Math.max(under, f.points[k].y - FLOOR);
+                if (!(i % 2)) past = Math.max(past, reach() - Math.max(0.5, edge));
+              }
+              late = Math.max(late, f.t - f.air);
+            }
+          expect(stretch).toBeLessThan(0.05);
+          expect(under).toBeLessThan(1e-6);
+          expect(past).toBeLessThan(1 / 20);
+          expect(late).toBeLessThanOrEqual(LONGEST + 1e-9);
+        });
+    it("face up and face down", () => expect(faces.size).toBe(2));
+  });
+
+  it('Scenario "The same in any steps": 16 ms at a time or 4 s at once', () => {
+    for (const stood of [true, false])
+      for (const levels of [1, 4]) {
+        const entry = dropped(1, 5, stood, levels);
+        const small = fall(...entry);
+        for (let t = 0; t < 4; t += 0.016) small.at(t);
+        expect(small.pose()).toEqual(fall(...entry).at(4).pose());
+        expect(small.still).toBe(true);
+        expect(small.pose()).not.toEqual(fall(...(entry.slice(0, 6) as FallEntry)).at(4).pose());
+      }
+  });
+
+  it("In the air it turns to its side, loose, at the card's lean; it tips over only once it landed", () => {
+    for (const side of [1, -1])
+      for (const seed of SEEDS) {
+        const f = fall(...dropped(side, seed, true, 2));
+        const start = f.points.top.x - f.points.pelvis.x;
+        const before = JSON.stringify(f.pose());
+        f.at(f.air * 0.95);
+        expect(f.tip).toBe(0);
+        expect(f.carry).toBe(0);
+        expect((f.points.top.x - f.points.pelvis.x - start) * side).toBeGreaterThan(5);
+        expect(JSON.stringify(f.pose())).not.toBe(before);
+        expect(f.still).toBe(false);
+      }
+  });
+
+  it("A figure whose stance isn't straight starts in it, face up or face down, and never jumps", () => {
+    const posed = { ...BACKED, stand: { ...BACKED.stand, torso: 8, left_upper_leg: 14 } } as Parts;
+    const where = (f: Fall) => Object.values(f.points).map(({ x, y }) => f.place(x, y));
+    for (const seed of SEEDS)
+      for (const side of [1, -1]) {
+        const [up, down] = [false, true].map((d) => new Fall(posed, FIGURE.height, dropped(side, seed, true, 1), null, d));
+        let was = where(down);
+        where(up).forEach(([x, y], i) => expect(Math.hypot(x - was[i][0], y - was[i][1])).toBeLessThan(1e-6));
+        while (down.t < down.air + 0.2) {
+          const now = where(down.at(down.t + 1 / 240));
+          now.forEach(([x, y], i) => expect(Math.hypot(x - was[i][0], y - was[i][1])).toBeLessThan(FLOOR / 6)); // what any fall does, turning over
+          was = now;
+        }
+      }
+  });
+
+  it("One who fell lying and was killed there lies with the same side of them up", () => {
+    for (const seed of SEEDS) {
+      const first = dropped(1, seed, false, 1);
+      expect(faceDown(BACKED, [1, "heavy", seed, [1, 0], false, ALL, first])).toBe(faceDown(BACKED, first));
+      const stood = dropped(1, seed, true, 1);
+      expect(faceDown(BACKED, [1, "heavy", seed, [1, 0], false, ALL, stood])).toBe(faceDown(BACKED, stood));
+    }
+  });
+
+  it('Scenario "Killed by a blow near the edge": no part past the edge, one cell to the east, by more than a twentieth of a cell', () => {
+    for (const seed of SEEDS) {
+      const f = fall(1, "heavy", seed, [1, 0], true, [3, 3, 1, 3]);
+      while (!f.still) {
+        f.at(f.t + 0.05);
+        expect(Math.max(...onMap(f, Object.values(f.points)).map(([x]) => x))).toBeLessThan(1.5 + 1 / 20);
+      }
+    }
   });
 });

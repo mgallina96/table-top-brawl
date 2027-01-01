@@ -8,20 +8,23 @@ for it (`twitches`, there). So does being downed alive, with `at`, the cell it w
 the side, once they are elsewhere, and the fighter lies on their cell as if never thrown. One who lay awake and then
 goes down for good gets that turn's `share`, the rest as it was. Killed while they still lie as
 thrown, their death has that fall too (`after`): the body goes on from the pose it lay in. A kill
-far past death (dismemberment) adds `lost`, what came off the body (lost_to()), whatever the gore flags. No rule and
-no AI decision reads any of it.
+far past death (dismemberment) adds `lost`, what came off the body (lost_to()), whatever the gore flags. Who fell
+through open air in the turn (a `Fell` event) and lies where that fall landed them gets the whole of it, whoever's turn
+it was, and `drop`: how far the cell they went over is from the landing one, and the levels. No rule and no AI decision
+reads any of it.
 """
 
 from __future__ import annotations
 
 import random
 import zlib
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
+from fights.engine import events as EV
 from fights.engine import resolve as R
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Iterable, Mapping, Sequence
 
     from fights.engine.marks import Overkill
     from fights.engine.state import FightState
@@ -32,6 +35,7 @@ LIMP = ("down", "unconscious")  # ... and of who went down for good, whoever's t
 LIGHT, NORMAL, HEAVY = "light", "normal", "heavy"  # how hard they were struck down
 LIGHT_UNDER, HEAVY_FROM = 0.15, 0.4  # ... by the share of their max HP the turn took
 FAR = 3  # the most cells of room a death records on a side: no body and no piece of one reaches further
+FIRST = ("side", "force", "stood", "push", "room", "share", "drop")  # what a death keeps of the fall before it
 SIDES = ((-1, 0), (0, -1), (1, 0), (0, 1))  # the sides `room` counts, in its order: west, north, east, south
 
 SLASHING, BLUNT = "slashing", "blunt"  # the harms that take a part off
@@ -62,6 +66,30 @@ def _cell(status: Mapping) -> Sequence[int] | None:
     return status.get("position") or status.get("died_at") or None
 
 
+def _level_cell(cell: Sequence[int], grid: dict | None) -> list[int]:
+    """A cell as if on one level: its row within its level's band of the grid."""
+    row = int(cell[1])
+    return [int(cell[0]), row % (grid["h"] + 1) if R.leveled(grid) else row]
+
+
+class Drop(NamedTuple):
+    """A fall between levels, its cells as if on one level."""
+
+    edge: list[int]  # the open-air cell they went over
+    actor: list[int] | None  # where who threw them is (None: nobody else)
+    drop: list[int]  # the edge from the landing cell, in columns and rows, and the levels
+
+
+def _drop(event: EV.Fell | None, status: Mapping, actor: Mapping | None, grid: dict | None) -> Drop | None:
+    """The turn's fall of a fighter who ended it on the cell that fall landed them on; None: none, or moved since."""
+    cell = _cell(status)
+    if event is None or cell is None or tuple(cell) != tuple(event.to):
+        return None
+    edge, landing = _level_cell(event.frm, grid), _level_cell(event.to, grid)
+    there = _cell(actor) if actor is not None else None
+    return Drop(edge, there and _level_cell(there, grid), [edge[0] - landing[0], edge[1] - landing[1], event.levels])
+
+
 def column_of(status: Mapping) -> int | None:
     """The column a fighter is on; None: not on the map."""
     at = _cell(status)
@@ -84,9 +112,11 @@ def seed_of(fid: str, cell: Sequence[int]) -> int:
     return zlib.crc32(f"{fid}:{','.join(str(int(v)) for v in cell)}".encode())
 
 
-def push_of(status: Mapping, actor: Mapping | None) -> list[int]:
-    """The way from the actor to a fighter: the signs of the columns' and the rows' difference; [0, 0]: no actor."""
-    here, there = _cell(status), _cell(actor) if actor is not None else None
+def push_of(here: Sequence[int] | None, there: Sequence[int] | None) -> list[int]:
+    """The way from the actor's cell `there` to a fighter's: the signs of the columns' and the rows' difference.
+
+    [0, 0]: one of them has none.
+    """
     if here is None or there is None:
         return [0, 0]
     return [(a > b) - (a < b) for a, b in zip(here[:2], there[:2], strict=True)]
@@ -132,14 +162,22 @@ def lost_to(harm: str | None, over: float, seed: int) -> list[str]:
 
 
 def recorded(
-    before: FightState, after: FightState, actor: str | None, kills: Mapping[str, Overkill] | None = None
+    before: FightState,
+    after: FightState,
+    actor: str | None,
+    kills: Mapping[str, Overkill] | None = None,
+    events: Iterable[EV.Event] = (),
 ) -> FightState:
     """`after` with `fell` in the status of each fighter who lies after the turn of `actor` (None: nobody's turn).
 
-    `kills`: the turn's overkills (marks.overkills()), for what came off (`lost`).
+    `kills`: the turn's overkills (marks.overkills()), for what came off (`lost`); `events`: the turn's, for who fell
+    between levels (each one's last fall counts).
     """
+    grid = after.defs.grid
+    falls = {e.who: e for e in events if isinstance(e, EV.Fell)}
     for i, s in after.fighters.items():
-        fell = _fell(before.fighters.get(i), s, after.fighters.get(actor) if actor != i else None, after.defs.grid)
+        by = after.fighters.get(actor) if actor != i else None
+        fell = _fell(before.fighters.get(i), s, by, grid, _drop(falls.get(i), s, by, grid))
         if fell == s.get("fell"):
             continue
         if fell is not None and "force" in fell and (kill := (kills or {}).get(i)) is not None:
@@ -161,13 +199,21 @@ def is_limp(status: Mapping) -> bool:
     return any(c in status["conditions"] for c in LIMP)
 
 
-def _fell(old: Mapping | None, new: Mapping, actor: Mapping | None, grid: dict | None) -> dict | None:
-    """A fighter's `fell` after a turn that took them from `old` to `new`; `actor`: who acted (None: no one else)."""
+def _fell(
+    old: Mapping | None, new: Mapping, actor: Mapping | None, grid: dict | None, drop: Drop | None = None
+) -> dict | None:
+    """A fighter's `fell` after a turn that took them from `old` to `new`.
+
+    `actor`: who acted (None: no one else); `drop`: the fall between levels that left them where they are.
+    """
     if not is_down(new):
         return None
     had, dead = new.get("fell"), R.dead_status(new)
     if dead and (old is None or R.dead_status(old)):
         return had  # dead before it: as it was recorded, or nothing (a fight saved before this key)
+    if drop is not None and old is not None:
+        side = side_of(drop.edge[0], drop.actor and drop.actor[0])
+        return _whole(old, new, side, push_of(drop.edge, drop.actor), grid) | {"drop": drop.drop}
     if had:
         side = had["side"]
     else:  # lying from this turn on; one who lay already with no side lies as the screens draw them, to the right
@@ -178,16 +224,19 @@ def _fell(old: Mapping | None, new: Mapping, actor: Mapping | None, grid: dict |
             return {"side": side}
         passed_out = old is not None and is_down(old) and not is_limp(old) and is_limp(new)
         return {**had, "share": _share(old, new)} if passed_out else had
-    force = force_of((old["hp"] - new["hp"]) / new["max_hp"])
+    fell = _whole(old, new, side, push_of(_cell(new), _cell(actor) if actor is not None else None), grid)
     cell = _cell(new)
-    fell = {"side": side, "force": force, "stood": not is_down(old), "push": push_of(new, actor)}
-    fell["room"] = room_of(cell, grid)
-    fell["share"] = _share(old, new)
-    if not dead:
-        fell["at"] = [int(v) for v in cell]
-    elif cell and lies_thrown(old) and list(cell) == list(old["position"]):
-        fell["after"] = {k: old["fell"][k] for k in ("side", "force", "push", "room", "share") if k in old["fell"]}
+    if dead and cell and lies_thrown(old) and list(cell) == list(old["position"]):
+        fell["after"] = {k: old["fell"][k] for k in FIRST if k in old["fell"]}
     return fell
+
+
+def _whole(old: Mapping, new: Mapping, side: int, push: list[int], grid: dict | None) -> dict:
+    """All that says how the turn from `old` to `new` threw a fighter to `side`; a living one's has their cell too."""
+    cell = _cell(new)
+    fell = {"side": side, "force": force_of((old["hp"] - new["hp"]) / new["max_hp"]), "stood": not is_down(old)}
+    fell |= {"push": push, "room": room_of(cell, grid), "share": _share(old, new)}
+    return fell if R.dead_status(new) else fell | {"at": [int(v) for v in cell]}
 
 
 def _thrown(old: Mapping | None, new: Mapping, actor: Mapping | None) -> bool:

@@ -6,7 +6,8 @@ import {
   BELOW_LIGHT, SLAB, STAIR_CUT, STOREY, TURN_MS, Turn, cellSet, dimOf, floorQuads, heightOf, overhead, roofed, slabEdges,
   stairHeight, stairQuads, veilOf,
 } from "../src/map3d/levels";
-import { cardAt, motionOn, placeAt, shotPlace, type StairAt } from "../src/map3d/moves";
+import { cardAt, motionOn, placeAt, shotPlace, type StairAt, comingOf, droppedAt } from "../src/map3d/moves";
+import { AIR_S, type Drop, type FallEntry } from "../src/map3d/ragdoll";
 import { buildSolids, CUT_HEIGHT, type Shape, type Solids, type V2 } from "../src/map3d/solids";
 import type { LivingEntry } from "../src/lying";
 import type { PlayFrame } from "../src/protocol";
@@ -121,6 +122,39 @@ describe("moves between levels", () => {
     expect(high(at(100))).toBeLessThan(0);
     expect(high(at(100))).toBeGreaterThan(-0.8);
     expect(high(at(200))).toBeCloseTo(-STOREY);
+  });
+
+  describe("a body's own way down (map-3d-ragdoll)", () => {
+    const every = (drop: Drop) => Array.from({ length: 101 }, (_, i) => droppedAt(drop, [4, 2], 0, (i / 100) * AIR_S * Math.sqrt(drop[2])));
+
+    it('Scenario "Two levels": 0.57 s, never slower on the way than a moment before', () => {
+      const all = every([0, 0, 2]);
+      expect(AIR_S * Math.SQRT2).toBeCloseTo(0.57, 2);
+      const steps = all.slice(1).map((p, i) => all[i].level - p.level);
+      steps.slice(1).forEach((v, i) => expect(v).toBeGreaterThan(steps[i]));
+      expect([all[0].level, all[100].level]).toEqual([2, expect.closeTo(0, 9)]);
+      expect(all.every((p) => p.x === 4 && p.z === 2)).toBe(true);
+    });
+
+    it("Across to a cell beside the hole only during the last level", () => {
+      const all = every([-1, 1, 3]);
+      for (const p of all) {
+        if (p.level >= 1) expect([p.x, p.z]).toEqual([3, 3]);
+        else expect(p.x).toBeGreaterThan(3);
+      }
+      expect([all[100].x, all[100].z]).toEqual([expect.closeTo(4, 9), expect.closeTo(2, 9)]);
+    });
+
+    it("The turn's end tells of it from the start: only of those who end up lying, with a drop", () => {
+      const levels = [0, 1].map((z) => ({ id: `map@${z}`, z, living: z ? living([4, 2]) : [] }));
+      const m = crossing(200, [1, [4, 2]], [0, [4, 2]]);
+      const entry: FallEntry = [1, "normal", 5, [1, 0], true, [3, 3, 3, 3], null, [0, 0, 1]];
+      const rest = (falls: Record<string, FallEntry>) => [{ op: "set" as const, s: 0, id: "map@0", f: { falls, lying: [[4, 2, A, 1]] } }];
+      const got = comingOf(m, rest({ [A]: entry }), levels).get(A)!;
+      expect([got.entry, got.z, got.step.start, got.on]).toEqual([entry, 0, 0, false]);
+      expect(comingOf(m, rest({ [A]: entry.slice(0, 6) as FallEntry }), levels).size).toBe(0);
+      expect(comingOf(m, rest({}), levels).size).toBe(0);
+    });
   });
 
   it("Up the stairs: evenly, half way at half time, with no hop", () => {
