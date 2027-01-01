@@ -105,7 +105,8 @@ fighter's own material and colour (gore-effects). The drawing SHALL be in flat t
 The browser SHALL draw each wound by the part of the face (`parts`) under it. The features SHALL show through every wound: a darker pixel of a part stays darker than
 a lighter one beside it under the same ink. Bruises, cuts and holes SHALL be on the face's skin and lips (bruises on a closed lid too), never on hair, glasses or cloth.
 Blood that runs SHALL go round the eyes and beside the nose, SHALL stop where hair or glasses cover the skin, and past the jaw SHALL go on down the neck thinner and darker,
-with a gap under the jaw; on cloth it SHALL soak in. Blood in the hair SHALL darken the locks along their length. Fire SHALL singe hair apart from the skin: it turns to ash colours and is eaten from its outer edge, the
+with a gap under the jaw; on cloth it SHALL soak in. Blood in the hair SHALL open at the brow, at the parting or the top of the hairline, and spread from there along the
+locks as it grows, darkening them. Fire SHALL singe hair apart from the skin: it turns to ash colours and is eaten from its outer edge, the
 only wound that takes pixels off the figure. Acid SHALL only dull and thin the hair. Poison SHALL change the skin, the neck, the eyes and the lips, and no hair. With glasses, blows to
 the face SHALL crack the lens on the black eye's side. Bruises and burns SHALL be darker on darker skin. Acid SHALL be on the cheek that the
 hair leaves freer.
@@ -129,6 +130,11 @@ hair leaves freer.
 
 - **WHEN** a face is drawn with `poison` 1
 - **THEN** its skin, neck and lips change and no hair, glasses or cloth pixel does (client test)
+
+#### Scenario: Blood in the hair
+
+- **WHEN** a face is drawn with `slashing` or `blunt` 1
+- **THEN** the hair pixels changed are one patch that touches the brow, and larger than at 0.8 (client test)
 
 #### Scenario: Hair on fire
 
@@ -166,7 +172,7 @@ without the full-body `PICTURE`; without it every other part of the portrait SHA
 give `points` (`left_eye`, `right_eye`, `nose`, `mouth` and `chin`), the face's `outline`, both as fractions of the figure's box in that picture, and maybe `glasses` (true: dark frames); they are kept in `source` and used
 again when no `--hints` are given. Hints given without the full-body picture SHALL change only `close_up`. The face SHALL have at most 24 colours, all the picture's own, the backdrop as `.`, and no fringe of the lens; the same picture
 and points SHALL give the same face. The importer SHALL work out `parts` from the outline and the picture's colours, and `closed` by
-shaping each lid: rounded by light and shade, in the skin's own tones, a crease over it and a lash line that hangs in the middle, with the slant and the width of that eye when open. No tone of the skin SHALL be one of the hair's. An import of the body without `--face` SHALL keep the face the portrait has. `--preview FILE` SHALL write the face enlarged, its parts in flat colours with the points marked, and its eyes closed, and
+shaping each lid: rounded by light and shade, in the skin's own tones, a crease over it and a lash line that hangs in the middle, with the slant and the width of that eye when open. No tone of the skin SHALL be one of the hair's or of the lips'. The lens's fringe SHALL be undone by what the eyes, the nose and the mouth show. An import of the body without `--face` SHALL keep the face the portrait has. `--preview FILE` SHALL write the face enlarged, its parts in flat colours with the points marked, and its eyes closed, and
 change no file. Missing or misplaced points (outside the figure's box, or the chin not under the eyes), or a picture with no figure, SHALL end with a message saying so and write nothing.
 
 #### Scenario: A face added
@@ -178,6 +184,16 @@ change no file. Missing or misplaced points (outside the figure's box, or the ch
 
 - **WHEN** the drawn face has a fringe over the brow, red lips, a neck and a collar
 - **THEN** `parts` has each where it was drawn, and the fringe is `h` inside the outline
+
+#### Scenario: The fringe at the eyes
+
+- **WHEN** red and blue are off green by more at the eyes than at the head's edge
+- **THEN** they are put back by what they are off at the eyes
+
+#### Scenario: The lips' red
+
+- **WHEN** a face with red lips is drawn
+- **THEN** no pixel of its skin has a tone of the lips
 
 #### Scenario: Closed eyes
 

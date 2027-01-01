@@ -162,6 +162,9 @@ function bloodOf(look: StainLook): Blood {
   return { dark: times(ink, 0.52), mid: times(ink, 0.92), lit: light(1.34), raw: plain ? [190, 82, 78] : mixed(ink, MATERIALS.ash[0], 0.35), ink };
 }
 
+/** How blood spreads in hair: the steps to the pixels round one, and how long each is. */
+const SPREAD = [[0, 1, 0.75], [0, -1, 1.1], [-1, 0, 1.5], [1, 0, 1.5], [-1, 1, 1.15], [1, 1, 1.15], [-1, -1, 1.5], [1, -1, 1.5]];
+
 /** One face being painted: what is where on it, and the inks laid so far. */
 class Painting {
   readonly parts: string; // each pixel's part, "." for none
@@ -328,19 +331,45 @@ class Painting {
     return Math.sign(x - e[0]) || 1;
   }
 
-  /** Blood in the hair round `c`: it follows the locks and darkens them, it doesn't lie on them. */
-  drench(c: Point, rx: number, ry: number, t: number): void {
-    const locks = this.dice("locks");
-    for (let x = 0; x < N; x++) {
-      const lock = locks.next();
-      let low = -1;
-      for (let y = 0; y < N; y++) {
-        const i = y * N + x;
-        if (this.parts[i] === HAIR && this.far(i, c, rx, ry, 0.9) + (lock - 0.5) * 1.3 < 1) this.soak[(low = y) * N + x] = Math.max(1, this.soak[i]);
-      }
-      if (low < 0) continue;
-      for (let n = Math.trunc(lock ** 2 * 13 * t), y = low + 1; n > 0 && y < N && this.parts[y * N + x] === HAIR; n--, y++) this.soak[y * N + x] = Math.max(1, this.soak[y * N + x]);
+  /** Blood in the hair, `reach` far from where it opens at the brow nearest `c`: the parting, or the top of the hairline.
+   *
+   * It spreads along the locks: a step to a hair as light as the last is short, one across to another lock is long, one
+   * down shorter than one up. A pixel's way there is always the same, so the more blood, the more of them. Returns where
+   * it opens, for a run down the brow. */
+  drench(c: Point, reach: number): Point {
+    const { u, parts, bare } = this;
+    const open: [number, number][] = [];
+    for (let i = 0; i + N < ALL; i++) {
+      const [x, y] = [(i % N) + 0.5, ((i / N) | 0) + 0.5];
+      if (parts[i] === HAIR && parts[i + N] === SKIN && y < this.eye[1] - 4 * u) open.push([y + 0.35 * Math.abs(x - c[0]), i]);
     }
+    if (!open.length) return c;
+    const from = open.reduce((a, b) => (b[0] < a[0] ? b : a))[1];
+    const locks = this.dice("locks");
+    const rough = Float64Array.from({ length: N }, locks.next); // a lock that soaks it up, one that doesn't
+    const way = new Float64Array(ALL).fill(Infinity);
+    way[from] = 0;
+    const next = new Set([from]);
+    while (next.size) {
+      let i = -1;
+      for (const j of next) if (i < 0 || way[j] < way[i]) i = j;
+      next.delete(i);
+      if (way[i] > reach) break;
+      this.soak[i] = Math.max(this.soak[i], 1);
+      const [x, y] = [i % N, (i / N) | 0];
+      for (const [dx, dy, far] of SPREAD) {
+        const [a, b] = [x + dx, y + dy];
+        const j = b * N + a;
+        if (a < 0 || a >= N || b < 0 || b >= N || parts[j] !== HAIR) continue;
+        const across = Math.abs(bare[j] - bare[i]) / Math.max(40, bare[i]);
+        const to = way[i] + (far * (0.5 + 1.1 * rough[a] + 0.5 * this.fine[j]) * (1 + 5 * across)) / u;
+        if (to < way[j]) {
+          way[j] = to;
+          next.add(j);
+        }
+      }
+    }
+    return [(from % N) + 0.5, ((from / N) | 0) + 0.5];
   }
 
   /** A cut along the curve `a`, `b`, `c`, open by the share `open` from its middle: on the face's skin only, its edge raw,
@@ -480,7 +509,7 @@ function blunt(p: Painting, t: number): void {
   }
   k = step(t, 0.6, 1);
   if (!k) return;
-  p.drench([middle - s * 3 * u, top - 17 * u], 8 * u * k + 1, 5 * u * k + 1, k);
+  p.drench([middle - s * 3 * u, top], 1 + 13 * k);
   for (const [x, rows] of [[5.5, 16], [2.5, 30], [-1.5, 9]]) p.flow(`scalp${x}`, middle - s * x * u, top - 10 * u, rows * k, 1);
 }
 
@@ -503,7 +532,9 @@ function slashing(p: Painting, t: number): void {
     if (k) p.cut(`cut${from}`, curve, 0.55 + 0.55 * k, drips, 3 + 24 * k, 0.5 + 0.5 * k);
   }
   const k = step(t, 0.62, 1);
-  if (k) p.drench([middle - s * 6 * u, top - 15 * u], 7 * u * k + 1, 5 * u * k + 1, k);
+  if (!k) return;
+  const from = p.drench([middle - s * 3 * u, top], 1 + 13 * k);
+  p.flow("seep", from[0], from[1] + 1, 2 + 16 * k, 1);
 }
 
 /** A point: holes in the cheek, the brow, by the mouth, under the eye and in the nose, each with one run. */

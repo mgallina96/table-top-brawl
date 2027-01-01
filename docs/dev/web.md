@@ -856,7 +856,9 @@ remembered in the data root's `settings.json`). Its shape, and why:
   hence few flat tones per kind of part, and the median tone of each 8 x 8 block); wounds laid over the whole figure alike (they ignored
   the hair and the neck: hence `parts`, worked out once by the importer, since the client couldn't from 24 colours); one flat tone for a
   closed lid (hence `closed`, modelled with a crease, a lit ball and a curved lash line); runs of blood that moved as damage grew. The renders' lens leaves blue and orange along the hair, so red and blue are moved
-  onto green before anything else: reduced, that fringe is a whole line of coloured pixels.
+  onto green before anything else: reduced, that fringe is a whole line of coloured pixels. How far is measured on the
+  eyes, the nose and the mouth, where the fringe is up to twice that of the head's edge; the lips have tones of their
+  own, or their red lands under the nose, as if it bled.
   `portraitface.py`'s numbers were tuned on the twelve renders; `SEED`s are fixed and k-means keeps the best of several tries, because with one the tones
   depended on the draw. After touching a number make the twelve again and look at their parts.
   `faces.ts` draws each wound, and each run of it, from a generator of its own, seeded by the fighter, the look and the wound's name: one shared generator would

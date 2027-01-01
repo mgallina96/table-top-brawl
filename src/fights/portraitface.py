@@ -6,7 +6,8 @@ pixels that change when the eyes shut. Everything is worked out on the square en
 shape and the parts clean edges), then reduced: each pixel the median of its area, never the mean, and a vote with its
 neighbours, so that the tones lie in flat patches as a mosaic's do. The steps:
 
-1. aligned(): the lens brings red and blue a pixel or two off green; they are shifted back (the blue hairlines);
+1. aligned(): the lens brings red and blue off green, by up to three pixels on a face; they are shifted back, by
+   what the features show (the blue hairlines, the orange lids);
 2. _square(): the crop from the points, the figure cut out of the backdrop a little in from its edge;
 3. _parts(): the face is what the outline holds and nearer the skin's colours than the hair's; under the jaw, the neck;
 4. _shut(): a lid modelled over each eye, with that eye's slant and width;
@@ -35,7 +36,9 @@ FINE = 8  # the square is worked on at so many times FACE_SIDE
 WORK = FACE_SIDE * FINE  # ... so many pixels a side
 SPAN = 2.15  # its side, in distances from the eyes to the chin
 EYES_AT = 0.47  # how far down it the eyes are
-ROUND = 1.3  # how far round its middle the channels are compared, in sides
+ROUND = 1.3  # how far round its middle the picture is worked on, in sides
+FEATURES = 0.35  # the channels are compared on the features: so far round a place under the eyes, in sides
+FEATURES_AT = 0.15  # ... and how far under them that is
 BRIGHT = 0.82  # the picture's gamma: a face is small on a dark bar
 BACKDROP = 10  # a channel this far from the backdrop's is not backdrop
 LEAST = 6  # a side under so many pixels is no face
@@ -49,7 +52,8 @@ SKIN, NECK, HAIR, EYE, LIP, GLASS, CLOTH = range(1, 8)
 LETTER = EMPTY + FACE_PARTS  # the file's, by part
 Y, X = np.mgrid[0:WORK, 0:WORK] + 0.5  # every pixel's middle
 GROUPS = (  # the palette's share of each group: its parts with the eyes open, with the eyes closed, its colours
-    ((SKIN, LIP, NECK), (SKIN, LIP, NECK, EYE), 11),
+    ((SKIN, NECK), (SKIN, NECK, EYE), 8),
+    ((LIP,), (LIP,), 3),  # shared with the skin, their red gets under the nose, as if it bled
     ((EYE,), (), 5),  # open eyes have tones of their own; closed, they are skin
     ((HAIR, GLASS), (HAIR, GLASS), 6),
     ((CLOTH,), (CLOTH,), 2),
@@ -97,10 +101,14 @@ def _moved(field: np.ndarray, dy: float, dx: float) -> np.ndarray:
     return (1 - v) * ((1 - u) * at(y, x) + u * at(y, x + 1)) + v * ((1 - u) * at(y + 1, x) + u * at(y + 1, x + 1))
 
 
-def aligned(rgb: np.ndarray) -> np.ndarray:
-    """The picture with red and blue shifted onto green: where their edges match its best. The lens's fringe goes."""
+def aligned(rgb: np.ndarray, where: tuple[slice, slice] = (slice(None), slice(None))) -> np.ndarray:
+    """The picture with red and blue shifted onto green, by what makes their edges match its best in `where`.
+
+    The lens's fringe goes. It isn't as wide everywhere in a render: on a face it can be twice that of the head's edge.
+    """
     out = rgb.astype(float)
-    slopes = [[ndi.gaussian_filter1d(out[..., c], 1, axis=a, order=1) for a in (0, 1)] for c in range(3)]
+    seen = out[where]
+    slopes = [[ndi.gaussian_filter1d(seen[..., c], 1, axis=a, order=1) for a in (0, 1)] for c in range(3)]
     slopes = [[ndi.gaussian_filter1d(slope, 1, axis=1 - a) for a, slope in enumerate(two)] for two in slopes]
 
     def edges(c: int, dy: float, dx: float) -> np.ndarray:
@@ -175,7 +183,7 @@ def _square(rgb: np.ndarray, close_up: Mapping) -> Square:
     mid = (eyes[0], y0 + side / 2)
     lo = [max(0, int(c - ROUND * side)) for c in mid]
     hi = [min(n, int(c + ROUND * side) + 1) for c, n in zip(mid, (rgb.shape[1], rgb.shape[0]), strict=True)]
-    near = aligned(rgb[lo[1] : hi[1], lo[0] : hi[0]])
+    near = aligned(rgb[lo[1] : hi[1], lo[0] : hi[0]], _features((eyes - lo), side))
     mask = _figure(near, backdrop, side)
     fine = (np.arange(WORK) + 0.5) / WORK * side
     grid = np.meshgrid(y0 - lo[1] + fine, x0 - lo[0] + fine, indexing="ij")
@@ -191,6 +199,13 @@ def _square(rgb: np.ndarray, close_up: Mapping) -> Square:
         raise PM.PictureError(msg)
     outline = [(np.array(p) * size + (box.x0 - x0, box.y0 - y0)) * scale for p in close_up["outline"]]
     return Square(PM.to_lab(255 * (np.dstack(calm) / 255) ** BRIGHT), on, _area(on.shape, _smooth(outline)), at)
+
+
+def _features(eyes: np.ndarray, side: float) -> tuple[slice, slice]:
+    """The rows and the columns of the eyes, the nose and the mouth, by the middle of the eyes and the square's side."""
+    half = FEATURES * side
+    x, y = eyes[0], eyes[1] + FEATURES_AT * side
+    return slice(max(0, int(y - half)), int(y + half) + 1), slice(max(0, int(x - half)), int(x + half) + 1)
 
 
 def _figure(rgb: np.ndarray, backdrop: np.ndarray, side: float) -> np.ndarray:
@@ -321,6 +336,10 @@ def _seams(lab: np.ndarray, parts: np.ndarray, seed: np.ndarray) -> np.ndarray:
         much = np.clip((own[2] - 0.012 - lab[..., 2]) / 0.012, 0, 1)[..., None] * seam[..., None]
         share = np.clip((lab[..., 0] - 0.2) / max(0.05, own[0] - 0.2), 0, 1)[..., None]
         lab[..., 1:] = lab[..., 1:] * (1 - much) + own[1:] * share * much
+    if hair.any():  # its dark locks, off by less than the face, came out blue
+        own = np.median(lab[hair], 0)
+        dark = hair & (lab[..., 0] <= own[0])
+        lab[dark, 2] = np.maximum(lab[dark, 2], min(own[2], 0))
     return lab
 
 

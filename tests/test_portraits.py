@@ -2050,6 +2050,32 @@ def test_the_fringe_of_a_face_undone(faced, tree):
     assert (hair.max(-1) - hair.min(-1)).max() < 60  # noqa: PLR2004  no saturated orange
 
 
+def test_the_lips_own_tones(faced, tree):
+    """Scenario "The lips' red": no pixel of the skin has a tone of the lips."""
+    faced()
+    face = Face(tree).face
+    tones = {part: {c for row, ps in zip(face["rows"], face["parts"], strict=True) for c, p in zip(row, ps, strict=True) if p == part} for part in "sl"}
+    assert tones["l"] and not tones["l"] & tones["s"]
+
+
+def test_the_fringe_of_the_features():
+    """Scenario "The fringe at the eyes": the channels are put back by what the features show, not the head's edge."""
+    from fights import portraitface  # noqa: PLC0415  the extra `portraits`, which the importer's tests need
+
+    y, x = np.mgrid[0:200, 0:200]
+    eyes = (np.hypot(x - 80, (y - 90) * 1.6) < 9) | (np.hypot(x - 120, (y - 90) * 1.6) < 9)  # noqa: PLR2004  the drawing
+    true = np.where(eyes, 40.0, 210.0)
+    head = np.hypot(x - 100, y - 100) < 85  # noqa: PLR2004  the drawing
+
+    def channel(at_eyes: int, at_edge: int) -> np.ndarray:
+        return np.where(np.roll(head, at_edge, 0), np.roll(true, at_eyes, 0), 20.0)
+
+    rgb = np.dstack([channel(3, 1), channel(0, 0), channel(-3, -1)])
+    window = slice(60, 120), slice(55, 145)
+    off = [np.abs(np.ptp(a[window], axis=-1)).mean() for a in (rgb, portraitface.aligned(rgb, window))]
+    assert off[1] < off[0] / 10
+
+
 def test_the_body_imported_again(faced, importer, tree, tmp_path):
     """Scenario "The body imported again": the body is the new picture's, the face is left as it was."""
     faced()

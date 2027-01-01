@@ -86,6 +86,28 @@ it("a fringe", () => {
   }
 });
 
+it("blood in the hair", () => {
+  const clean = paint();
+  for (const look of ["slashing", "blunt"] as const)
+    for (const who of ["zoe", "aida", "b3"]) {
+      const soaked = (k: number) => changed(clean, paint({ [look]: k }, { who })).filter((i) => parts(FACE)[i] === "h");
+      const [some, most] = [soaked(0.8), soaked(1)];
+      expect(some.length).toBeGreaterThan(0);
+      expect(most.length).toBeGreaterThan(some.length);
+      const opens = most.filter((i) => parts(FACE)[i + N] === "s"); // it touches the brow
+      expect(opens.length).toBeGreaterThan(0);
+      // one patch, from there
+      const left = new Set(most);
+      const next = [opens[0]];
+      while (next.length) {
+        const i = next.pop()!;
+        if (!left.delete(i)) continue;
+        for (const d of [1, -1, N, -N, N + 1, N - 1, -N + 1, -N - 1]) next.push(i + d);
+      }
+      expect([...left], `${look} ${who}`).toEqual([]);
+    }
+});
+
 it("off the jaw", () => {
   const clean = paint();
   let found = 0;

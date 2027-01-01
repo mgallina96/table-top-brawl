@@ -82,3 +82,12 @@ expressions; faces on the map, in the editor or in the start menu.
 - **The wounds' small irregularities and their side aren't the mock's**: they come from the client's generator and the fighter's id, so a fighter may be hit on the other cheek than in the pictures.
 - **Burnt hair leaves no tuft in the air**: what is no longer joined to the head goes too.
 - **A card is 60 pixels wider with a face** (56, and a gap of 4), and the dead's content is dimmed but not their face, which is drawn grey already. The down's is dimmed whole.
+
+After the merge, three things of the look were changed:
+
+- **The fringe is measured on the features** (the eyes to the mouth), not on the head and all round it: on a face it is up to twice as wide (3 pixels against 1.5 on Hatsumi), and what was left put
+  orange over her dark eyes and blue in them (they are brown), and a red pixel over each of Irina's.
+  That is a little too far for the hair, whose dark locks came out navy: none of them is bluer than its usual tone.
+- **The lips have three tones of their own**, the skin and the neck eight: with the fringe gone, a shared red fell under the nose, as if it bled.
+- **Blood in the hair opens at the parting** (or the top of the hairline) and takes the shortest way along locks of one light, not an ellipse beside the face's middle; a run goes down the brow from
+  there. A pixel's way never changes, so more blood only adds to it.
