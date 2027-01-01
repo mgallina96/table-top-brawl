@@ -72,6 +72,9 @@ export interface Shape {
 export type FallEntry = [side: number, force: string, seed: number, push: [number, number], stood: boolean, room: [number, number, number, number], after?: FallEntry | null, drop?: Drop];
 export type Drop = [columns: number, rows: number, levels: number];
 
+/** The first of a fall and those it goes on from. */
+export const firstOf = (entry: FallEntry): FallEntry => (entry[6] ? firstOf(entry[6]) : entry);
+
 /** The air's numbers, all of a fall between levels that isn't any other fall's (docs/dev/web.md): change them on the prototype
  * (openspec: falls-between-levels, prototype/). Speeds are in the fall's units (a 96th of the figure's height) a second. */
 export const AIR_S = 0.4; // one level takes this long in the air, several that times the root of their number: a storey under the drag's gravity
@@ -79,6 +82,7 @@ export const DROP = {
   turn: [26, 52], // how far it turns toward its side on the way, in degrees, one from standing (from, to) ...
   turnLying: [8, 28], // ... and one from lying, flat as it is
   settle: 0.35, // how much of that turning a flat one keeps as it lands
+  pitch: 55, // how far a flat one's card tips up on the way, at the middle of it, in degrees: they roll off the edge, their limbs over them
   trail: 1500, // how hard the air holds the limbs back, one from standing (units a second squared at the landing's speed of one level)
   loose: 0.45, // how much of what the blow does to each limb it does in the air: the rest of it waits for the landing
   adrift: 0.2, // how much of their throw the parts that came off have in the air; from the landing on, the rest of it, but none of it up
@@ -246,9 +250,9 @@ function holding([least, most]: [number, number], start: number): [number, numbe
 }
 
 /** Whether a fall ends face down: any that throws the body, by its seed; never a body with no back to show. One killed as an
- * earlier fall left it stays on that one's side, as they share the seed; one killed lying on its card isn't thrown over. */
+ * earlier fall left it, or gone over an edge so, stays on that one's side; one killed lying on its card isn't thrown over. */
 export function faceDown(parts: Parts, [, , seed, , stood, , after]: FallEntry): boolean {
-  return !!parts.back && (after ? after[4] : stood) && chances(seed * 7331 + 41)() < DOWN;
+  return after ? faceDown(parts, after) : !!parts.back && stood && chances(seed * 7331 + 41)() < DOWN;
 }
 
 /** An angle in degrees as one from -180 to 180. */
@@ -387,7 +391,7 @@ export class Fall {
     for (const k of CHEST) p[k].vx += lean;
     this.spread = [r(), r()];
     this.tipFor = 0.62 + 0.08 * r();
-    if (down && this.air) this.face();
+    if (down) this.face();
     this.flap(0);
     this.sever(partsOff(parts, lost), [side, 0], lost?.[1] ?? 0, seed);
     this.launch(side, entry[7], seed);
@@ -404,7 +408,7 @@ export class Fall {
   }
 
   /** One who will turn over starts where way() shows them as they stood: a stance that isn't straight is another one seen
-   * over its trunk's line. (Falls with no drop don't: theirs are as they were.) */
+   * over its trunk's line. */
   private face(): void {
     const [a, b, c, d, e, f] = this.way()!; // it goes back the same way
     for (const q of this.all) [q.x, q.y] = [a * q.x + b * q.y + c, d * q.x + e * q.y + f];
@@ -434,8 +438,9 @@ export class Fall {
   private float(): void {
     this.t += STEP;
     const own = this.own;
-    if (!this.flat) {
-      const up = (q: Point) => DROP.trail * (this.t / AIR_S) * STEP * q.w; // the faster it falls and the lighter it is, the more
+    const upright = this.flat ? Math.sin(this.pitch * RAD) : 1; // the share of the way down that is in its plane
+    if (upright) {
+      const up = (q: Point) => DROP.trail * upright * (this.t / AIR_S) * STEP * q.w; // the faster it falls and the lighter it is, the more
       const mean = own.reduce((s, q) => s + up(q) / q.w, 0) / own.reduce((s, q) => s + 1 / q.w, 0);
       for (const q of own) q.vy -= up(q) - mean;
     }
@@ -697,6 +702,11 @@ export class Fall {
     if (this.flat) return 1;
     const u = Math.min(1, Math.max(0, (this.since - TIP_AT) / this.tipFor));
     return Math.min(1, u < 0.85 ? 1.06 * (u / 0.85) ** 2 : 1 + 0.06 * (1 - (u - 0.85) / 0.15) ** 2);
+  }
+
+  /** How far up from flat the card of one who fell from lying is tipped, in the air: degrees, about its middle. */
+  get pitch(): number {
+    return this.flat && this.air && this.since < 0 ? DROP.pitch * Math.sin((Math.PI * this.t) / this.air) : 0;
   }
 
   /** How much of its front the body shows, turning over: 1 all of it, -1 all of its back. */

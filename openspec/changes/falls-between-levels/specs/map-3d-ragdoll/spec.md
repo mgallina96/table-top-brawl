@@ -17,7 +17,8 @@ One who lies after a turn in which they fell through open air (map-levels, "Fall
 get all of these, dead or alive, whoever's turn it was and whether or not they lay before it, and `drop`: `[columns, rows, levels]`, how far
 the open-air cell they went over is from the landing cell, as if on one level, and the levels fallen. Their side and their push SHALL then be
 worked out from that open-air cell, rows counted within a level, and their room from the landing cell. `after` SHALL carry the first
-fall's `stood` and `drop` too. One who keeps their feet SHALL get no `fell`.
+fall's `stood` and `drop` too, and its own `after` if it has one. One who goes over the edge while they still lie as they were thrown SHALL have that
+fall in `after` too, with its `at`. One who keeps their feet SHALL get no `fell`.
 It is for the picture alone: their cell never changes. No rule and no AI decision SHALL read it. It SHALL be saved with the
 fight, go with an undo, be dropped when the fighter gets up or lives again standing, and be the same when the fight's
 commands are replayed. A lying fighter SHALL lie to this side on every screen that turns one.
@@ -105,6 +106,11 @@ commands are replayed. A lying fighter SHALL lie to this side on every screen th
 - **WHEN** B, who lies prone by the edge, is pushed over it and lies on the landing cell after the turn
 - **THEN** B's `fell` is a new one, with `stood` false and the `drop`
 
+#### Scenario: Pushed over while limp
+
+- **WHEN** B, knocked down by the edge on the turn before, is pushed over it and lies on the landing cell after the turn
+- **THEN** B's `fell` has the `drop`, and its `after` is the knockdown with its `at`; the entry in `falls` has the knockdown's own entry seventh, as it was sent before the push
+
 #### Scenario: Killed where the drop left them
 
 - **WHEN** B, prone where a fall of one level left them, is killed there on a later turn
@@ -113,7 +119,7 @@ commands are replayed. A lying fighter SHALL lie to this side on every screen th
 ### Requirement: Falls sent with the map
 
 The map node of a `layers` session SHALL carry `falls`: `[side, force, seed, push, stood, room]` by fighter id, and
-seventh the entry of the fall in `after`, if there is one, with the same seed and its own `stood` (true in a save without it), for each fighter in
+seventh the entry of the fall in `after`, if there is one, with the same seed (that of its `at`, if it has one) and its own `stood` (true in a save without it), for each fighter in
 `lying` whose `fell` has a `force`, dead or alive on the cell of its `at`, and whose portrait has parts; `push`, `stood` and `room` are as recorded, `room` being `[3, 3, 3, 3]` for a save without it; an entry whose fall has a `drop` SHALL carry it eighth, the seventh being null with no `after`; `seed` is a
 whole number made from the fighter's id and the cell they died, or were downed, on. It SHALL be held back while a motion plays, as
 `lying` is.
@@ -145,9 +151,11 @@ fall with their body loose to the cell they landed on, as one fall over however 
 - **Start:** the fall SHALL start when the motion has them leave the open-air cell, in the pose they were drawn in, standing or lying. The
   stiff card SHALL NOT be seen to drop, nor to wait at the edge.
 - **In the air:** the height SHALL go down ever faster, `AIR_S` (0.4 s) for one level and that times the square root of the levels for more. The body
-  SHALL hang by no floor: its limbs trail and it turns toward its side. It goes straight down the open-air cell, and across to a landing cell beside it only during the last level.
+  SHALL hang by no floor: its limbs trail and it turns toward its side. The card of one from lying tips up on the way and is flat again as it lands. It goes straight down the open-air cell, and across to a landing cell beside it only during the last level.
 - **Landing:** on the floor of the landing cell it SHALL go on as a fall from standing or from lying does (The fall), harder for the speed it comes with, at rest at most 2.2 s after it lands.
   What a kill took off SHALL fall with it, and no blood SHALL be on the floor before it lands.
+- **The flash:** the landing cell SHALL flash as they land, not before, and no longer than its frame, however long the body still moves.
+- **Several at once:** fighters who fall in the same turn SHALL all go over the edge at the same moment.
 - **The same again:** the pose at any time SHALL come from the entry alone. A body not seen alive just before SHALL be drawn at rest at once, in the same pose and place.
 
 Nothing else SHALL take a body from one level to another: one thrown or jolted near open air stays on its level by its `room`, and the grab mode
@@ -181,7 +189,12 @@ stops it at the edge (map-3d-drag). One with no parts SHALL fall as a card and t
 #### Scenario: The same in any steps
 
 - **WHEN** a fall with a drop is worked out in steps of 16 ms and again in one of 4 s
-- **THEN** both end in exactly the same pose, and the same fall with no drop ends as it did before this change
+- **THEN** both end in exactly the same pose, and the same fall with no drop ends in another
+
+#### Scenario: Two fall in one turn
+
+- **WHEN** one action sends two fighters over an edge
+- **THEN** the motion has one frame in which both leave their open-air cells, and one in which both landing cells flash
 
 #### Scenario: Opened again after a drop
 

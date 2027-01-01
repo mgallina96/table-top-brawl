@@ -29,9 +29,9 @@ The fall's solver (`ragdoll.ts`) works in the card's plane, and every old death 
   shove would leave it hanging. *Instead of* sending the ops earlier: they lay every body of the turn.
 - **A motion cut short** (a key, a press) puts the body at rest or lets it go on exactly as a knockdown's does today; no new rule.
 - **0.4 s a level** is a storey (1.6 cells) under the drag's approved gravity (1300 units a second squared), so the two changes will look alike. The time goes with the square root of the levels.
+- **The time in the air is a frame of the motion** (`draw.FALL_AIR`, the client's `AIR_S`), the flash the next one, then one without it: the last frame is held while a body moves. It isn't divided by the motion's speed, as the body's clock isn't.
 - **Across only in the last level,** or a body that lands beside the hole would go through the floor beside it.
 - **The blood's clock starts at the landing:** `bleeding.ts` draws on the landing's floor.
-- **The map's flash on the landing cell stays in its frame;** the falling body isn't tinted by it.
 
 ## Risks / Trade-offs
 
@@ -46,8 +46,8 @@ The fall's solver (`ragdoll.ts`) works in the card's plane, and every old death 
 - **The air's numbers** are `AIR_S` and `DROP` at the top of `ragdoll.ts`. Tried on `prototype/` (`sh build.sh` makes `.scratch/drops/page.html`, with each number in a field): a lying body turned on
   by half a circle after it landed, so the floor now stops most of its turning (`settle`); the parts a kill took off hung in the air at the landing, so their throw upward is dropped there.
 - **A face-down body starts in its own stance.** The turn over shows the body mirrored over its trunk's line from the first moment, which is a jump (up to a fifth of the figure's height on the
-  shipped portraits) for a stance that isn't straight. Falls with a drop start turned the other way, so there is none. Falls with no drop still have it: their poses were to stay.
+  shipped portraits) for a stance that isn't straight. Every such fall now starts turned the other way, with a drop or not: the user let the old poses change.
 - **Kept off walls while it turns over.** Turned far in the air, a face-down body reached half a cell into a wall for a tenth of a second; `way()` now shifts one with a drop, only.
-- **A lying body falls flat.** Its card stays level on the way down, limbs bent in its plane: trailing upward isn't something the plane can show.
-- **Pushed over while lying limp,** a body starts its new fall from the card's straight lying pose, not from the one it lay in: the entry alone decides the pose, and it has no `after`.
-- **The landing cell's flash** comes with its frame, so it shows before the body lands; when that is the turn's last frame it stays until the body is at rest: the last frame is held through the wait.
+- **A lying body's card tips up on the way** (`DROP.pitch`), about its middle, and its limbs trail by as much as the plane is upright. Kept flat it looked like a board.
+- **Pushed over while lying limp,** a body goes on from the pose it lay in: that fall is in `after`, with the cell it was on (`at`), whose seed is another.
+- **The tower's edge** hid the legs of a body lying against it, but for the faint silhouette: a body that fell shows through as itself.

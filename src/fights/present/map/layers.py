@@ -26,6 +26,7 @@ from fights.engine.tilesets import load_tileset, marks_of
 from fights.present.map.draw import (
     ACT,
     CALLOUT_BG,
+    FALL_BG,
     FOG_COLOR,
     LIGHT_COLOR,
     LIQUIDS,
@@ -351,6 +352,7 @@ def strikes_of(
                 and actor is not None
                 and who != actor
                 and isinstance(value, str)
+                and value != FALL_BG  # a landing is no blow
                 and "strike" not in got
             ):
                 got["strike"] = [actor, cell[0] + dx, cell[1] + dy]
@@ -767,19 +769,21 @@ def falls_of(lying: Iterable[str], by_id: Mapping[str, dict], portraits: dict, p
         fell = s.get("fell")
         cell = s.get("died_at") or (s["position"] if FL.lies_thrown(s) else None)
         if fell and "force" in fell and cell and portraits.get(portrait_of.get(f), {}).get("parts"):
-            seed = FL.seed_of(f, cell)  # of the fall before it too, which was on the same cell
-            was = fell.get("after")
-            out[f] = _fall_entry(fell, seed, _fall_entry(was, seed) if was else None)
+            seed = FL.seed_of(f, cell)
+            out[f] = _fall_entry(f, fell, seed)
     return out
 
 
-def _fall_entry(fell: Mapping, seed: int, after: tuple | None = None) -> tuple:
-    """falls_of()'s entry of one fall.
+def _fall_entry(fid: str, fell: Mapping, seed: int) -> tuple:
+    """falls_of()'s entry of one fall of fighter `fid`, with the one before it in it.
 
-    A save from before `room` was recorded has all of it on every side; a first fall without `stood` was from standing.
+    The one before has its own seed if it was on another cell (`at`: they were pushed over an edge as they lay). A save
+    from before `room` was recorded has all of it on every side; a first fall without `stood` was from standing.
     """
     room = fell.get("room") or [FL.FAR] * len(FL.SIDES)
     entry = (fell["side"], fell["force"], seed, fell["push"], fell.get("stood", True), room)
+    was = fell.get("after")
+    after = _fall_entry(fid, was, FL.seed_of(fid, was["at"]) if "at" in was else seed) if was else None
     if drop := fell.get("drop"):
         return (*entry, after, drop)
     return entry if after is None else (*entry, after)

@@ -32,7 +32,7 @@ import { soilCard } from "./cardsoil";
 import { darkerOf, numbersOf } from "./inks";
 import type { Garment, Grid, Net } from "./garments";
 import { Bleeding, placeOf, type Spot } from "./bleeding";
-import { airOf, chances, faceDown, Fall, FLOOR, HALF, partsOff, type Back, type FallEntry, type Loose, type LostEntry, type Pose, type Affine } from "./ragdoll";
+import { airOf, chances, faceDown, Fall, firstOf, FLOOR, HALF, partsOff, type Back, type FallEntry, type Loose, type LostEntry, type Pose, type Affine } from "./ragdoll";
 import { unbent, type Bent } from "./spine";
 import { BELT, HOLE, type Clothes } from "./tears";
 import type { Twitch } from "./twitch";
@@ -560,9 +560,9 @@ function stainAt(p: Piece, u: number, v: number): number {
  * `entry`: the fall whose garments they are (a skirt's width is its own). */
 export function stainsOf(cut: Cut, key: string, stain: Stain, make: MakeCanvas, entry: FallEntry = [1, "normal", 0, [0, 0], true, [3, 3, 3, 3]]): Stains {
   // one downed, then killed, keeps the stains and the garments of the first fall; the figure stands, whatever it fell from
-  const [side, force, seed, push, , room] = entry[6] ?? entry;
+  const [side, force, seed, push, , room] = firstOf(entry);
   const parts = cut.portrait.parts!;
-  const fall = new Fall(parts, bodyRows(cut.portrait), [side, force, seed, push, true, room], null, faceDown(parts, entry));
+  const fall = new Fall(parts, bodyRows(cut.portrait), [faceDown(parts, entry) ? -side : side, force, seed, push, true, room], null, false); // its garments mirrored as that fall's, itself as the card has it
   const pose = fall.pose();
   const d = drawn(cut, pose, fall.nets);
   const clean = pixelsOf(cut, d);
@@ -720,6 +720,7 @@ export class Body extends Picture {
   landed = true; // it is on the floor it ends on, or falls about there (false: in the air between two levels)
   limp = true; // the body itself still moves, or a piece of it, whatever bleeds
   tip = 0; // how far the card has tipped (0: at its lean, 1: flat)
+  pitch = 0; // how far the card is tipped up from flat in the air (Fall.pitch)
   carry = 0; // how far the fall has carried the card's foot south, in the canvas's pixels
   readonly pieces: Picture[];
   bled: Bleeding | null = null;
@@ -807,6 +808,7 @@ export class Body extends Picture {
     if (fall.t === this.drawnAt) return bled || this.still !== was;
     this.drawnAt = fall.t;
     this.tip = fall.tip;
+    this.pitch = fall.pitch;
     this.carry = fall.carry * this.unit;
     this.shown = this.own?.pose(fall, now) ?? unbent(fall);
     for (const picture of [this, ...this.pieces]) picture.paint(fall, this.shown);

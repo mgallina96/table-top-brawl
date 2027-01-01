@@ -1817,6 +1817,7 @@ MISS_BG = "#5c6370"  # ... a miss's, dim (one of several hits, a fighter an area
 HIT_GAP = 0.12  # seconds between two hits of one action (multi-hit-actions), so they read one after another
 TRAP_BG = "#d4a017"  # a cell whose effect applied (a trap that sprang, glass stepped on)
 FALL_BG = "#c0603a"  # where a faller lands (a level below the open air they went over)
+FALL_AIR = 0.4  # seconds a fall of one level takes, that times the root of the levels for more (ragdoll.ts's AIR_S)
 SHOT_GLYPH = ("• ", "bold #ffe08a")  # what flies along a shot's line
 ACT_BEAT = 0.3  # seconds a turn holds between its sections: the move before, the action, the move after it
 MOVE, ACT, AFTER = "move", "act", "after"  # a frame's phase: the move before the action, the action, what follows
@@ -1942,9 +1943,10 @@ def build_animation(
     stepping along the `Moved` path (a dragged defender one cell behind them; MOVE_STEP per cell, whatever its
     length), a throw's or a shot's flight along a `Flew` (FLY_STEP per cell: the object's glyph
     from the tileset's object rules, SHOT_GLYPH for a shot), a flash on the target for a hit or a crit (none for a
-    miss), a pushed or thrown defender sliding to their end cell, a fall (`Fell`: the faller on the open-air cell, then
-    on the cell they landed on, a level or more below, with a FALL_BG flash there), the actor stepping along the move
-    after the action, then a flash on every cell whose effect applied (`TerrainEffect.at`). A move a cell stopped ends
+    miss), a pushed or thrown defender sliding to their end cell, the falls (`Fell`: the faller on the open-air cell,
+    then on the cell they landed on, a level or more below, for the time in the air, then a FALL_BG flash there:
+    _falls()), the actor stepping along the move after the action, then a flash on every cell whose effect applied
+    (`TerrainEffect.at`). A move a cell stopped ends
     on that cell (the path ends there). The action's moment holds ACT_BEAT before a move after it (its effects and
     callouts read first, the fighter in position), and marks the action after a move before it that has no frame of
     its own (a miss); a move before an action that has frames holds ACT_BEAT too, between the two. A turn without a
@@ -1982,8 +1984,7 @@ def build_animation(
     actor, target = ev.actor, ev.target
     cur = {n: start[n] for n in (actor, target) if n in start}
     feet = {R.fid(c): R.foot(c) for c in after if isinstance(c, dict)}
-    frames = Animation(speed=speed)
-    phase = [MOVE]
+    frames, phase = Animation(speed=speed), [MOVE]
 
     def add(duration: float, **kw: dict) -> None:
         frames.append(Frame(max(FRAME_MIN, duration / speed), dict(cur), phase=phase[0], **kw))
@@ -2014,7 +2015,7 @@ def build_animation(
             add(FIRE_MS / MS_PER_S, fire=tuple(fire))
         strikes = [(len(frames), None)]  # the blow: past the flight and the flames' hold (its flash, if it hits)
         _one_hit(ev, cur, add, mark_hits)
-    _fall(ev, cur, add)
+    _falls(ev, cur, add, speed, phase)
     then = ev.first(EV.Moved, phase="after")
     acted = any(f.phase == ACT for f in frames)
     if walked and acted and ev.action and not pure_move(ev):  # arrived, a beat, then the action
@@ -2026,6 +2027,7 @@ def build_animation(
     for seg, seg_fire, seg_spray in deaths:  # each death action: its area's flashes and flames, as an area's
         one = dataclasses.replace(whole, events=seg, actor=seg[0].who, target=None)
         strikes += _strikes(one, start, cur, add, frames, fly=flight, fire=seg_fire, feet=feet, spray=seg_spray)
+        _falls(one, cur, add, speed, phase)
     hits = {tuple(e.at) for e in ev.of(EV.TerrainEffect) if e.at}
     if hits:
         add(FLASH, flash=dict.fromkeys(hits, TRAP_BG))
@@ -2317,16 +2319,28 @@ def _slides(ev: EV.Outcome) -> list:
     return slides
 
 
-def _fall(ev: EV.Outcome, cur: dict, add: Callable[..., None]) -> None:
-    """build_animation()'s frames of a fall: the faller on the open-air cell, then landed below it (a flash there)."""
-    f = ev.first(EV.Fell)
-    if f is None or f.who not in cur:
-        return
-    if cur[f.who] != tuple(f.frm):
-        cur[f.who] = tuple(f.frm)
+def _falls(ev: EV.Outcome, cur: dict, add: Callable[..., None], speed: float, phase: list) -> None:
+    """build_animation()'s frames of the falls: those of different fighters together, one's second after their first.
+
+    The fallers on their open-air cells, then below them for the time in the air, then a flash where they landed and a
+    frame without it (the last frame is held while a body still falls). The time in the air isn't divided by `speed`: a
+    limp body falls on its own clock. `phase`: the frames' one, ACT for these (never a move after the action).
+    """
+    was, phase[0] = phase[0], ACT
+    together: list[dict[str, EV.Fell]] = []
+    for f in ev.of(EV.Fell):
+        if not together or f.who in together[-1]:
+            together.append({})
+        together[-1][f.who] = f
+    for falls in together:
+        if any(cur.get(who) != tuple(f.frm) for who, f in falls.items()):
+            cur.update({who: tuple(f.frm) for who, f in falls.items()})
+            add(MOVE_STEP)
+        cur.update({who: tuple(f.to) for who, f in falls.items()})
+        add(FALL_AIR * max(f.levels for f in falls.values()) ** 0.5 * speed)
+        add(FLASH, flash={tuple(f.to): FALL_BG for f in falls.values()})
         add(MOVE_STEP)
-    cur[f.who] = tuple(f.to)
-    add(FLASH, flash={cur[f.who]: FALL_BG})
+    phase[0] = was
 
 
 def _walk_after(ev: EV.Outcome, cur: dict, actor: str | None, add: Callable[[float], None]) -> None:
@@ -2416,8 +2430,8 @@ def callout_specs(
             said = _target_word(ev, who, best, hit_color)
             if said is not None:
                 out.append(("target", tuple(cell), said[0], said[1], who))
-    if f := ev.first(EV.Fell):
-        out.append(("fall", tuple(f.frm), CALLOUT_FALL, CALLOUT_OUT))
+    for edge in dict.fromkeys(tuple(f.frm) for f in ev.of(EV.Fell)):
+        out.append(("fall", edge, CALLOUT_FALL, CALLOUT_OUT))
     seen = set()
     for r in ev.of(EV.TerrainEffect):
         if r.sprung and r.at and tuple(r.at) not in seen:
@@ -2483,7 +2497,7 @@ def callout_frames(
     hit = next((i for i, f in enumerate(anim) if set(f.flash.values()) & {HIT_BG, CRIT_BG}), None)
     if hit is None:
         hit = landed[0] if landed else acts[-1] if acts else last
-    fall = next((i for i, f in enumerate(anim) if FALL_BG in f.flash.values()), last)
+    fall = next((i - 1 for i, f in enumerate(anim) if FALL_BG in f.flash.values()), last)  # as they leave the edge
     kinds = {"actor": acts[0] if acts else 0, "target": hit, "fall": fall, "trap": last}
     who = {"actor": actor, "target": target}
 

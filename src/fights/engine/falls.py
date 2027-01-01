@@ -35,7 +35,7 @@ LIMP = ("down", "unconscious")  # ... and of who went down for good, whoever's t
 LIGHT, NORMAL, HEAVY = "light", "normal", "heavy"  # how hard they were struck down
 LIGHT_UNDER, HEAVY_FROM = 0.15, 0.4  # ... by the share of their max HP the turn took
 FAR = 3  # the most cells of room a death records on a side: no body and no piece of one reaches further
-FIRST = ("side", "force", "stood", "push", "room", "share", "drop")  # what a death keeps of the fall before it
+FIRST = ("side", "force", "stood", "push", "room", "share", "drop", "after")  # what a fall keeps of the one before it
 SIDES = ((-1, 0), (0, -1), (1, 0), (0, 1))  # the sides `room` counts, in its order: west, north, east, south
 
 SLASHING, BLUNT = "slashing", "blunt"  # the harms that take a part off
@@ -213,7 +213,10 @@ def _fell(
         return had  # dead before it: as it was recorded, or nothing (a fight saved before this key)
     if drop is not None and old is not None:
         side = side_of(drop.edge[0], drop.actor and drop.actor[0])
-        return _whole(old, new, side, push_of(drop.edge, drop.actor), grid) | {"drop": drop.drop}
+        fell = _whole(old, new, side, push_of(drop.edge, drop.actor), grid) | {"drop": drop.drop}
+        if lies_thrown(old):  # limp already: they go over the edge as they lay, on a cell that isn't this fall's
+            fell["after"] = _first(old["fell"]) | {"at": old["fell"]["at"]}
+        return fell
     if had:
         side = had["side"]
     else:  # lying from this turn on; one who lay already with no side lies as the screens draw them, to the right
@@ -227,8 +230,13 @@ def _fell(
     fell = _whole(old, new, side, push_of(_cell(new), _cell(actor) if actor is not None else None), grid)
     cell = _cell(new)
     if dead and cell and lies_thrown(old) and list(cell) == list(old["position"]):
-        fell["after"] = {k: old["fell"][k] for k in FIRST if k in old["fell"]}
+        fell["after"] = _first(old["fell"])
     return fell
+
+
+def _first(fell: Mapping) -> dict:
+    """What the `after` of a fall has of the one before it."""
+    return {k: fell[k] for k in FIRST if k in fell}
 
 
 def _whole(old: Mapping, new: Mapping, side: int, push: list[int], grid: dict | None) -> dict:

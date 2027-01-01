@@ -402,20 +402,44 @@ describe("a fall between levels (map-3d-ragdoll)", () => {
       }
   });
 
-  it("A figure whose stance isn't straight starts in it, face up or face down, and never jumps", () => {
+  it("A figure whose stance isn't straight starts in it, face up or face down, with a drop or not, and never jumps", () => {
     const posed = { ...BACKED, stand: { ...BACKED.stand, torso: 8, left_upper_leg: 14 } } as Parts;
     const where = (f: Fall) => Object.values(f.points).map(({ x, y }) => f.place(x, y));
     for (const seed of SEEDS)
       for (const side of [1, -1]) {
-        const [up, down] = [false, true].map((d) => new Fall(posed, FIGURE.height, dropped(side, seed, true, 1), null, d));
-        let was = where(down);
-        where(up).forEach(([x, y], i) => expect(Math.hypot(x - was[i][0], y - was[i][1])).toBeLessThan(1e-6));
-        while (down.t < down.air + 0.2) {
-          const now = where(down.at(down.t + 1 / 240));
-          now.forEach(([x, y], i) => expect(Math.hypot(x - was[i][0], y - was[i][1])).toBeLessThan(FLOOR / 6)); // what any fall does, turning over
-          was = now;
+        for (const entry of [dropped(side, seed, true, 1), dropped(side, seed, true, 1).slice(0, 6) as FallEntry]) {
+          const [up, down] = [false, true].map((d) => new Fall(posed, FIGURE.height, entry, null, d));
+          let was = where(down);
+          where(up).forEach(([x, y], i) => expect(Math.hypot(x - was[i][0], y - was[i][1])).toBeLessThan(1e-6));
+          while (down.t < down.air + 0.2) {
+            const now = where(down.at(down.t + 1 / 240));
+            now.forEach(([x, y], i) => expect(Math.hypot(x - was[i][0], y - was[i][1])).toBeLessThan(FLOOR / 6)); // what any fall does, turning over
+            was = now;
+          }
         }
       }
+  });
+
+  it('Scenario "Pushed over while limp": from the pose and on the side they lay in, over an edge on another cell', () => {
+    for (const seed of SEEDS) {
+      const first: FallEntry = [1, "normal", seed, [1, 0], true, ALL];
+      const entry: FallEntry = [1, "light", seed + 1000, [1, 0], false, ALL, first, [0, 0, 1]];
+      expect(faceDown(BACKED, entry)).toBe(faceDown(BACKED, first));
+      const was = new Fall(BACKED, FIGURE.height, first).at(Infinity);
+      const f = new Fall(BACKED, FIGURE.height, entry);
+      const south = FOOT + was.carry - FLOOR / 2;
+      for (const [k, q] of Object.entries(was.points)) expect([f.points[k].x, f.points[k].y]).toEqual([q.x, q.y + south]);
+      expect(f.at(Infinity).t - f.air).toBeLessThanOrEqual(LONGEST + 1e-9);
+      expect(stretchOf(f)).toBeLessThan(0.05);
+    }
+  });
+
+  it("One from lying tips up on the way, flat at the edge and as they land", () => {
+    const f = fall(...dropped(1, 5, false, 1));
+    expect(f.pitch).toBe(0);
+    expect(f.at(f.air / 2).pitch).toBeGreaterThan(45);
+    expect(f.at(f.air).pitch).toBe(0);
+    expect(fall(...dropped(1, 5, true, 1)).at(0.2).pitch).toBe(0);
   });
 
   it("One who fell lying and was killed there lies with the same side of them up", () => {

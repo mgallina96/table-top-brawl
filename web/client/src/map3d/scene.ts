@@ -67,11 +67,11 @@ import { DragMesh } from "./dragmesh";
 import { cause, Hand, nearestPart, type Over, type Thing } from "./hand";
 import { Labels, type Label } from "./labels";
 import { BACKGROUND, FLOOR_DPR, Level3D, ONES, Quads, UNIT, canvasTexture, litMaterial, make, type CallEntry, type SceneData, type Stage } from "./level";
-import { FLOOR_DPR_STACKED, GHOST, SILHOUETTE, STACKED, STOREY, Turn, cellSet, dimOf, heightOf, overhead, roofed, stairHeight, veilOf } from "./levels";
+import { FLOOR_DPR_STACKED, GHOST, SILHOUETTE, STACKED, THROUGH, STOREY, Turn, cellSet, dimOf, heightOf, overhead, roofed, stairHeight, veilOf } from "./levels";
 import { LooseShoe } from "./loose";
 import { cardAt, comingOf, droppedAt, flashAt, lungeAt, motionOn, type CardMotion, type CardPlace, type Coming, type Place } from "./moves";
 import { groundAt } from "./grab";
-import { airOf, CELL, FallClock, FLOOR, FOOT, partsOff, type FallEntry } from "./ragdoll";
+import { airOf, CELL, FallClock, firstOf, FLOOR, FOOT, partsOff, type FallEntry } from "./ragdoll";
 import { FEET, Fit, flightOf, settled, Shoes } from "./shoes";
 import type { Solids } from "./solids";
 import { clothesOf, goneOf, knockedOff, SLIP, type Clothes, type Torn } from "./tears";
@@ -1052,8 +1052,11 @@ export class Scene3D implements Stage {
         for (const { shadow } of s.pieces) (shadow.material as THREE.MeshBasicMaterial).opacity *= seen * this.fold.fade;
       }
       this.ghostLine(s, y, card.tag ? up : 0);
-      const shaded = below && !s.hidden;
-      this.silhouette(s, shaded ? this.fold.fade : 0);
+      // one who fell between levels is seen through the edges in front of them as they are, from the moment they pass one
+      const fell = !!s.fallen && !!card.fall?.[7];
+      const shaded = (below || (fell && airborne && at.level < this.shownZ)) && !s.hidden;
+      this.silhouette(s, shaded ? this.fold.fade : 0, fell);
+      if (shaded && fell) for (const shade of s.shades) shine(shade, THROUGH * this.fold.fade);
       if (shaded) silhouettes.push(card.key);
       places.push(`${card.key}:${s.body.position.x.toFixed(3)},${y.toFixed(3)},${s.body.position.z.toFixed(3)},${(side * share).toFixed(2)},${flash ? flash[0] : ""}`);
     }
@@ -1100,8 +1103,10 @@ export class Scene3D implements Stage {
     const flat = Math.max(body.tip, this.fold.e);
     const px = s.card.w / cardSide(body.whole.portrait);
     const foot = this.footOf(s, body);
-    s.mesh.quaternion.setFromAxisAngle(X_AXIS, -(LEAN + (90 - LEAN) * flat) * RAD);
-    s.mesh.position.set(0, (BODY_Y - under * STACK_STEP) * flat, foot);
+    const pitch = body.pitch * (1 - this.fold.e) * RAD; // in the air, about the card's middle
+    const half = (body.lay ?? 0) * px;
+    s.mesh.quaternion.setFromAxisAngle(X_AXIS, pitch - (LEAN + (90 - LEAN) * flat) * RAD);
+    s.mesh.position.set(0, (BODY_Y - under * STACK_STEP) * flat - half * Math.sin(pitch), foot - half * (1 - Math.cos(pitch)));
     const unit = px * body.unit; // one of the fall's, in cells
     s.pieces.forEach(({ picture, mesh, shadow }, i) => {
       const [x, y] = picture.foot;
@@ -1140,7 +1145,7 @@ export class Scene3D implements Stage {
    * card has it: the solver's own foot is a hair off the card's. */
   private footOf(s: Standing, body: Body): number {
     const px = s.card.w / cardSide(body.whole.portrait);
-    if (body.lay !== null && body.entry[6]?.[4]) return body.lay * px + FOOT_AHEAD * s.card.size - FOOT * body.unit * px;
+    if (body.lay !== null && firstOf(body.entry)[4]) return body.lay * px + FOOT_AHEAD * s.card.size - FOOT * body.unit * px;
     return body.lay === null ? FOOT_AHEAD * s.card.size + body.carry * px : (body.lay + RIM_PX) * px;
   }
 
@@ -1183,7 +1188,7 @@ export class Scene3D implements Stage {
 
   /** The card's silhouette at `share` of its opacity (0: none): the card again, in their side's colour, only where
    * something is in front of it. A child of the card, so it moves and folds with it. */
-  private silhouette(s: Standing, share: number): void {
+  private silhouette(s: Standing, share: number, itself = false): void {
     for (const mesh of share > 0 ? everyMesh(s) : []) {
       if (mesh.userData.shade) continue;
       mesh.userData.shade = true;
@@ -1198,7 +1203,9 @@ export class Scene3D implements Stage {
     }
     for (const shade of s.shades) {
       shade.visible = share > 0 && ((shade.parent as THREE.Mesh).material as THREE.Material).visible; // not the card's of a body dragged away
-      (shade.material as THREE.ShaderMaterial).uniforms.veil.value = SILHOUETTE * share;
+      const { uniforms } = shade.material as THREE.ShaderMaterial;
+      uniforms.veil.value = SILHOUETTE * share;
+      (uniforms.sideInk.value as THREE.Vector4).w = itself ? 0 : 1;
     }
   }
 

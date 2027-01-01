@@ -31,6 +31,7 @@ from fights.present import scenario as FSC
 from fights.present.presenter import KeysPresenter
 from fights.engine import ai as AI
 from fights.engine import filenames as FN
+from fights.engine import events as EV
 from fights.engine import expect as X
 from fights.engine import balance as B
 from fights.engine import objectives as OB
@@ -1158,8 +1159,12 @@ class TestFallOnScreen:
         specs = PM_DRAW.callout_specs(ev.out, R.position(a), R.position(b))
         assert ("fall", up(g, 4, 2), "falls", PM_DRAW.CALLOUT_OUT) in specs
         PM_DRAW.callout_frames(anim, specs)
+        assert anim[landed - 1].duration == PM_DRAW.FALL_AIR and anim[landed - 1].fighters["Bo"] == (4, 2)
+        assert not anim[landed + 1].flash  # never the last frame, which is held while a body falls
+        fast = PM_DRAW.build_animation(ev.out, before, scene, g, speed=2)
+        assert PM_DRAW.FALL_AIR in [f.duration for f in fast]  # a limp body's clock has no speed
         assert not any(sp[0] == "fall" for sp in anim[on_air[-1]].calls)
-        assert any(sp[0] == "fall" for sp in anim[landed].calls)
+        assert any(sp[0] == "fall" for sp in anim[landed - 1].calls)  # as they leave the edge
         win = PM_DRAW.Viewport.whole(g, 1)
         frame = PM_DRAW.map_text(g, scene, window=win, frame=anim[on_air[-1]], tileset="ascii")
         assert frame.plain.split("\n")[2][8:10] == "Bo" and "dim" not in style_at(frame, 10, 4, 2)
@@ -1167,6 +1172,24 @@ class TestFallOnScreen:
         assert upstairs == [("fall", "falls")]  # B's own: downstairs
         after = PM_DRAW.map_text(g, scene, window=win, tileset="ascii")
         assert "dim" in style_at(after, 10, 4, 2)  # seen through the gap now, no longer on the mezzanine
+
+    def test_two_fall_in_one_turn(self, g):
+        """Scenario "Two fall in one turn": both leave together and land together; one who falls again does it after."""
+
+        def fell(who: str, frm: tuple, to: tuple) -> EV.Fell:
+            more = {"levels": 1, "damage": 0, "prone": True, "check": {}, "edge": "", "level": "", "place": ""}
+            return EV.Fell(who=who, frm=frm, to=to, **more)
+
+        one, two = fell("A", up(g, 4, 2), (4, 2)), fell("B", up(g, 4, 3), (4, 3))
+        frames = []
+        cur = {"A": up(g, 3, 2), "B": up(g, 3, 3)}
+        add = lambda s, **kw: frames.append((s, dict(cur), kw.get("flash")))  # noqa: E731  a stand-in for the builder's
+        PM_DRAW._falls(SimpleNamespace(of=lambda _: [one, two, one]), cur, add, 1, [PM_DRAW.AFTER])  # noqa: SLF001  the frames alone
+        flash = PM_DRAW.FALL_BG
+        assert frames[0][1] == {"A": one.frm, "B": two.frm}
+        assert frames[1][::2] == (PM_DRAW.FALL_AIR, None) and frames[1][1] == {"A": one.to, "B": two.to}
+        both = {one.to: flash, two.to: flash}
+        assert [f[2] for f in frames] == [None, None, both, None, None, None, {one.to: flash}, None]
 
     def test_no_fall_no_fall_frame(self, g, make_char):
         a, b = make_char("A"), make_char("B")

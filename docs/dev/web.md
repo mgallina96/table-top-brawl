@@ -926,13 +926,15 @@ remembered in the data root's `settings.json`). Its shape, and why:
   whole, or upright, for a frame.
 - **A fall between levels is the same fall with a time in the air first (map-3d-ragdoll).** The solver works out the pose, still in its plane,
   and the scene the height and the way across (droppedAt() in `moves.ts`), both from the entry. What is only the air's is DROP and AIR_S in
-  `ragdoll.ts`, tuned on a page (`build.sh` of the change falls-between-levels). With no drop no step, chance or branch is added: the old poses are to the bit.
+  `ragdoll.ts`, tuned on a page (`build.sh` of the change falls-between-levels). With no drop no step or chance is added.
   - It starts at the motion's frame that has them below, not with the last one, or the actor's walk after a shove would leave them
     hanging: the scene reads in the `play` how the turn ends (comingOf()) and lays that one body early. Until the closing patch has the same entry, the scene's own stands.
-  - Only the first `Fell` of a turn has a frame of its own. A second one's body, or any with motion off, starts as the turn's end comes.
+  - The time in the air is a frame of the motion too (`FALL_AIR` in `draw.py`, equal to AIR_S and not divided by the motion's speed: the body's clock isn't), so the flash comes as they land; a frame without
+    it follows, as the last one is held while a body moves. All who fall in a turn leave together. With motion off a body starts as the turn's end comes.
+  - One from lying tips up on the way (DROP's `pitch`), about the card's middle; one limp already goes on from the pose they lay in (`after`, its seed from its own `at`).
+  - Where a slab's edge hides them, they show through it as themselves (THROUGH in `levels.ts`), not as a silhouette.
   - While in the air they are drawn from the level they are at, a ghost if over the one shown, dead or alive; the blood's clock starts at the landing.
-  - A face-down one starts mirrored over its trunk, so a stance that isn't straight would jump: face() puts it back. Falls with
-    no drop do jump a little there, kept as they were. Turned far in the air its arms would reach into a wall, so way() keeps it off.
+  - A face-down one starts mirrored over its trunk, so a stance that isn't straight would jump: face() puts it back, as in every fall. Turned far in the air its arms would reach into a wall, so way() keeps it off.
 - **A dragged body has a solver of its own (map-3d-drag).** `drag.ts` is not `ragdoll.ts` made bigger: the fall lives in the
   picture's plane, and its results are pinned (a body never taken must lie as it always did); a hanging body needs depth. It
   starts from the fall's pose at rest. The feel was approved by eye on the change's prototype page, after many rounds: the numbers at the top of `drag.ts`, the

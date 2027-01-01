@@ -19,6 +19,7 @@ export const GHOST = 0.4; // a fighter's card on a level above the one shown: it
 export const SILHOUETTE = 0.35; // a hidden card's silhouette: its opacity
 export const FLOOR_DPR_STACKED = 2; // the floors' device pixels a CSS pixel on a map of ...
 export const STACKED = 3; // ... this many levels or more
+export const THROUGH = 0.75; // ... and a body's that fell from a level to another: its own picture's
 /** The slab's edge and the steps' sides as shapes of the face atlas: [height, inset, face, fg, bg]. */
 export const SLAB_SHAPE: Shape = [SLAB, 0, "plain", "#6d747c", "#3a4047"];
 export const STAIR_SHAPE: Shape = [STOREY, 0, "plain", "#7b7f86", "#43474e"];

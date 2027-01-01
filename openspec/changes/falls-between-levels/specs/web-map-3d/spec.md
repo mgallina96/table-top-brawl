@@ -7,7 +7,8 @@ height included: speeding up as it goes when neither cell is a stair (a fall), e
 fighter going to or coming from a level above the one shown SHALL turn into or out of a ghost at the level's height. A
 shot's effect SHALL carry `to_level`, the level it ends on when it isn't its own, and the shot SHALL fly straight between
 the two heights, drawn once and only when one of the two levels is drawn. One who
-falls between levels, ends the turn lying and whose portrait has parts SHALL fall limp instead (map-3d-ragdoll, "A fall between levels"), a ghost in the same way while above the level shown.
+falls between levels, ends the turn lying and whose portrait has parts SHALL fall limp instead (map-3d-ragdoll, "A fall between levels"), a ghost in the same way while above the level shown. Where a floor's edge or a
+standing cell hides part of such a body, in the air or at rest, that part SHALL show as its own picture at 0.75 opacity, not as a silhouette in their side's colour.
 
 #### Scenario: Off the mezzanine
 

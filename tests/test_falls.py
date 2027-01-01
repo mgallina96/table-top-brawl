@@ -477,6 +477,29 @@ def test_pushed_over_while_lying(tmp_path):
     assert (fell["side"], fell["stood"], fell["drop"], fell["at"]) == (1, False, [0, 0, 1], [6, 2])
 
 
+def test_pushed_over_while_limp(tmp_path):
+    """Scenario "Pushed over while limp": the knockdown is the new fall's `after`, and its entry the one sent before."""
+
+    def entry() -> tuple:
+        who = {B: SimpleNamespace(status=status(s, B))}
+        return LY.falls_of(who, who, {"jointed": {"parts": {"scale": 2}}}, {B: "jointed"})[B]
+
+    s = shaft(tmp_path)
+    now = status(s, B)
+    at = [int(v) for v in now["position"]]
+    was = {"side": 1, "force": "light", "stood": True, "push": [1, 0], "room": [3, 1, 0, 2], "share": 0.1}
+    changed(s, B, conditions={**now["conditions"], "prone": None}, fell={**was, "at": at})
+    before = entry()
+    fell = shoved(s)["fell"]
+    assert fell["after"] == {**was, "at": at} and (fell["stood"], fell["drop"]) == (False, [0, 0, 1])
+    after = entry()
+    assert after[6] == before and after[2] != before[2]
+    s.presenter.session.place(A, (5, 2))
+    killed(s, A, B)
+    dead = entry()  # killed there: the drop's fall before it, and the knockdown before that
+    assert dead[6] == after and dead[6][6] == before
+
+
 def test_killed_where_the_drop_left_them(tmp_path):
     """Scenario "Killed where the drop left them": the death has no `drop`, the fall before it in `after` has."""
     s = shaft(tmp_path)
@@ -488,7 +511,7 @@ def test_killed_where_the_drop_left_them(tmp_path):
     assert "drop" not in fell and (fell["after"]["stood"], fell["after"]["drop"]) == (True, first["drop"])
     who = {B: SimpleNamespace(status=status(s, B))}
     (entry,) = LY.falls_of(who, who, {"jointed": {"parts": {"scale": 2}}}, {B: "jointed"}).values()
-    assert len(entry) == 7 and entry[6][6:] == (None, [0, 0, 1])  # noqa: PLR2004
+    assert len(entry) == 7 and entry[6][6:] == (None, [0, 0, 1])  # noqa: PLR2004  an entry's items
 
 
 def test_a_drop_undone_and_replayed(tmp_path):
@@ -510,9 +533,9 @@ def test_moved_on_after_a_drop():
         who=B, frm=(2, 9), to=(3, 2), levels=2, damage=1, prone=True, check={}, edge="", level="", place=""
     )
     there = {"position": [3, 2]}
-    drop = FL._drop(fell, there, {"position": [1, 8]}, grid)  # noqa: SLF001
+    drop = FL._drop(fell, there, {"position": [1, 8]}, grid)  # noqa: SLF001  the record's own rule, with no fight
     assert drop == ([2, 1], [1, 0], [-1, -1, 2])
-    assert FL._drop(fell, {"position": [4, 2]}, None, grid) is None  # noqa: SLF001
+    assert FL._drop(fell, {"position": [4, 2]}, None, grid) is None  # noqa: SLF001  the record's own rule, with no fight
 
 
 def test_falls_with_a_drop():
@@ -524,7 +547,7 @@ def test_falls_with_a_drop():
         "here": SimpleNamespace(status={**dead, "fell": fell}),
     }
     got = LY.falls_of(who, who, {"jointed": {"parts": {"scale": 2}}}, dict.fromkeys(who, "jointed"))
-    assert got["down"][6:] == (None, [0, 0, 1]) and len(got["here"]) == 6  # noqa: PLR2004
+    assert got["down"][6:] == (None, [0, 0, 1]) and len(got["here"]) == 6  # noqa: PLR2004  an entry's items
 
 
 # ----------------------------------------------------------------------------- what a kill takes off (dismemberment)
