@@ -2,7 +2,7 @@
 
 `fight --tournament NAME|PATH` (and `--resume` on a tournament's folder, the start menu's New tournament) starts the
 tournament's state (`start_tournament()`, `resume_tournament()`) and runs `TournamentFlow`: the bracket, the match it
-hands over (the fight screen on the round's scenario with the two entrants' fighters in its slots, a `MatchFight`), then
+hands over (the fight screen on the round's scenario with its entrants' fighters in its slots, a `MatchFight`), then
 the bracket again. Auto-play's pause is one switch for the whole run: on at the start, carried from the bracket into
 each match and back. The web host runs the flow in one tab. The tournament's state is the engine's `TournamentState`
 (src/fights/engine/tournament.py), saved in its folder.
@@ -13,7 +13,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
@@ -21,6 +21,7 @@ from rich.text import Text
 
 from fights.engine import objectives as OB
 from fights.engine import resolve as R
+from fights.engine import schema as S
 from fights.engine import tournament as T
 from fights.engine.fightfiles import DELAY, SETTINGS, load_settings
 from fights.present import events as EV
@@ -83,6 +84,7 @@ HOW_WON = {  # how a match was won (the objective's type, or the referee), in th
     "reach": "got there",
     "take": "took the prize",
     "protect": "the other side lost its charge",
+    "finish": "made it",
     "tiebreak": "the referee's call",
     T.WALKOVER: "walkover",
 }
@@ -93,8 +95,8 @@ class Match:
     """The match a MatchFight plays.
 
     The tournament's state, the stage and match (from 0), its fighters (ids) in slot order (`names`) with their sides,
-    the two entrants with their fighters and their sides, and its extra turns per fighter (`high_risk`; 0: not a
-    high-risk match).
+    the entrants with their fighters and their sides, its extra turns per fighter (`high_risk`; 0: not a high-risk
+    match) and its `kind` (S.ROUND_TYPES: a duel, a free for all, a run, random teams).
     """
 
     state: T.TournamentState
@@ -106,11 +108,36 @@ class Match:
     fighters: dict[str, list[str]]
     entrant_sides: dict[str, str]
     high_risk: int = 0
+    kind: str = S.DUEL
+
+    @property
+    def placed(self) -> bool:
+        """Its entrants are placed by the order they fall (else one of two wins, or a runner has a time)."""
+        return self.kind in (S.FREE_FOR_ALL, S.RANDOM_TEAMS)
 
     def title(self) -> str:
-        """The stage and the match in words: "Semifinal · Match 1 of 2" ("Final · high risk · Match 1 of 1")."""
-        count = len(self.state.stages[self.stage]["matches"])
-        return f"{stage_title(self.state, self.stage)} · Match {self.index + 1} of {count}"
+        """The stage and the match in words: "Semifinal · Match 1 of 2" ("Final · high risk · Match 1 of 1").
+
+        A points format's round that is one match has no match number; a run is "Run 2 of 6".
+        """
+        title, count = stage_title(self.state, self.stage), len(self.state.stages[self.stage]["matches"])
+        if count == 1 and self.state.by_points:
+            return title
+        return f"{title} · {'Run' if self.kind == S.AGILITY else 'Match'} {self.index + 1} of {count}"
+
+    def line_up(self) -> str:
+        """Who is in it, for the intro: "A vs B", everyone of a free for all, drawn teams with their members."""
+        if self.kind == S.RANDOM_TEAMS:
+            names = {e: ", ".join(self.state.name_of(n) for n in ids) for e, ids in self.fighters.items()}
+            return " vs ".join(f"{e} ({names[e]})" for e in self.entrants)
+        return (", " if self.kind == S.FREE_FOR_ALL and not self.state.teams else " vs ").join(self.entrants)
+
+    def places_line(self, places: list[str]) -> str:
+        """A free for all's places with their points: "Places: 1. Wolf 3, 2. ..." (random teams: each member's)."""
+        points = self.state.place_points(self.stage, places)
+        each = " each" if self.kind == S.RANDOM_TEAMS else ""
+        said = ", ".join(f"{i}. {e} {points[e]}{each}" for i, e in enumerate(places, 1))
+        return f"Places and points: {said}."
 
 
 def stage_title(state: T.TournamentState, si: int) -> str:
@@ -126,10 +153,11 @@ class MatchFight(FightPresenter):
 
     The sub-title starts with the stage and the match; the outcome (or the referee's call when the match can't end,
     or reaches the tournament's round limit) is recorded in the tournament at once; Enter goes back to the bracket and
-    K is refused; an unattended match (auto-play not paused) goes back by itself (the context's timer `back`). Who
-    plays a participant stays free (A, the sides screen) and every change is saved in the tournament; their sides
-    are locked. It starts with auto-play paused when `paused` (the tournament's switch); `auto_paused` at its end is
-    the switch the bracket gets.
+    K is refused; a free for all's outcome also places its entrants (`places` in it, the order they fell), a lone
+    run has no winner but the runner's turns, and always a limit (T.RUN_LIMIT); an unattended match (auto-play not
+    paused) goes back by itself (the context's timer `back`). Who plays a participant stays free (A, the sides
+    screen) and every change is saved in the tournament; their sides are locked. It starts with auto-play paused
+    when `paused` (the tournament's switch); `auto_paused` at its end is the switch the bracket gets.
 
     A high-risk match plays its extra rounds after its outcome (not after a referee's call because nobody can act):
     `sc.aftermath` holds the fighters still to take their turn in the current one, in turn order; each turn taken or
@@ -150,6 +178,9 @@ class MatchFight(FightPresenter):
         self.match = match
         self.taken = False  # the player took a participant back from the AI during the match
         super().__init__(setup, size)
+        if match.placed and self.sc.fallen is None:
+            self.sc.fallen = []  # the order of falling is kept from here on (objectives.py)
+        self.lone_run = match.kind == S.AGILITY  # nobody to fight, and its limit ends it: the AI plays it through
         self.auto_paused = paused
         if paused and self.auto:
             self.pending_log.append(PAUSED_NOTE)
@@ -157,7 +188,7 @@ class MatchFight(FightPresenter):
     def undo_refusal(self) -> str | None:
         """A recorded match can't be taken back (the tournament's later matches may already carry its result)."""
         m = self.match
-        if m.state.match(m.stage, m.index)["winner"] is not None:
+        if T.decided(m.state.match(m.stage, m.index)):
             return "The match is recorded: it can't be taken back"
         return None
 
@@ -187,7 +218,7 @@ class MatchFight(FightPresenter):
             return True
         if self.over or self.sc.outcome:
             return False
-        limit = self.match.state.record.get("round_limit")
+        limit = self.match.state.record.get("round_limit") or (T.RUN_LIMIT if self.match.kind == S.AGILITY else None)
         if round_started and limit and self.round_no > limit:
             self.referee(next_up=next_up)
             return True
@@ -208,13 +239,31 @@ class MatchFight(FightPresenter):
     def referee(self, *, next_up: bool = True, extra: bool = True) -> None:
         """The tiebreak decides the match: the larger mean share of max HP left per side, then the tournament's coin.
 
+        A free for all: whoever its places put first. A run: it ends there, not finished.
         `extra`: a high-risk match still plays its extra round (False: nobody can act, the match ends at once).
         """
         m = self.match
+        if m.kind == S.AGILITY:
+            self.finish_scenario(T.run_over_outcome(m.entrant_sides[m.entrants[0]]), next_up=next_up)
+            return
+        if m.placed:
+            places = self.places()
+            outcome = T.referee_outcome(m.entrant_sides[places[0]]) | {"places": places}
+            self.finish_scenario(outcome, next_up=next_up, extra=extra)
+            return
         a, b = ([self.participant(n) for n in m.fighters[e]] for e in m.entrants)
         w = T.tiebreak(a, b, m.state.rng())
         outcome = T.referee_outcome(m.entrant_sides[m.entrants[0 if w is a else 1]])
         self.finish_scenario(outcome, next_up=next_up, extra=extra)
+
+    def places(self) -> list[str]:
+        """A free for all's entrants as they are placed now, the first placed first (T.fall_places())."""
+        m = self.match
+        self.sc.note_fallen(self.chars, self.sides, self.turn_no)
+        groups = {e: [self.participant(n) for n in m.fighters[e]] for e in m.entrants}
+        places = T.fall_places(self.sc.fallen or [], groups, m.state.rng())
+        m.state.save()  # the coin is spent, whatever becomes of this run of the program
+        return places
 
     def finish_scenario(  # type: ignore[override]  # `extra`: the match's own keyword
         self, outcome: dict, *, next_up: bool = True, again: bool = False, hint: str | None = None, extra: bool = True
@@ -222,12 +271,21 @@ class MatchFight(FightPresenter):
         """The outcome: logged as for a scenario, recorded in the tournament, and back by itself when unattended.
 
         A high-risk match (`extra`: unless the referee called it because nobody can act) plays its extra round first.
+        A free for all's places are those at its outcome, kept in it and logged, whatever the extra turns do.
         """
+        if self.match.placed and "places" not in outcome:
+            outcome = outcome | {"places": self.places()}
         if self.match.high_risk and extra and self.sc.aftermath is None:
             self.start_aftermath(outcome, next_up=next_up, again=again)
             return
         super().finish_scenario(outcome, next_up=next_up, again=again, hint=hint)
+        self.log_places(outcome)
         self.record_match()
+
+    def log_places(self, outcome: dict) -> None:
+        """A free for all's places and points, after its outcome."""
+        if self.match.placed:
+            self.log_line(self.match.places_line(outcome["places"]), "bold green")
 
     # ------------------------------------------------------------------ a high-risk match's extra round
     def start_aftermath(self, outcome: dict, *, next_up: bool, again: bool) -> None:
@@ -235,6 +293,7 @@ class MatchFight(FightPresenter):
         FightPresenter.finish_scenario(
             self, outcome, next_up=next_up, again=again, hint=aftermath_start(self.match.high_risk)
         )
+        self.log_places(outcome)
         start = self.turn + (1 if self.next_up else 0)
         self.sc.aftermath = [self.order[(start + k) % len(self.order)] for k in range(len(self.order))]
         self.sc.aftermath_cycle = list(self.sc.aftermath)
@@ -314,11 +373,17 @@ class MatchFight(FightPresenter):
     def record_match(self) -> None:
         """The match's result in the tournament (once), then back to the bracket by itself when unattended."""
         m = self.match
-        if m.state.match(m.stage, m.index)["winner"] is None:
+        if not T.decided(m.state.match(m.stage, m.index)):
             outcome = self.sc.outcome
-            winner = T.winner_of(outcome, m.entrant_sides) or m.entrants[0]
             statuses = {n: R.st(self.participant(n)) for n in m.names}
-            m.state.record_result(m.stage, m.index, winner, outcome, statuses)
+            if m.placed:
+                m.state.record_places(m.stage, m.index, outcome["places"], outcome, statuses)
+            elif m.kind == S.AGILITY:
+                turns = next((f["round"] for f in self.sc.finished if f["id"] in m.names), None)
+                m.state.record_run(m.stage, m.index, turns, outcome, statuses)
+            else:
+                winner = T.winner_of(outcome, m.entrant_sides) or m.entrants[0]
+                m.state.record_result(m.stage, m.index, winner, outcome, statuses)
         self.arm_return()
 
     def arm_return(self) -> None:
@@ -391,13 +456,19 @@ def fighter_hp(state: T.TournamentState, fid: str) -> tuple[int, int]:
 
 
 def match_lines(state: T.TournamentState, si: int, mi: int, *, next_up: bool) -> Text:
-    """A match in the bracket: the two entrants (the winner marked), how it was won; the next match highlighted."""
+    """A match in the bracket: the two entrants (the winner marked), how it was won; the next match highlighted.
+
+    In a points format's round once it is over, the winner's points too.
+    """
     m = state.match(si, mi)
+    points = state.stages[si].get("points") or {}
     text = Text()
     for name in m["slots"]:
         won = m["winner"] == name
-        style = "reverse bold" if next_up else ("bold green" if won else ("dim" if m["winner"] else ""))
+        style = "reverse bold" if next_up else ("bold green" if won else ("dim" if T.decided(m) else ""))
         text.append(("✓ " if won else "  ") + name, style)
+        if won and name in points:
+            text.append(f"  {points_words(points[name])}", "bold")
         text.append("\n")
     if m["winner"]:
         text.append("  " + HOW_WON.get(m["how"], str(m["how"])), "dim italic")
@@ -410,11 +481,100 @@ def bracket_text(state: T.TournamentState, si: int) -> Text:
     """Stage `si` as a column: its name, then each match (and a matchday's bye)."""
     nxt = state.next_match()
     text = Text(stage_title(state, si), style="bold underline")
+    if state.stage_kind(si) == T.ROUND:
+        return round_text(state, si, text)
     for mi in range(len(state.stages[si]["matches"])):
         text.append("\n\n")
         text.append_text(match_lines(state, si, mi, next_up=nxt == (si, mi)))
     if bye := state.stages[si].get("bye"):
         text.append(f"\n\n  bye: {bye}", "dim italic")
+    return text
+
+
+def points_words(n: int) -> str:
+    """Points in words: "1 pt", "13 pts"."""
+    return f"{n} pt" if n == 1 else f"{n} pts"
+
+
+def round_text(state: T.TournamentState, si: int, text: Text) -> Text:
+    """Round `si` of a points format under its title `text`: its scenario, then who is in it or how it went."""
+    if si >= len(state.stages):
+        text.append(f"\n\n  {scenario_name(state, si)}", "dim italic")
+        return text
+    stage, kind, nxt = state.stages[si], state.round_type(si), state.next_match()
+    text.append(f"\n\n  {stage['scenario']['name']}", "dim italic")
+    if stage.get("skipped"):
+        text.append("\n\n  skipped: fewer than two can still fight", "dim italic")
+    elif kind == S.DUEL:
+        for mi in range(len(stage["matches"])):
+            text.append("\n\n")
+            text.append_text(match_lines(state, si, mi, next_up=nxt == (si, mi)))
+        if stage["bye"]:
+            text.append(f"\n\n  bye: {stage['bye']}", "dim italic")
+    elif kind == S.AGILITY:
+        text.append("\n\n")
+        text.append_text(run_lines(state, si))
+    else:
+        text.append("\n\n")
+        text.append_text(crowd_lines(state, si, next_up=nxt == (si, 0)))
+    return text
+
+
+def scenario_name(state: T.TournamentState, si: int) -> str:
+    """The name of round `si`'s scenario, not drawn yet (its file's stem when it can't be read)."""
+    path = Path(state.record["rounds"][si])
+    try:
+        return str(json.loads(path.read_text(encoding="utf-8"))["name"])
+    except OSError, ValueError, KeyError:
+        return path.stem
+
+
+def run_lines(state: T.TournamentState, si: int) -> Text:
+    """An agility round's runners: in the order they run, the next one marked; once over, in order of place."""
+    stage, nxt = state.stages[si], state.next_match()
+    points, runs = stage.get("points"), list(enumerate(stage["matches"]))
+    if points is not None:
+        runs.sort(key=lambda r: (r[1]["turns"] is None, r[1]["turns"] or 0))
+    text = Text()
+    for k, (mi, m) in enumerate(runs):
+        name = m["slots"][0]
+        text.append("\n" if k else "")
+        if not T.decided(m):
+            up = nxt == (si, mi)
+            text.append(f"  {name}", "reverse bold" if up else "")
+            text.append("  next" if up else "", "bold")
+            continue
+        turns = m["turns"]
+        said = "didn't finish" if turns is None else f"{turns} turn{'' if turns == 1 else 's'}"
+        first = points is not None and name in stage["first"]
+        text.append(("✓ " if first else "  ") + name, "bold green" if first else "")
+        text.append(f"  {said}", "dim italic")
+        if points is not None:
+            text.append(f"  {points_words(points[name])}", "bold")
+    return text
+
+
+def crowd_lines(state: T.TournamentState, si: int, *, next_up: bool) -> Text:
+    """A free for all's entrants, or its random teams with their members: to play, or in order of place with points."""
+    m = state.match(si, 0)
+    drawn = state.match_type(si) == S.RANDOM_TEAMS
+    places = [e for level in m.get("places") or [] for e in level]
+    points = state.place_points(si, places) if places else {}
+    text = Text()
+    for i, e in enumerate(places or m["slots"], 1):
+        text.append("\n" if i > 1 else "")
+        first = bool(places) and i == 1
+        text.append(
+            (f"{i:>2}. " if places else "  ") + e, "bold green" if first else ("reverse bold" if next_up else "")
+        )
+        if places:
+            text.append(f"  {points_words(points[e])}{' each' if drawn else ''}", "bold")
+        for n in state.members(e, si) if drawn else ():
+            text.append(f"\n      {state.name_of(n)}", "" if next_up else "dim")
+    if places:
+        text.append("\n  " + HOW_WON.get(m["how"], str(m["how"])), "dim italic")
+    elif next_up:
+        text.append("\n  next", "bold")
     return text
 
 
@@ -433,6 +593,24 @@ def table_text(state: T.TournamentState) -> Text:
         text.append(f"{r['points']:>3}", "bold")
         if rank == cut and rank < len(rows):
             text.append("\n" + "─" * (width + 17), "dim")
+    return text
+
+
+def points_text(state: T.TournamentState) -> Text:
+    """A points format's table: rank, entrant, the points of each round over, the total ("-": a round skipped)."""
+    rows = state.points_table()
+    width = min(max(len(r["entrant"]) for r in rows), TABLE_NAME)
+    cells = [["-" if p is None else str(p) for p in r["rounds"]] for r in rows]
+    heads = [f"R{i}" for i in range(1, len(cells[0]) + 1)]
+    wide = [max(len(x) for x in column) for column in zip(heads, *cells, strict=True)]
+    total = max(len("Pts"), *(len(str(r["points"])) for r in rows))
+    text = Text("Table", style="bold underline")
+    head = "".join(f" {h:>{w}}" for h, w in zip(heads, wide, strict=True))
+    text.append(f"\n\n{'':>2}  {'':<{width}} {head} {'Pts':>{total}}", "dim")
+    for rank, (r, mine) in enumerate(zip(rows, cells, strict=True), 1):
+        got = "".join(f" {x:>{w}}" for x, w in zip(mine, wide, strict=True))
+        text.append(f"\n{rank:>2}. {r['entrant'][:width]:<{width}} {got} ")
+        text.append(f"{r['points']:>{total}}", "bold")
     return text
 
 
@@ -466,9 +644,11 @@ def stage_columns(state: T.TournamentState, day: int | None = None) -> list[Text
     """The bracket's columns: a knockout's (or a playoff's) stages, those to draw.
 
     A round robin shows one matchday: `day` (from 0: played with its results, or still to come with its pairs), the
-    current one when None.
+    current one when None; a points format one round likewise.
     """
     drawn = range(len(state.stages))
+    if state.by_points:
+        return [bracket_text(state, len(state.stages) - 1 if day is None else day)]
     if not state.round_robin:
         return [bracket_text(state, i) for i in drawn] + [
             later_text(state, i) for i in range(len(state.stages), state.stage_count())
@@ -498,18 +678,20 @@ def person_line(state: T.TournamentState, fid: str) -> Text:
 # ---------------------------------------------------------------------------- the bracket
 
 PEOPLE = "people"
-DAY_KEYS = ("left", "right")  # a round robin's matchdays: listed only on a round robin's bracket
+DAY_KEYS = ("left", "right")  # a round robin's matchdays, a points format's rounds: listed only on their brackets
+ROUND_KEYS = {"left": "Round before", "right": "Round after"}  # what they say on a points format's
 
 
 class Bracket(Presenter):
     """The bracket screen: each stage so far as a column, the next match highlighted, the fighters still in.
 
     A round robin shows its table beside one matchday (the current one; left and right go to the ones before and
-    after), then its playoff's columns. Enter plays the next match, `a` hands the selected fighter to the AI or takes
-    them back, `A` does it for everyone, `p` pauses auto-play or resumes it, `ctrl+q` quits (the state is saved). Unless
-    auto-play is paused (`paused`, the tournament's switch, which the next match gets), a next match with all its
-    fighters on the AI starts by itself at the end of a `countdown` shown under the bracket (the context's timers
-    `start` and `tick`); any other key but Enter and `p` pauses it. It exits with "play", or None when quit.
+    after), then its playoff's columns; a points format its points table beside one round, likewise. Enter plays the
+    next match, `a` hands the selected fighter to the AI or takes them back, `A` does it for everyone, `p` pauses
+    auto-play or resumes it, `ctrl+q` quits (the state is saved). Unless auto-play is paused (`paused`, the
+    tournament's switch, which the next match gets), a next match with all its fighters on the AI starts by itself
+    at the end of a `countdown` shown under the bracket (the context's timers `start` and `tick`); any other key but
+    Enter and `p` pauses it. It exits with "play", or None when quit.
     """
 
     HELP_GROUP = "Bracket"
@@ -535,8 +717,13 @@ class Bracket(Presenter):
         self.armed = False  # the automatic start is pending (its timer `start`)
         self.left = 0.0  # the countdown's seconds left (one less at each `tick`)
         self.day: int | None = None  # the round robin's matchday shown (from 0), None: the current one
-        if not state.round_robin:  # left and right only for a round robin (check_action() hides them)
+        self.tabled = state.round_robin or state.by_points  # a table beside one matchday or round
+        if not self.tabled:  # left and right only for those (check_action() hides them)
             self.BINDINGS = [b for b in type(self).BINDINGS if b.key not in DAY_KEYS]
+        elif state.by_points:
+            self.BINDINGS = [
+                replace(b, description=ROUND_KEYS[b.key]) if b.key in ROUND_KEYS else b for b in type(self).BINDINGS
+            ]
         self.highlighted[PEOPLE] = 0 if state.fighters_in() else None
         self.focused = PEOPLE
 
@@ -552,8 +739,7 @@ class Bracket(Presenter):
         if self.state.winner:
             return f"{self.state.winner} wins the tournament"
         if nxt:
-            a, b = self.state.match(*nxt)["slots"]
-            return f"Next: {a} vs {b}  ({self.state.stage_label(nxt[0])})"
+            return f"Next: {self.state.match_words(*nxt)}  ({self.state.stage_label(nxt[0])})"
         return ""
 
     def mounted(self) -> None:
@@ -562,12 +748,12 @@ class Bracket(Presenter):
 
     # ------------------------------------------------------------------ the view
     def view(self) -> K.Root:
-        """The header, the table (a round robin's) and the stages beside the fighters, the message line, the footer."""
+        """The header, the table (when there is one) and the stages beside the fighters, the message, the footer."""
         state = self.state
         table = K.Static(
-            table_text(state) if state.round_robin else "",
+            points_text(state) if state.by_points else table_text(state) if state.round_robin else "",
             id="table",
-            style={"width": "auto", "margin": "0 4 0 0"} | ({} if state.round_robin else {"display": "none"}),
+            style={"width": "auto", "margin": "0 4 0 0"} | ({} if self.tabled else {"display": "none"}),
         )
         columns = [
             K.Static(
@@ -622,7 +808,7 @@ class Bracket(Presenter):
         nxt = self.state.next_match()
         if nxt is None:
             return False
-        names = [n for e in self.state.match(*nxt)["slots"] for n in self.state.fielded(e)]
+        names = [n for e in self.state.match(*nxt)["slots"] for n in self.state.fielded(e, nxt[0])]
         return all(self.state.control.get(n) == T.AI for n in names)
 
     def disarm(self) -> None:
@@ -671,11 +857,11 @@ class Bracket(Presenter):
 
     # ------------------------------------------------------------------ actions
     def action_day(self, step: int) -> None:
-        """Left / right: the round robin's matchday before or after the one shown (results, or pairs to come)."""
-        if not self.state.round_robin:
+        """Left / right: the matchday (or a points format's round) before or after the one shown, played or to come."""
+        if not self.tabled:
             return
         last = len(self.state.record["rounds"]) - 1
-        current = len(matchdays(self.state)) - 1
+        current = len(self.state.stages if self.state.by_points else matchdays(self.state)) - 1
         day = min(max((current if self.day is None else self.day) + step, 0), last)
         self.day = None if day == current else day
 
@@ -758,9 +944,18 @@ def match_setup(state: T.TournamentState, si: int, mi: int, args: argparse.Names
         m["session"], sc, m["files"], m["folder"], grid, env=args.env
     )
     match = Match(
-        state, si, mi, m["names"], m["sides"], m["entrants"], m["fighters"], m["entrant_sides"], m["high_risk"]
+        state,
+        si,
+        mi,
+        m["names"],
+        m["sides"],
+        m["entrants"],
+        m["fighters"],
+        m["entrant_sides"],
+        m["high_risk"],
+        state.match_type(si),
     )
-    head = [f"{state.record['name']}: {match.title()}: {' vs '.join(m['entrants'])}"]
+    head = [f"{state.record['name']}: {match.title()}: {match.line_up()}"]
     intro = [*head, *([high_risk_intro(m["high_risk"])] if m["high_risk"] else []), *intro]
     setup = FS.FightSetup(
         chars=chars,
@@ -790,10 +985,21 @@ def saved_match(state: T.TournamentState, si: int, mi: int) -> Match:
     """Match (si, mi) as open_match() recorded it (a state saved before teams: its two participants in slot order)."""
     m = state.match(si, mi)
     entrant_sides = state.entrant_sides(si, mi)
-    fighters = m.get("fighters") or {e: state.members(e) for e in m["slots"]}
+    fighters = m.get("fighters") or {e: state.members(e, si) for e in m["slots"]}
     sides = m.get("sides") or {n: entrant_sides[e] for e, names in fighters.items() for n in names}
     names = list(sides)
-    return Match(state, si, mi, names, sides, list(m["slots"]), fighters, entrant_sides, state.stage_high_risk(si))
+    return Match(
+        state,
+        si,
+        mi,
+        names,
+        sides,
+        list(m["slots"]),
+        fighters,
+        entrant_sides,
+        state.stage_high_risk(si),
+        state.match_type(si),
+    )
 
 
 def resumed_match_setup(
@@ -835,7 +1041,7 @@ def unfinished(state: T.TournamentState) -> tuple[int, int] | None:
     if state.current is None:
         return None
     si, mi = state.current
-    if state.match(si, mi)["winner"] is None and (state.match_folder(si, mi) / SETTINGS).exists():
+    if not T.decided(state.match(si, mi)) and (state.match_folder(si, mi) / SETTINGS).exists():
         return si, mi
     return None
 

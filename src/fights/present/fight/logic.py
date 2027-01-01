@@ -191,6 +191,7 @@ class FightLogic:
         self.auto_streak = (
             0  # auto turns played in a row with no user turn in between (pauses after AUTO_ROUNDS rounds)
         )
+        self.lone_run = False  # one runner alone against the clock (a tournament's run): auto-play has no stop
         self.thinking = False  # a worker thread is computing the AI's pick (the sheets must stay as they are)
         self.think_again = False  # a pick was asked for meanwhile: start it when the thread is done
         self.think_then = "schedule"  # what to do when the pick lands: "schedule" (play after the delay) or "play"
@@ -1004,7 +1005,9 @@ class FightLogic:
             self.bring_wave(i)
         if self.sc.done:
             return False
-        outcome = OB.check_outcome(self.objectives, self.chars, self.grid, self.sides, self.sc, ended_turn=ended_turn)
+        outcome = OB.check_outcome(
+            self.objectives, self.chars, self.grid, self.sides, self.sc, ended_turn=ended_turn, turn=self.turn_no
+        )
         if outcome is None:
             return False
         self.finish_scenario(outcome, next_up=next_up)

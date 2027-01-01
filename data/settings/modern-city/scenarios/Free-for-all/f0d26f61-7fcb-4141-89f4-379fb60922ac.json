@@ -1,0 +1,199 @@
+{
+  "name": "Park Square Free-for-All",
+  "_note": "Free-for-all tournament round: twelve slots, a side each, on the cells of Park Square Free-for-All (women). Fewer entrants take as many sides, drawn at random.",
+  "briefing": "A square of grass round the old fountain, a pond on either side, gates north and south. Everyone for themselves, spread over the lawns: whoever is still standing by the fountain wins.",
+  "map": "47e4da4d-4d47-40d5-a71f-02af83c1e383.json",
+  "tags": [],
+  "fighters": [],
+  "objects": [
+    {
+      "name": "small stone",
+      "at": [
+        4,
+        1
+      ]
+    },
+    {
+      "name": "small stone",
+      "at": [
+        20,
+        1
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        8,
+        9
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        16,
+        9
+      ]
+    }
+  ],
+  "slots": [
+    {
+      "label": "Red",
+      "side": "red",
+      "at": [
+        12,
+        5
+      ]
+    },
+    {
+      "label": "Blue",
+      "side": "blue",
+      "at": [
+        23,
+        10
+      ]
+    },
+    {
+      "label": "Green",
+      "side": "green",
+      "at": [
+        23,
+        3
+      ]
+    },
+    {
+      "label": "Yellow",
+      "side": "yellow",
+      "at": [
+        6,
+        7
+      ]
+    },
+    {
+      "label": "White",
+      "side": "white",
+      "at": [
+        1,
+        10
+      ]
+    },
+    {
+      "label": "Black",
+      "side": "black",
+      "at": [
+        8,
+        1
+      ]
+    },
+    {
+      "label": "Orange",
+      "side": "orange",
+      "at": [
+        12,
+        9
+      ]
+    },
+    {
+      "label": "Purple",
+      "side": "purple",
+      "at": [
+        18,
+        7
+      ]
+    },
+    {
+      "label": "Pink",
+      "side": "pink",
+      "at": [
+        7,
+        13
+      ]
+    },
+    {
+      "label": "Brown",
+      "side": "brown",
+      "at": [
+        17,
+        13
+      ]
+    },
+    {
+      "label": "Grey",
+      "side": "grey",
+      "at": [
+        1,
+        3
+      ]
+    },
+    {
+      "label": "Teal",
+      "side": "teal",
+      "at": [
+        16,
+        1
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "type": "last_side",
+      "side": "red",
+      "text": "the square is theirs alone"
+    },
+    {
+      "type": "last_side",
+      "side": "blue",
+      "text": "the square is theirs alone"
+    },
+    {
+      "type": "last_side",
+      "side": "green",
+      "text": "the square is theirs alone"
+    },
+    {
+      "type": "last_side",
+      "side": "yellow",
+      "text": "the square is theirs alone"
+    },
+    {
+      "type": "last_side",
+      "side": "white",
+      "text": "the square is theirs alone"
+    },
+    {
+      "type": "last_side",
+      "side": "black",
+      "text": "the square is theirs alone"
+    },
+    {
+      "type": "last_side",
+      "side": "orange",
+      "text": "the square is theirs alone"
+    },
+    {
+      "type": "last_side",
+      "side": "purple",
+      "text": "the square is theirs alone"
+    },
+    {
+      "type": "last_side",
+      "side": "pink",
+      "text": "the square is theirs alone"
+    },
+    {
+      "type": "last_side",
+      "side": "brown",
+      "text": "the square is theirs alone"
+    },
+    {
+      "type": "last_side",
+      "side": "grey",
+      "text": "the square is theirs alone"
+    },
+    {
+      "type": "last_side",
+      "side": "teal",
+      "text": "the square is theirs alone"
+    }
+  ],
+  "waves": []
+}

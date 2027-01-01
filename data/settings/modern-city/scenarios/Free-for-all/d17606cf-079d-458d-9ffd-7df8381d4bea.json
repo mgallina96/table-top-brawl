@@ -1,0 +1,127 @@
+{
+  "name": "Park Square Crews Free-for-All",
+  "_note": "Team free-for-all round (up to four crews of two): a corner of the square each, mirrored both ways.",
+  "briefing": "Four gates' worth of bad blood in one square. A crew in every corner, the fountain in the middle, a pond on either side: the last crew with anyone on their feet keeps the park.",
+  "map": "47e4da4d-4d47-40d5-a71f-02af83c1e383.json",
+  "tags": [],
+  "fighters": [],
+  "objects": [
+    {
+      "name": "small stone",
+      "at": [
+        4,
+        1
+      ]
+    },
+    {
+      "name": "small stone",
+      "at": [
+        20,
+        1
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        8,
+        9
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        16,
+        9
+      ]
+    }
+  ],
+  "slots": [
+    {
+      "label": "Red 1",
+      "side": "red",
+      "at": [
+        1,
+        1
+      ]
+    },
+    {
+      "label": "Red 2",
+      "side": "red",
+      "at": [
+        2,
+        2
+      ]
+    },
+    {
+      "label": "Blue 1",
+      "side": "blue",
+      "at": [
+        23,
+        1
+      ]
+    },
+    {
+      "label": "Blue 2",
+      "side": "blue",
+      "at": [
+        22,
+        2
+      ]
+    },
+    {
+      "label": "Green 1",
+      "side": "green",
+      "at": [
+        1,
+        13
+      ]
+    },
+    {
+      "label": "Green 2",
+      "side": "green",
+      "at": [
+        2,
+        12
+      ]
+    },
+    {
+      "label": "Yellow 1",
+      "side": "yellow",
+      "at": [
+        23,
+        13
+      ]
+    },
+    {
+      "label": "Yellow 2",
+      "side": "yellow",
+      "at": [
+        22,
+        12
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "type": "last_side",
+      "side": "red",
+      "text": "the park is theirs"
+    },
+    {
+      "type": "last_side",
+      "side": "blue",
+      "text": "the park is theirs"
+    },
+    {
+      "type": "last_side",
+      "side": "green",
+      "text": "the park is theirs"
+    },
+    {
+      "type": "last_side",
+      "side": "yellow",
+      "text": "the park is theirs"
+    }
+  ],
+  "waves": []
+}

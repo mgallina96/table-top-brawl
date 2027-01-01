@@ -1,0 +1,41 @@
+{
+  "name": "Last One Standing",
+  "_note": "Six of the roster, everyone against everyone, on four maps: the later you fall, the more points you take. The last round is high risk.",
+  "format": "free_for_all",
+  "round_limit": 30,
+  "participants": [
+    {
+      "sheet": "fighters/9219d8d8-fefe-4ba6-918c-552076a0f531.json",
+      "auto": true
+    },
+    {
+      "sheet": "fighters/5ec37bd0-86c2-4c58-907d-1ff5b8d371c9.json",
+      "auto": true
+    },
+    {
+      "sheet": "fighters/ed7f9d9d-c80e-4223-a27f-7480dcbd59aa.json",
+      "auto": true
+    },
+    {
+      "sheet": "fighters/58d3baa6-91c4-4162-8923-774e5c0d4113.json",
+      "auto": true
+    },
+    {
+      "sheet": "fighters/17837161-d952-4768-9b5d-b8d16307dccf.json",
+      "auto": true
+    },
+    {
+      "sheet": "fighters/7afac5d7-4a9d-4863-b8dc-6a780d593609.json",
+      "auto": true
+    }
+  ],
+  "rounds": [
+    "f0d26f61-7fcb-4141-89f4-379fb60922ac",
+    "93bf8c74-8fe0-44ad-9948-8b435a0f0d89",
+    "3289deff-53d5-49d3-b168-1e8803e89236",
+    {
+      "scenario": "03e2e024-aba2-4bc6-84f2-760412ae9694",
+      "high_risk": 1
+    }
+  ]
+}

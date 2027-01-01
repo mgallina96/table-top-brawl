@@ -26,6 +26,7 @@ import importlib.util
 import json
 import re
 import sys
+from collections import Counter
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -1074,22 +1075,24 @@ def scenario_tournament_problems(
     sheet_for: Callable[[Path], dict | None] | None = None,
     sheet_bases: Iterable[Path | str | None] | None = None,
     team_size: int = 1,
+    kind: str = S.DUEL,
+    sides: int = 2,
     sheet_root: Path | str | None = None,
 ) -> list[str]:
-    """Why a scenario can't be a tournament round (empty: it can), the first reason first.
+    """Why a scenario can't be a tournament round of type `kind` (empty: it can), the first reason first.
 
-    Its lint errors (`lint_errors`, else lint_scenario(data, path)), then: slots on exactly two different sides,
-    `team_size` on each (slots_problem()); every objective (or default last_side one) for one of those sides; each
-    side able to win (an objective of its own, or a `protect` of the other side); every preset and wave fighter on
-    one of the two sides, or fixed.
+    Its lint errors (`lint_errors`, else lint_scenario(data, path)), then, for a duel: slots on exactly two different
+    sides, `team_size` on each (slots_problem()); every objective (or default last_side one) for one of those sides;
+    each side able to win (an objective of its own, or a `protect` of the other side); every preset and wave fighter on
+    one of the two sides, or fixed. A free for all or random teams: _crowd_problems() for `sides` sides of `team_size`;
+    an agility round: _course_problems().
     """
     errors = lint_scenario(data, path, warn=False)[0] if lint_errors is None else lint_errors
     if errors:
         return list(errors)
-    sides = [s.get("side") for s in data.get("slots", [])]
-    if why := slots_problem(sides, team_size):
+    slot_sides = [s.get("side") for s in data.get("slots", [])]
+    if kind == S.DUEL and (why := slots_problem(slot_sides, team_size)):
         return [why]
-    out = []
     creatures = R.common_creatures() if creatures is None else creatures
     by_id = {t.get("id"): t for t in creatures if isinstance(t, dict)}
     folder = Path(path).resolve().parent if path is not None else None
@@ -1098,14 +1101,62 @@ def scenario_tournament_problems(
     entries = [("preset", f) for f in data.get("fighters", [])]
     entries += [(f"wave {i}:", f) for i, w in enumerate(data.get("waves", []), 1) for f in w["fighters"]]
     spawned: dict[str, int] = {}
-    for kind, f in entries:
+    others: list[tuple[str, str | None]] = []  # the presets and wave fighters who aren't fixed: (who, side)
+    for what, f in entries:
         label, is_fixed, side = _entry_side(
             f, by_id, spawned, lambda raw: _found(raw, folder, bases, sheet_for, sheet_root or R.FIGHTERS_PATH)
         )
-        if is_fixed or side in sides:
-            continue
-        out.append(f"{kind} {label!r} is " + (f"on side {side!r}" if side else "on their own"))
-    return out + _objective_side_problems(data, set(sides))
+        if not is_fixed:
+            others.append((f"{what} {label!r}", side))
+    if kind in (S.FREE_FOR_ALL, S.RANDOM_TEAMS):
+        return _crowd_problems(data, slot_sides, others, team_size, sides)
+    if kind == S.AGILITY:
+        return _course_problems(data, slot_sides, others)
+    out = [f"{who} is {_on_side(side)}" for who, side in others if side not in slot_sides]
+    return out + _objective_side_problems(data, set(slot_sides))
+
+
+def _on_side(side: str | None) -> str:
+    return f"on side {side!r}" if side else "on their own"
+
+
+def _crowd_problems(
+    data: dict, slot_sides: list[str | None], others: list[tuple[str, str | None]], team_size: int, sides: int
+) -> list[str]:
+    """Why a scenario can't be a free for all of `sides` entrants (or random teams) of `team_size`, the first first.
+
+    At least `sides` slot sides, each with at least `team_size` slots; no objective but a `last_side` for each slot side
+    (or none at all); nobody else who isn't fixed.
+    """
+    counts = Counter(s for s in slot_sides if s)
+    if len(counts) < sides:
+        return [f"needs slots on at least {sides} sides"]
+    if None in slot_sides:
+        return ["needs a side for every slot"]
+    if min(counts.values()) < team_size:
+        return [f"needs at least {team_size} slots on each side"]
+    out = [f"{who} isn't fixed: only the entrants fight in a free for all" for who, _side in others]
+    objectives = data.get("objectives") or []
+    out += [
+        f"objective {i}: a free for all has last_side objectives only, one for each slot side"
+        for i, o in enumerate(objectives, 1)
+        if o.get("type") != "last_side" or o.get("side") not in counts
+    ]
+    if objectives and not out:
+        mine = {o["side"] for o in objectives}
+        out += [f"side {s!r} can never win" for s in counts if s not in mine]
+    return out
+
+
+def _course_problems(data: dict, slot_sides: list[str | None], others: list[tuple[str, str | None]]) -> list[str]:
+    """Why a scenario can't be an agility round: a slot, a `finish` its runner races in, and no other runner of it."""
+    if not slot_sides:
+        return ["needs a slot for the runner"]
+    runner = slot_sides[0]
+    finish = [o for o in data.get("objectives") or [] if o.get("type") == "finish" and OB.runner_of(o, runner)]
+    if not finish:
+        return ["needs a finish objective"]
+    return [f"{who} would be a runner too" for who, side in others if any(OB.runner_of(o, side) for o in finish)]
 
 
 def _objective_side_problems(data: dict, sides: set[str]) -> list[str]:
@@ -1143,7 +1194,7 @@ def tournament_errors(
     sheet_for: Callable[[Path], dict | None] | None = None,
     creatures: Iterable[object] | None = None,
     scenarios: str | Path | None = None,
-    problems: Callable[[str, int], list[str]] | None = None,
+    problems: Callable[[str, int, str, int], list[str]] | None = None,
     sheet_bases: Iterable[Path | str | None] | None = None,
     sheet_root: Path | str | None = None,
 ) -> list[str]:
@@ -1152,7 +1203,7 @@ def tournament_errors(
     The schema's messages; a participant's or team member's sheet not found or refused (resolved like a scenario
     preset's, from the tournament's folder), an unknown creature; a team named like a fighter; a round's or playoff
     round's scenario not found (R.find_scenario() in `scenarios`, default R.SCENARIOS_PATH) or not eligible
-    (`problems(scenario path, team size)`, default scenario_file_problems(): its first problem).
+    (`problems(scenario path, team size, round type, sides)`, default scenario_file_problems(): its first problem).
     """
     errors = S.tournament_errors(data)
     if errors:
@@ -1177,15 +1228,16 @@ def tournament_errors(
                 errors += _entrant_errors(p, f"teams {i}: members {j}", hooks, names)
         fighters = set(numbered(names))
         errors += [f"teams: {t['name']!r} is also a fighter's name" for t in data["teams"] if t["name"] in fighters]
-    team_size = len(data["teams"][0]["members"]) if data.get("teams") else 1
     where = R.SCENARIOS_PATH if scenarios is None else scenarios
     problems = problems or scenario_file_problems
     for key in ("rounds", "playoff_rounds"):
-        for i, raw in enumerate(map(S.round_scenario, data.get(key, [])), 1):
+        for i, item in enumerate(data.get(key, []), 1):
+            raw = S.round_scenario(item)
+            kind, team_size, sides = S.round_needs(data, item)
             found = R.find_scenario(raw, where, folder)
             if found is None:
                 errors.append(f"{key} {i}: no scenario {raw!r}")
-            elif why := problems(found, team_size):
+            elif why := problems(found, team_size, kind, sides):
                 errors.append(f"{key} {i}: {raw}: {why[0]}")
     return errors
 
@@ -1974,13 +2026,13 @@ def _entrant_errors(p: dict, label: str, hooks: dict, names: list[str]) -> list[
     return []
 
 
-def scenario_file_problems(path: str | Path, team_size: int = 1) -> list[str]:
-    """scenario_tournament_problems() of a scenario file for `team_size` (its own message when it can't be read)."""
+def scenario_file_problems(path: str | Path, team_size: int = 1, kind: str = S.DUEL, sides: int = 2) -> list[str]:
+    """scenario_tournament_problems() of a scenario file (its own message when it can't be read)."""
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         return [f"can't read the scenario ({e})"]
-    return scenario_tournament_problems(data, path, team_size=team_size)
+    return scenario_tournament_problems(data, path, team_size=team_size, kind=kind, sides=sides)
 
 
 def lint(
@@ -3177,10 +3229,10 @@ def _tournament_library_errors() -> list[str]:
     """library_errors(): every tournament lints, its rounds' scenarios eligible."""
     out = []
 
-    def problems(path: str, team_size: int = 1) -> list[str]:
+    def problems(path: str, team_size: int, kind: str, sides: int) -> list[str]:
         data = _read(Path(path))
         errors, _ = lint_scenario(data, path, creatures=R.common_creatures(), objects=R.common_objects(), warn=False)
-        return scenario_tournament_problems(data, path, lint_errors=errors, team_size=team_size)
+        return scenario_tournament_problems(data, path, lint_errors=errors, team_size=team_size, kind=kind, sides=sides)
 
     for f in _files(R.TOURNAMENTS_PATH):
         errors = tournament_errors(_read(f), f, creatures=R.common_creatures(), problems=problems)

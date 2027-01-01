@@ -1,0 +1,275 @@
+{
+  "name": "Rec Court Free-for-All",
+  "_note": "Free-for-all tournament round: twelve slots, a side each, on the cells of Rec Court Free-for-All (women). Fewer entrants take as many sides, drawn at random.",
+  "briefing": "The rec center after closing: a whole court of polished floor, balls scattered from practice, benches along the sides, the stands empty above. Everyone plays for themselves: keep moving, or take the high seats.",
+  "map": "800faa2c-d5c6-4594-8625-42176109eaad.json",
+  "tags": [],
+  "fighters": [],
+  "objects": [
+    {
+      "name": "basketball",
+      "at": [
+        4,
+        6
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        25,
+        6
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        8,
+        1
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        21,
+        1
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        9,
+        3
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        20,
+        3
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        8,
+        14
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        21,
+        14
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        9,
+        12
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        20,
+        12
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        12,
+        7
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        17,
+        7
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        10,
+        2,
+        1
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        19,
+        2,
+        1
+      ]
+    }
+  ],
+  "slots": [
+    {
+      "label": "Red",
+      "side": "red",
+      "at": [
+        12,
+        14
+      ]
+    },
+    {
+      "label": "Blue",
+      "side": "blue",
+      "at": [
+        28,
+        6
+      ]
+    },
+    {
+      "label": "Green",
+      "side": "green",
+      "at": [
+        7,
+        6
+      ]
+    },
+    {
+      "label": "Yellow",
+      "side": "yellow",
+      "at": [
+        28,
+        14
+      ]
+    },
+    {
+      "label": "White",
+      "side": "white",
+      "at": [
+        28,
+        3,
+        1
+      ]
+    },
+    {
+      "label": "Black",
+      "side": "black",
+      "at": [
+        20,
+        14
+      ]
+    },
+    {
+      "label": "Orange",
+      "side": "orange",
+      "at": [
+        4,
+        14
+      ]
+    },
+    {
+      "label": "Purple",
+      "side": "purple",
+      "at": [
+        18,
+        2,
+        1
+      ]
+    },
+    {
+      "label": "Pink",
+      "side": "pink",
+      "at": [
+        1,
+        3,
+        1
+      ]
+    },
+    {
+      "label": "Brown",
+      "side": "brown",
+      "at": [
+        15,
+        6
+      ]
+    },
+    {
+      "label": "Grey",
+      "side": "grey",
+      "at": [
+        23,
+        1
+      ]
+    },
+    {
+      "label": "Teal",
+      "side": "teal",
+      "at": [
+        9,
+        2,
+        1
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "type": "last_side",
+      "side": "red",
+      "text": "the court is theirs alone"
+    },
+    {
+      "type": "last_side",
+      "side": "blue",
+      "text": "the court is theirs alone"
+    },
+    {
+      "type": "last_side",
+      "side": "green",
+      "text": "the court is theirs alone"
+    },
+    {
+      "type": "last_side",
+      "side": "yellow",
+      "text": "the court is theirs alone"
+    },
+    {
+      "type": "last_side",
+      "side": "white",
+      "text": "the court is theirs alone"
+    },
+    {
+      "type": "last_side",
+      "side": "black",
+      "text": "the court is theirs alone"
+    },
+    {
+      "type": "last_side",
+      "side": "orange",
+      "text": "the court is theirs alone"
+    },
+    {
+      "type": "last_side",
+      "side": "purple",
+      "text": "the court is theirs alone"
+    },
+    {
+      "type": "last_side",
+      "side": "pink",
+      "text": "the court is theirs alone"
+    },
+    {
+      "type": "last_side",
+      "side": "brown",
+      "text": "the court is theirs alone"
+    },
+    {
+      "type": "last_side",
+      "side": "grey",
+      "text": "the court is theirs alone"
+    },
+    {
+      "type": "last_side",
+      "side": "teal",
+      "text": "the court is theirs alone"
+    }
+  ],
+  "waves": []
+}

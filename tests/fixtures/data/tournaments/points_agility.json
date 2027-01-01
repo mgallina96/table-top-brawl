@@ -1,0 +1,24 @@
+{
+  "name": "Street Sprint",
+  "seed": 7,
+  "format": "agility",
+  "participants": [
+    {
+      "sheet": "fighters/aida_grassi.json"
+    },
+    {
+      "sheet": "fighters/zoie_ross.json"
+    },
+    {
+      "sheet": "fighters/pete_rammer.json"
+    },
+    {
+      "sheet": "fighters/lola_corredor.json"
+    }
+  ],
+  "rounds": [
+    "tournament_course",
+    "tournament_course"
+  ],
+  "round_limit": 12
+}

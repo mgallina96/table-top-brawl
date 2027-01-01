@@ -1985,7 +1985,9 @@ def test_scenarios_in_the_tree(data):
             "Dogs in the Alley",
             "Loft Brawl",
             "Road Ambush",
+            "Tournament Course",
             "Tournament Duel",
+            "Tournament Free for All",
             "Tournament Teams",
             "Wolves in the Park",
         ]

@@ -46,17 +46,26 @@ TEXT_FIELDS = (
     ("tn-seed", "seed", "The draws' seed (blank: a random one, recorded when the tournament starts)"),
     ("tn-limit", "round limit", "Scenario rounds per match before the referee calls it (blank: none)"),
 )  # the text fields: id, label, tooltip
-FORMAT_OPTIONS = [("knockout", S.KNOCKOUT), ("round robin", S.ROUND_ROBIN)]
+FORMAT_OPTIONS = [(words, fmt) for fmt, words in S.FORMAT_WORDS.items()]
+TYPE_OPTIONS = [(S.TYPE_WORDS[kind], kind) for kind in S.ROUND_TYPES]
 MODE_OPTIONS = [("participants", "participants"), ("teams", "teams")]
 PLAYOFF_OPTIONS = [("none", "none"), *((str(n), str(n)) for n in S.PLAYOFF_SIZES)]
 ROUND_KEYS = {"round": "rounds", "playoff": "playoff_rounds"}  # a round row's kind -> its list
 RISK = "risk"  # a round row's "extra turns" field (the old field's name: "risk<kind>:<i>")
 RISK_TIP = "Extra turns each after the outcome: everyone fights to the death (0: a normal round)"
+TYPE_TIP = "What is played in this round"
+SIZE_TIP = "How many fighters make a team: the teams are drawn for this round alone"
+NO_SCENARIO = "(pick a scenario)"
 PARTICIPANT_PICK = "A fighter or a creature to add (Enter); the dimmed fighters are in already. Esc cancels"
 ROUND_PICK = "The round's scenario (Enter); the dimmed ones can't be a round. Esc cancels"
 SUMMARY_NOTE = (
     "\nEach round is a scenario with its slots on two sides (a team's size on each); every match of a round uses it. "
     "A knockout draws its pairs before each round; a round robin fixes its matchdays at the start.\n"
+)
+POINTS_NOTE = (
+    "\nEveryone stays in, and a points table decides. A free for all's scenario has a slot side for each entrant (or "
+    "more), a team's size on each; random teams likewise, for the teams drawn; a duel's has one slot on each of two "
+    "sides; a course has a finish objective.\n"
 )
 
 
@@ -70,7 +79,19 @@ def _left(need: int, have: int) -> str:
 
 
 def rounds_line(n: int, have: int, fmt: str = S.KNOCKOUT, what: str = "participants") -> str:
-    """How many rounds `n` entrants need in format `fmt`, said for the form ("4 participants: 2 rounds")."""
+    """How many rounds `n` entrants need in format `fmt`, said for the form ("4 participants: 2 rounds").
+
+    A points format takes any number, up to S.POINTS_ROUNDS_MAX: how many there are.
+    """
+    if fmt in S.POINTS_FORMATS:
+        if what == "teams" and fmt != S.FREE_FOR_ALL:
+            return str(S.entrant_problem(fmt, n, what))
+        low, high = S.POINTS_SIZES[fmt]
+        if not low <= n <= high:
+            return f"{n} {what}: {S.FORMAT_NOUNS[fmt]} needs {low} to {high}"
+        left = " (1 to fill)" if not have else ""
+        over = f" (at most {S.POINTS_ROUNDS_MAX})" if have > S.POINTS_ROUNDS_MAX else ""
+        return f"{n} {what}: {have} round{'s' if have != 1 else ''}{left}{over}"
     if why := S.entrant_problem(fmt, n, what):
         if fmt == S.ROUND_ROBIN:
             return f"{n} {what}: a round robin needs {S.ROUND_ROBIN_MIN} to {S.ROUND_ROBIN_MAX}"
@@ -110,12 +131,60 @@ def numbered_high_risk(data: dict) -> None:
 
 def fmt_of(data: dict) -> str:
     """A tournament's format as written (knockout when it isn't a known one)."""
-    return S.ROUND_ROBIN if data.get("format") == S.ROUND_ROBIN else S.KNOCKOUT
+    return data["format"] if data.get("format") in S.FORMATS else S.KNOCKOUT
 
 
 def team_mode(data: dict) -> bool:
     """Whether a tournament lists teams (else participants)."""
     return data.get("teams") is not None
+
+
+def round_entry(raw: object, **keys: object) -> object:
+    """A round written from `raw` with `keys` over it (None: without that one): the plain reference when that is all."""
+    old = raw if isinstance(raw, dict) else {"scenario": raw}
+    new = {k: v for k, v in {**old, **keys}.items() if v is not None}
+    return new["scenario"] if new.keys() == {"scenario"} else new
+
+
+def round_of_type(raw: object, kind: str, n: int) -> object:
+    """Round `raw` of a mixed tournament of `n` made a `kind`: its scenario kept, and what that type takes.
+
+    Random teams get a team size (its own, else the smallest that splits `n` evenly); a course is never high risk.
+    """
+    size = S.round_team_size(raw) if kind == S.RANDOM_TEAMS else None
+    if kind == S.RANDOM_TEAMS and size is None:
+        size = next((k for k in range(S.TEAM_MIN, n // S.SIDES_MIN + 1) if n % k == 0), S.TEAM_MIN)
+    high = None if kind == S.AGILITY else S.round_high_risk(raw) or None
+    return round_entry(raw, high_risk=high, type=kind, team_size=size)
+
+
+def changed_format(data: dict, fmt: str) -> None:
+    """Tournament `data` made one of format `fmt`: the entrants and the rounds' scenarios stay, what it can't have goes.
+
+    The playoff stays with a round robin only; the rounds' types come from and go with a mixed tournament; teams go
+    (none left) where `fmt` takes participants only.
+    """
+    old = fmt_of(data)
+    if fmt == S.KNOCKOUT:
+        data.pop("format", None)
+    else:
+        data["format"] = fmt
+    if fmt != S.ROUND_ROBIN:
+        data.pop("playoff", None)
+        data.pop("playoff_rounds", None)
+    if fmt in (S.AGILITY, S.MIXED) and team_mode(data):
+        data.pop("teams")
+        data["participants"] = []
+    rounds = data.get("rounds")
+    if not isinstance(rounds, list):
+        return
+    n = len(data.get("teams") or data.get("participants") or [])
+    for i, raw in enumerate(rounds):
+        if fmt == S.MIXED:
+            rounds[i] = round_of_type(raw, S.round_type(old, raw), n)
+        elif isinstance(raw, dict):
+            high = None if fmt == S.AGILITY else S.round_high_risk(raw) or None
+            rounds[i] = round_entry(raw, high_risk=high, type=None, team_size=None)
 
 
 def team_size(doc: TournamentDoc) -> int:
@@ -240,13 +309,15 @@ def scenario_doc(m: EditorModel, raw: object) -> ScenarioDoc | None:
 
 
 def round_name(m: EditorModel, raw: object) -> str:
-    """A round's scenario by name when the editor holds it, else as written (a high-risk round: an object)."""
+    """A round's scenario by name when the editor holds it, else as written (a round may be an object)."""
+    if S.round_scenario(raw) is None:
+        return NO_SCENARIO
     sdoc = scenario_doc(m, raw)
     return sdoc.name if sdoc is not None else repr(S.round_scenario(raw))
 
 
-def eligibility(m: EditorModel, sdoc: ScenarioDoc, size: int) -> list[str]:
-    """Why a scenario the editor holds can't be a round for teams of `size` (its in-memory lint first)."""
+def eligibility(m: EditorModel, sdoc: ScenarioDoc, size: int, kind: str = S.DUEL, sides: int = 2) -> list[str]:
+    """Why a scenario the editor holds can't be a `kind` round of `sides` teams of `size` (its in-memory lint first)."""
     return B.scenario_tournament_problems(
         sdoc.data,
         sdoc.source.path,
@@ -254,16 +325,21 @@ def eligibility(m: EditorModel, sdoc: ScenarioDoc, size: int) -> list[str]:
         creatures=SC.creature_templates(m),
         sheet_bases=m.scenario_sheet_bases(),
         team_size=size,
+        kind=kind,
+        sides=sides,
         sheet_root=m.fighters_root,
     )
 
 
-def round_options(m: EditorModel, doc: TournamentDoc) -> list[tuple[Text | str, str, bool]]:
-    """The scenario picker's rows: the eligible scenarios first, then the others with their first problem."""
+def round_options(m: EditorModel, doc: TournamentDoc, raw: object = None) -> list[tuple[Text | str, str, bool]]:
+    """The scenario picker's rows for round `raw` (None: one to write), judged for its type and sizes.
+
+    The eligible scenarios first, then the others with their first problem.
+    """
     good, bad = [], []
-    size = team_size(doc)
+    kind, size, sides = S.round_needs(doc.data, raw)
     for d in sorted(m.scenarios, key=scenario_order):
-        why = eligibility(m, d, size)
+        why = eligibility(m, d, size, kind, sides)
         label = Text(d.name, "bold" if not why else "dim")
         if why:
             label.append(f"  {why[0]}", "dim italic")
@@ -278,12 +354,12 @@ def tournament_problems(m: EditorModel, doc: TournamentDoc) -> tuple[list, list]
         o = m.sheet_owner_at(p)
         return o.source.data if o is not None else B.read_sheet_file(Path(p))
 
-    def problems(path: str, size: int = 1) -> list[str]:
+    def problems(path: str, size: int, kind: str, sides: int) -> list[str]:
         key = Path(path).resolve()
         sdoc = next((d for d in m.scenarios if d.source.path.resolve() == key), None)
         if sdoc is None:
-            return B.scenario_file_problems(path, size)
-        return eligibility(m, sdoc, size)
+            return B.scenario_file_problems(path, size, kind, sides)
+        return eligibility(m, sdoc, size, kind, sides)
 
     errors = B.tournament_errors(
         doc.data,
@@ -302,16 +378,19 @@ def summary_text(m: EditorModel, doc: TournamentDoc) -> Text:
     """The format, the entrants, recovery, the rounds and the playoff rounds with their scenarios."""
     t = Text()
     t.append(doc.name, "bold").append(f"  {doc.source.rel}{'  (new)' if doc.new else ''}\n", "dim")
-    kind = "a round robin" if fmt_of(doc.data) == S.ROUND_ROBIN else "a knockout"
+    fmt = fmt_of(doc.data)
+    kind = S.FORMAT_NOUNS[fmt]
     recovery = "full recovery" if doc.data.get("full_recovery") else "partial recovery"
     t.append(f"{kind}, {recovery}\n" + need_text(doc) + "\n\n")
     for key, head in (("rounds", "Rounds"), ("playoff_rounds", "Playoff rounds")):
         if doc.rounds(key):
             t.append(f"{head}\n", "bold")
             for i, raw in enumerate(doc.rounds(key), 1):
-                t.append(f"  {i}. {round_name(m, raw)}" + S.high_risk_note(S.round_high_risk(raw)))
+                typed = fmt == S.MIXED and key == "rounds"
+                what = S.type_note(S.round_type(fmt, raw), S.round_team_size(raw)) + ": " if typed else ""
+                t.append(f"  {i}. {what}{round_name(m, raw)}" + S.high_risk_note(S.round_high_risk(raw)))
                 t.append("\n")
-    t.append(SUMMARY_NOTE, "dim")
+    t.append(POINTS_NOTE if fmt in S.POINTS_FORMATS else SUMMARY_NOTE, "dim")
     return t
 
 

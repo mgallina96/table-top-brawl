@@ -2674,10 +2674,23 @@ def scenario_error(data: object) -> str | None:
 TOURNAMENT_SIZES = (2, 4, 8, 16, 32)  # how many entrants a knockout tournament may have
 SIZES_TEXT = "2, 4, 8, 16 or 32"
 KNOCKOUT, ROUND_ROBIN = "knockout", "round_robin"
-FORMATS = (KNOCKOUT, ROUND_ROBIN)  # a tournament's `format`
+FREE_FOR_ALL, AGILITY, MIXED = "free_for_all", "agility", "mixed"  # the points formats (points-tournaments)
+POINTS_FORMATS = (FREE_FOR_ALL, AGILITY, MIXED)
+FORMATS = (KNOCKOUT, ROUND_ROBIN, *POINTS_FORMATS)  # a tournament's `format`
+DUEL, RANDOM_TEAMS = "duel", "random_teams"
+ROUND_TYPES = (DUEL, FREE_FOR_ALL, AGILITY, RANDOM_TEAMS)  # a mixed tournament's round's `type`
+TYPES_TEXT = "duel, free_for_all, agility or random_teams"
+FORMAT_WORDS = {KNOCKOUT: "knockout", ROUND_ROBIN: "round robin", FREE_FOR_ALL: "free for all", AGILITY: "agility",
+                MIXED: "mixed"}  # fmt: skip
+TYPE_WORDS = {DUEL: "duel", FREE_FOR_ALL: "free for all", AGILITY: "agility", RANDOM_TEAMS: "random teams"}
+FORMAT_NOUNS = {KNOCKOUT: "a knockout", ROUND_ROBIN: "a round robin", FREE_FOR_ALL: "a free for all",
+                AGILITY: "an agility tournament", MIXED: "a mixed tournament"}  # fmt: skip
+POINTS_SIZES = {FREE_FOR_ALL: (2, 16), AGILITY: (2, 32), MIXED: (2, 16)}  # how many entrants each may have
+POINTS_ROUNDS_MAX = 20  # the most rounds of a points format (at least one)
 ROUND_ROBIN_MIN, ROUND_ROBIN_MAX = 3, 16  # how many entrants a round robin may have
 PLAYOFF_SIZES = (2, 4, 8)  # a round robin's `playoff`: how many of the table go through
 TEAM_MIN = 2  # a team's fewest members
+SIDES_MIN = 2  # a fight's fewest sides
 
 
 class TournamentParticipant(Strict):
@@ -2725,10 +2738,23 @@ ExtraTurns = Annotated[int, PlainValidator(_extra_turns)]
 
 
 class TournamentRound(Strict):
-    """A tournament round given as an object: its scenario reference and its extra turns (high risk when 1 or more)."""
+    """A tournament round given as an object: its scenario reference and its extra turns (high risk when 1 or more).
+
+    In a mixed tournament also its `type`, and for random teams how many fighters make one (`team_size`).
+    """
 
     scenario: Text
     high_risk: ExtraTurns = 0
+    type: Literal[ROUND_TYPES] | None = None
+    team_size: Annotated[int, _at_least(TEAM_MIN)] | None = None
+
+    @model_validator(mode="after")
+    def _team_size_fits(self) -> Self:
+        if self.type == RANDOM_TEAMS and self.team_size is None:
+            fail("random_teams needs a 'team_size'", whole=True)
+        if self.type != RANDOM_TEAMS and self.team_size is not None:
+            fail("only random_teams has a 'team_size'", whole=True)
+        return self
 
 
 def round_scenario(item: object) -> object:
@@ -2749,6 +2775,43 @@ def round_high_risk(item: object) -> int:
     return value if isinstance(value, int) and 0 <= value <= HIGH_RISK_MAX else 0
 
 
+def round_type(fmt: object, item: object) -> str:
+    """The type of a `rounds` entry in a tournament of format `fmt`: a mixed one's own (a duel when it has none).
+
+    Every round of a `free_for_all` or an `agility` is of that type, and any other format's a duel (of teams too).
+    """
+    if fmt in (FREE_FOR_ALL, AGILITY):
+        return fmt
+    kind = item.get("type") if fmt == MIXED and isinstance(item, dict) else None
+    return kind if kind in ROUND_TYPES else DUEL
+
+
+def round_team_size(item: object) -> int | None:
+    """A `rounds` entry's `team_size` (random teams), or None."""
+    value = item.get("team_size") if isinstance(item, dict) else None
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= TEAM_MIN else None
+
+
+def round_needs(data: dict, item: object) -> tuple[str, int, int]:
+    """What entry `item` of tournament `data` asks of its scenario: (type, fighters a side, sides)."""
+    teams = data.get("teams")
+    members = teams[0].get("members") if teams and isinstance(teams[0], dict) else None
+    size = 1 if teams is None else max(len(members) if isinstance(members, list) else 0, TEAM_MIN)
+    n = len(teams if teams is not None else data.get("participants") or [])
+    kind = round_type(data.get("format"), item)
+    if kind == FREE_FOR_ALL:
+        return kind, size, n
+    if kind == RANDOM_TEAMS:
+        drawn = round_team_size(item) or TEAM_MIN
+        return kind, drawn, max(-(-n // drawn), SIDES_MIN)
+    return kind, size, 1 if kind == AGILITY else SIDES_MIN
+
+
+def type_note(kind: str, team_size: int | None = None) -> str:
+    """A round's type in a summary: "duel", "random teams of 3"."""
+    return TYPE_WORDS[kind] + (f" of {team_size}" if kind == RANDOM_TEAMS and team_size else "")
+
+
 def high_risk_note(extra: int) -> str:
     """A round's mark in a summary: nothing, "  (high risk)" for one extra turn, "  (high risk, N extra turns)"."""
     if not extra:
@@ -2767,7 +2830,9 @@ def matchdays_needed(n: int) -> int:
 
 
 def stages_needed(fmt: str, n: int) -> int:
-    """How many `rounds` a tournament of format `fmt` with `n` entrants lists."""
+    """How many `rounds` a knockout or round robin (`fmt`) with `n` entrants lists; a points format at least one."""
+    if fmt in POINTS_FORMATS:
+        return 1
     return matchdays_needed(n) if fmt == ROUND_ROBIN else rounds_needed(n)
 
 
@@ -2782,6 +2847,11 @@ def size_problem(n: int, what: str = "participants") -> str | None:
 
 def entrant_problem(fmt: str, n: int, what: str = "participants") -> str | None:
     """Why `n` entrants (`what`: participants or teams) can't make a tournament of format `fmt`, or None."""
+    if fmt in POINTS_FORMATS:
+        if what == "teams" and fmt != FREE_FOR_ALL:
+            return f"teams: {FORMAT_NOUNS[fmt]} takes participants, not teams"
+        low, high = POINTS_SIZES[fmt]
+        return None if low <= n <= high else f"{what}: {FORMAT_NOUNS[fmt]} needs {low} to {high}, got {n}"
     if fmt != ROUND_ROBIN:
         return size_problem(n, what)
     if ROUND_ROBIN_MIN <= n <= ROUND_ROBIN_MAX:
@@ -2791,6 +2861,10 @@ def entrant_problem(fmt: str, n: int, what: str = "participants") -> str | None:
 
 def rounds_problem(fmt: str, n: int, have: int, what: str = "participants") -> str | None:
     """Why `have` rounds don't fit `n` entrants in format `fmt` ("rounds: 8 participants need 3 rounds, got 2")."""
+    if fmt in POINTS_FORMATS:
+        if 1 <= have <= POINTS_ROUNDS_MAX:
+            return None
+        return f"rounds: {FORMAT_NOUNS[fmt]} needs 1 to {POINTS_ROUNDS_MAX} rounds, got {have}"
     need = stages_needed(fmt, n)
     if have == need:
         return None
@@ -2802,7 +2876,8 @@ class Tournament(Strict):
     """A tournament (<setting>/tournaments/*.json; `_`-prefixed keys are notes).
 
     A knockout (a power of 2 from 2 to 32 entrants, log2 of them rounds, the first round first) or a round robin (3
-    to 16 entrants, one round per matchday, an optional playoff of 2, 4 or 8 with log2 of it playoff rounds). The
+    to 16 entrants, one round per matchday, an optional playoff of 2, 4 or 8 with log2 of it playoff rounds), or a
+    points format (`free_for_all`, `agility`, `mixed`: 1 to 20 rounds whatever the entrants, a points table). The
     entrants are `participants` or `teams` (exactly one); an optional seed for the draws, an optional limit of
     scenario rounds per match, and whether every match starts everyone fresh (`full_recovery`).
     """
@@ -2884,7 +2959,8 @@ def tournament_errors(data: object) -> list[str]:
     for key in ("rounds", "playoff_rounds"):
         items = data.get(key)
         if isinstance(items, list):
-            out += _round_errors(key, items)
+            found = _round_errors(key, items)
+            out += found or _round_type_errors(key, items, data)
             data = {**data, key: [r if isinstance(r, str) else ROUND_PLACEHOLDER for r in items]}
     return out + errors(Tournament, data)
 
@@ -2900,6 +2976,26 @@ def _round_errors(key: str, items: list) -> list[str]:
             out += [f"{key} {i}: {m}" for m in errors(TournamentRound, r)]
         elif not isinstance(r, str):
             out.append(f"{key} {i}: must be a scenario reference or an object")
+    return out
+
+
+def _round_type_errors(key: str, items: list, data: dict) -> list[str]:
+    """tournament_errors(): what a round's type and team size break in this format ("rounds 2: ...")."""
+    fmt = data.get("format", KNOCKOUT)
+    people = data.get("participants")
+    n = len(people) if isinstance(people, list) else 0
+    out = []
+    for i, r in enumerate(items, 1):
+        given = {k for k in ("type", "team_size") if isinstance(r, dict) and r.get(k) is not None}
+        if fmt != MIXED or key != "rounds":
+            if given:
+                out.append(f"{key} {i}: only a mixed tournament's rounds have a type")
+        elif "type" not in given:
+            out.append(f"{key} {i}: a mixed tournament's round needs a type: {TYPES_TEXT}")
+        elif r["type"] == RANDOM_TEAMS and (n % r["team_size"] or n < SIDES_MIN * r["team_size"]):
+            out.append(f"{key} {i}: team_size {r['team_size']} doesn't split {n} participants into two or more teams")
+        if round_type(fmt, r) == AGILITY and round_high_risk(r):
+            out.append(f"{key} {i}: a course can't be high risk")
     return out
 
 

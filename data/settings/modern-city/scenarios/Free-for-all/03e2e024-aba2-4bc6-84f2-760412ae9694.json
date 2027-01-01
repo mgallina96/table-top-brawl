@@ -1,0 +1,231 @@
+{
+  "name": "Rooftop Free-for-All",
+  "_note": "Free-for-all tournament round: twelve slots, a side each, on the cells of Rooftop Free-for-All (women). Fewer entrants take as many sides, drawn at random.",
+  "briefing": "Rain on the tar, steam from the vents. A raised deck with a water tank sits in the middle of the roof, iron stairs at either end, the edge open to the drop. No allies: take the high ground, and don't expect to keep it.",
+  "map": "181bef14-ab55-45ad-be23-33b5faee13fc.json",
+  "tags": [],
+  "fighters": [],
+  "objects": [
+    {
+      "name": "brick",
+      "at": [
+        4,
+        3
+      ]
+    },
+    {
+      "name": "brick",
+      "at": [
+        21,
+        3
+      ]
+    },
+    {
+      "name": "iron pipe",
+      "at": [
+        2,
+        10
+      ]
+    },
+    {
+      "name": "iron pipe",
+      "at": [
+        23,
+        10
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        3,
+        8
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        22,
+        8
+      ]
+    },
+    {
+      "name": "water bucket",
+      "at": [
+        8,
+        5,
+        1
+      ]
+    },
+    {
+      "name": "water bucket",
+      "at": [
+        17,
+        5,
+        1
+      ]
+    }
+  ],
+  "slots": [
+    {
+      "label": "Red",
+      "side": "red",
+      "at": [
+        13,
+        1
+      ]
+    },
+    {
+      "label": "Blue",
+      "side": "blue",
+      "at": [
+        11,
+        7,
+        1
+      ]
+    },
+    {
+      "label": "Green",
+      "side": "green",
+      "at": [
+        24,
+        1
+      ]
+    },
+    {
+      "label": "Yellow",
+      "side": "yellow",
+      "at": [
+        24,
+        10
+      ]
+    },
+    {
+      "label": "White",
+      "side": "white",
+      "at": [
+        19,
+        7,
+        1
+      ]
+    },
+    {
+      "label": "Black",
+      "side": "black",
+      "at": [
+        1,
+        10
+      ]
+    },
+    {
+      "label": "Orange",
+      "side": "orange",
+      "at": [
+        19,
+        1
+      ]
+    },
+    {
+      "label": "Purple",
+      "side": "purple",
+      "at": [
+        6,
+        1
+      ]
+    },
+    {
+      "label": "Pink",
+      "side": "pink",
+      "at": [
+        1,
+        4
+      ]
+    },
+    {
+      "label": "Brown",
+      "side": "brown",
+      "at": [
+        15,
+        7
+      ]
+    },
+    {
+      "label": "Grey",
+      "side": "grey",
+      "at": [
+        20,
+        10
+      ]
+    },
+    {
+      "label": "Teal",
+      "side": "teal",
+      "at": [
+        8,
+        10
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "type": "last_side",
+      "side": "red",
+      "text": "the last one standing on the roof"
+    },
+    {
+      "type": "last_side",
+      "side": "blue",
+      "text": "the last one standing on the roof"
+    },
+    {
+      "type": "last_side",
+      "side": "green",
+      "text": "the last one standing on the roof"
+    },
+    {
+      "type": "last_side",
+      "side": "yellow",
+      "text": "the last one standing on the roof"
+    },
+    {
+      "type": "last_side",
+      "side": "white",
+      "text": "the last one standing on the roof"
+    },
+    {
+      "type": "last_side",
+      "side": "black",
+      "text": "the last one standing on the roof"
+    },
+    {
+      "type": "last_side",
+      "side": "orange",
+      "text": "the last one standing on the roof"
+    },
+    {
+      "type": "last_side",
+      "side": "purple",
+      "text": "the last one standing on the roof"
+    },
+    {
+      "type": "last_side",
+      "side": "pink",
+      "text": "the last one standing on the roof"
+    },
+    {
+      "type": "last_side",
+      "side": "brown",
+      "text": "the last one standing on the roof"
+    },
+    {
+      "type": "last_side",
+      "side": "grey",
+      "text": "the last one standing on the roof"
+    },
+    {
+      "type": "last_side",
+      "side": "teal",
+      "text": "the last one standing on the roof"
+    }
+  ],
+  "waves": []
+}

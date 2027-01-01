@@ -1,0 +1,24 @@
+{
+  "name": "Tournament Free for All",
+  "briefing": "Six sides of two, one small arena: the points tournaments' tests' free for all.",
+  "map": "arena.json",
+  "tags": [],
+  "fighters": [],
+  "objects": [],
+  "slots": [
+    {"label": "Red", "side": "red", "at": [2, 2]},
+    {"label": "Blue", "side": "blue", "at": [7, 7]},
+    {"label": "Green", "side": "green", "at": [7, 2]},
+    {"label": "Yellow", "side": "yellow", "at": [2, 7]},
+    {"label": "White", "side": "white", "at": [2, 4]},
+    {"label": "Black", "side": "black", "at": [7, 5]},
+    {"label": "Red mate", "side": "red", "at": [3, 2]},
+    {"label": "Blue mate", "side": "blue", "at": [6, 7]},
+    {"label": "Green mate", "side": "green", "at": [6, 2]},
+    {"label": "Yellow mate", "side": "yellow", "at": [3, 7]},
+    {"label": "White mate", "side": "white", "at": [3, 4]},
+    {"label": "Black mate", "side": "black", "at": [6, 5]}
+  ],
+  "objectives": [],
+  "waves": []
+}

@@ -243,8 +243,8 @@ n times (resolve is pure). Object, tileset and map lints live beside it (`lint_o
 - **`soil` is status written by the rules and read by none** (`soil.py`, fighter-soil): `hurt()` and
   `_damage_instances()` add what was actually taken (after `defended()`), so every typed source is covered by
   construction and the untyped costs (`self_damage`, an object's `hurt`) are left out; `restore_hp()`,
-  `rest.short_rest()` and `tournament.recover()` clean as many points as the HP they really gave back, `rest.slept()`
-  clears it. The cleaning picks come from a `random.Random` seeded by the fighter's id, the soil and the amount, never
+  `rest.short_rest()` and `campaign.carry()` clean as many points as the HP they really gave back, `rest.slept()` and
+  `tournament.recover()` clear it. The cleaning picks come from a `random.Random` seeded by the fighter's id, the soil and the amount, never
   the fight's dice: a seeded fight draws exactly what it drew before soil existed (`test_soil.py`'s "Same dice" plays
   a duel with the writer stubbed out). It is an optional key (absent reads clean), copied by `copy_status()` and left
   out of the steps golden (`LATER_KEYS`). Only the browser reads it (`layers.soil_shares()`).

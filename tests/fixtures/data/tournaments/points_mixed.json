@@ -1,0 +1,45 @@
+{
+  "name": "Bit of Everything",
+  "seed": 7,
+  "format": "mixed",
+  "full_recovery": true,
+  "participants": [
+    {
+      "sheet": "fighters/aida_grassi.json"
+    },
+    {
+      "sheet": "fighters/zoie_ross.json"
+    },
+    {
+      "sheet": "fighters/pete_rammer.json"
+    },
+    {
+      "sheet": "fighters/lola_corredor.json"
+    },
+    {
+      "sheet": "fighters/luz_avalos.json"
+    },
+    {
+      "creature": "wolf"
+    }
+  ],
+  "rounds": [
+    {
+      "scenario": "tournament_duel",
+      "type": "duel"
+    },
+    {
+      "scenario": "tournament_free_for_all",
+      "type": "free_for_all"
+    },
+    {
+      "scenario": "tournament_course",
+      "type": "agility"
+    },
+    {
+      "scenario": "tournament_free_for_all",
+      "type": "random_teams",
+      "team_size": 2
+    }
+  ]
+}

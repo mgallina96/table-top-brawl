@@ -1,12 +1,12 @@
 """The tournament form on the editor presenter (`web-editor-scenarios`).
 
-`TournamentArea` is the TUI's `TournamentForm` as an area of the editor presenter (`fights.present.editor.area`):
-it builds the Form tab's tournament form under `form-tournament` with the widget ids it had in the TUI (`tn-name`,
+`TournamentArea` is the TUI's `TournamentForm` as an area of the editor presenter (`fights.present.editor.area`): it
+builds the Form tab's tournament form under `form-tournament` with the widget ids it had in the TUI (`tn-name`,
 `tn-people`, `tn-rounds`, ...; a round's row `tn-round-<kind>-<i>`, its extra turns `tn-risk-<kind>-<i>`, its x
-`tn-drop-<kind>-<i>`) and answers their events: the name, the seed, the round limit, the format, full recovery, the
-entrants (participants or teams, from the editor's fighters and creatures), the rounds with their extra turns, the
-playoff. Each edit is one undo step of the tournament; the words, the rows and the lint are
-`fights.present.editor.tournaments`'.
+`tn-drop-<kind>-<i>`, a mixed tournament's round's type `tn-type-<kind>-<i>` and team size `tn-size-<kind>-<i>`) and
+answers their events: the name, the seed, the round limit, the format, full recovery, the entrants (participants or
+teams, from the editor's fighters and creatures), the rounds with their extra turns, the playoff. Each edit is one
+undo step of the tournament; the words, the rows and the lint are `fights.present.editor.tournaments`'.
 """
 
 from __future__ import annotations
@@ -32,6 +32,8 @@ if TYPE_CHECKING:
 FORM_ID = "form-tournament"
 PEOPLE = "tn-people"
 ROUND, RISK, DROP = "tn-round-", "tn-risk-", "tn-drop-"  # a round row's pick button, extra turns field, x
+TYPE, SIZE = "tn-type-", "tn-size-"  # ... and a mixed tournament's: its type, its team size
+ADD_ROUND = "tn-addround"  # + round: a points format takes any number of rounds
 
 # the TUI editor's CSS (its tournament rules), as the components' styles
 FORM_STYLE = {"padding": "0 1", "scrollbar-size-vertical": "2"}
@@ -45,6 +47,7 @@ PEOPLE_FOCUS = {"border": "round $warning"}
 BAR = {"height": "1"}
 BAR_BUTTON = {"margin": "0 1 0 0", "min-width": "4"}
 ROW = {"height": "1", "grid-size": "3", "grid-columns": "1fr 11 3", "grid-gutter": "0 1"}  # .tnround
+MIXED_ROW = ROW | {"grid-size": "5", "grid-columns": "1fr 16 9 11 3"}  # with the type and the team size
 ROW_LABEL = {"width": "auto", "color": "$text-muted"}  # .tnroundhead Label
 PICK = {"min-width": "3", "width": "100%", "content-align": "left middle", "text-align": "left"}  # Button.tnpick
 X = {"min-width": "3"}
@@ -73,8 +76,8 @@ class TournamentArea(FormArea):
 
     KIND = "tournament"
     PREFIX = "tn_"
-    IDS = frozenset({PEOPLE, *TEXT_IDS, *CHOICES, "tn-full", *TN.BUTTON_ACTIONS})
-    ID_PREFIXES = (ROUND, RISK, DROP)
+    IDS = frozenset({PEOPLE, *TEXT_IDS, *CHOICES, "tn-full", ADD_ROUND, *TN.BUTTON_ACTIONS})
+    ID_PREFIXES = (ROUND, RISK, DROP, TYPE, SIZE)
 
     @property
     def doc(self) -> TournamentDoc | None:
@@ -107,7 +110,7 @@ class TournamentArea(FormArea):
     def forget_values(self, *, risks: bool = True) -> None:
         """The typed values forgotten: the fields show the data again (`risks`: the extra turns' too)."""
         v = self.ed.values
-        for k in [k for k in v if k in TEXT_IDS or k in CHOICES or (risks and k.startswith(RISK))]:
+        for k in [k for k in v if k in TEXT_IDS or k in CHOICES or (risks and k.startswith((RISK, SIZE)))]:
             v.pop(k, None)
         self.ed.selected.pop("tn-full", None)
 
@@ -117,7 +120,8 @@ class TournamentArea(FormArea):
         """The tournament form (TournamentForm.compose()), from the open tournament."""
         data, v = self.data, self.ed.values
         doc = self.doc
-        teams, rr = TN.team_mode(data), TN.fmt_of(data) == S.ROUND_ROBIN
+        fmt = TN.fmt_of(data)
+        teams, rr = TN.team_mode(data), fmt == S.ROUND_ROBIN
         body: list[K.Component] = []
         for wid, label, tip in TN.TEXT_FIELDS:
             key = "name" if wid == "tn-name" else TN.NUMBER_FIELDS[wid]
@@ -129,15 +133,17 @@ class TournamentArea(FormArea):
         full = K.Checkbox(id="tn-full", label="every match starts everyone fresh",
                           value=bool(data.get("full_recovery")), compact=True, parts=FM.TICK, style=TICK)  # fmt: skip
         body.append(self.line("full recovery", full))
-        body.append(
-            self.line("entrants", self.choice("tn-mode", TN.MODE_OPTIONS, "teams" if teams else "participants"))
-        )
+        modes = [o for o in TN.MODE_OPTIONS if teams or o[1] != "teams" or fmt not in (S.AGILITY, S.MIXED)]
+        body.append(self.line("entrants", self.choice("tn-mode", modes, "teams" if teams else "participants")))
         body.append(K.Static(TN.need_text(doc) if doc is not None else "", id="tn-need", style=NEED))
         body.append(K.Static("Teams" if teams else "Participants", id="tn-peoplehead", classes="tnhead", style=HEAD))
         body.append(self.people())
         body.append(self.people_bar(teams=teams))
         body.append(K.Static("Matchdays" if rr else "Rounds", id="tn-roundshead", classes="tnhead", style=HEAD))
         body.append(self.round_box("tn-rounds", "round"))
+        more = fmt in S.POINTS_FORMATS and doc is not None and len(doc.rounds()) < S.POINTS_ROUNDS_MAX
+        add = K.Button(id=ADD_ROUND, label="+ round", compact=True, tooltip="Add a round at the end", style=BAR_BUTTON)
+        body.append(K.Row(add, id="tn-roundsbar", style=BAR | ({} if more else HIDE)))
         size = TN.playoff_of(data)
         body.append(self.line("playoff", self.choice("tn-playoff", TN.PLAYOFF_OPTIONS, str(size or "none")),
                               lid="tn-playoffline", shown=rr))  # fmt: skip
@@ -188,9 +194,14 @@ class TournamentArea(FormArea):
         return K.Row(*buttons, id="tn-peoplebar", style=BAR)
 
     def round_box(self, bid: str, kind: str, *, shown: bool = True) -> K.Column:
-        """A box's rows, max(written, needed): each a pick button, the extra turns and an x (_round_rows())."""
+        """A box's rows, max(written, needed): each a pick button, the extra turns and an x.
+
+        A mixed tournament's rounds also have their type and, random teams, their team size.
+        """
         doc = self.doc
         rows: list[K.Component] = []
+        mixed = kind == "round" and doc is not None and TN.fmt_of(doc.data) == S.MIXED
+        row_style = MIXED_ROW if mixed else ROW
         if doc is not None:
             rounds = doc.rounds(TN.ROUND_KEYS[kind])
             if kind == "round":
@@ -204,29 +215,44 @@ class TournamentArea(FormArea):
                 need, unit = (S.rounds_needed(size) if size else 0), "Playoff round"
             count = max(len(rounds), need)
             if count:
-                heads = (K.Static("", style=ROW_LABEL), K.Static("extra turns", style=ROW_LABEL),
-                         K.Static("", style=ROW_LABEL))  # fmt: skip
-                rows.append(K.Grid(*heads, classes="tnround tnroundhead", style=ROW))
+                words = ("", *(("type", "team size") if mixed else ()), "extra turns", "")
+                heads = (K.Static(word, style=ROW_LABEL) for word in words)
+                rows.append(K.Grid(*heads, classes="tnround tnroundhead", style=row_style))
             for i in range(count):
                 raw = rounds[i] if i < len(rounds) else None
-                label = f"{unit} {i + 1}: " + (
-                    TN.round_name(self.model, raw) if raw is not None else "(pick a scenario)"
-                )
+                label = f"{unit} {i + 1}: " + (TN.round_name(self.model, raw) if raw is not None else TN.NO_SCENARIO)
                 rid = f"{RISK}{kind}-{i}"
                 risk = K.Input(id=rid, value=self.ed.values.get(rid, str(S.round_high_risk(raw))), placeholder="0",
                                type=K.INTEGER, valid_range=(0, S.HIGH_RISK_MAX), compact=True, parts=FM.PLACEHOLDER,
                                style=RISK_STYLE, tooltip=TN.RISK_TIP)  # fmt: skip
+                if kind == "round" and S.round_type(doc.data.get("format"), raw) == S.AGILITY:
+                    risk = K.Static("", style=ROW_LABEL)  # a course is never high risk
                 rows.append(
                     K.Grid(
                         K.Button(id=f"{ROUND}{kind}-{i}", label=label, compact=True, classes="tnpick", style=PICK,
                                  tooltip="Pick the round's scenario"),
+                        *(self.type_fields(i, raw) if mixed else ()),
                         risk,
                         K.Button(id=f"{DROP}{kind}-{i}", label="x", compact=True, style=X, tooltip="Remove this round"),
                         classes="tnround",
-                        style=ROW,
+                        style=row_style,
                     )
                 )  # fmt: skip
         return K.Column(*rows, id=bid, style=BOX | ({} if shown else HIDE))
+
+    def type_fields(self, i: int, raw: object) -> tuple[K.Component, K.Component]:
+        """A mixed tournament's round `i`: its type, and its team size when the teams are drawn."""
+        kind = S.round_type(S.MIXED, raw)
+        pick = self.choice(f"{TYPE}round-{i}", TN.TYPE_OPTIONS, kind)
+        if kind != S.RANDOM_TEAMS:
+            return pick, K.Static("", style=ROW_LABEL)
+        wid = f"{SIZE}round-{i}"
+        size = raw.get("team_size") if isinstance(raw, dict) else None
+        value = self.ed.values.get(wid, "" if size is None else str(size))
+        most = S.POINTS_SIZES[S.MIXED][1] // S.SIDES_MIN
+        field = K.Input(id=wid, value=value, type=K.INTEGER, valid_range=(S.TEAM_MIN, most), compact=True,
+                        parts=FM.PLACEHOLDER, style=RISK_STYLE, tooltip=TN.SIZE_TIP)  # fmt: skip
+        return pick, field
 
     # ------------------------------------------------------------------ the checks and the summary
 
@@ -267,7 +293,7 @@ class TournamentArea(FormArea):
             rows = TN.entrant_rows(doc)
             self.ed.highlighted[PEOPLE] = rows.index(people) if people in rows else len(rows) - 1
         if rounds:
-            for k in [k for k in self.ed.values if k.startswith(RISK)]:
+            for k in [k for k in self.ed.values if k.startswith((RISK, SIZE, TYPE))]:
                 self.ed.values.pop(k, None)
         self.ed.show_json()
         self.changed()
@@ -281,6 +307,15 @@ class TournamentArea(FormArea):
             kind, _, i = cid.removeprefix(RISK).rpartition("-")
             if kind in TN.ROUND_KEYS and (not text or K.range_valid(text, (0, S.HIGH_RISK_MAX))):
                 self.set_high_risk(int(i), TN.ROUND_KEYS[kind], int(text or 0))
+        elif cid.startswith(SIZE):
+            if text.isdigit() and int(text) >= S.TEAM_MIN:
+                i = int(cid.rpartition("-")[2])
+                self.edit(
+                    lambda d: d["rounds"].__setitem__(i, {**d["rounds"][i], "team_size": int(text)}), rounds=False
+                )
+        elif cid.startswith(TYPE):
+            self.ed.values.pop(cid, None)
+            self.set_type(int(cid.rpartition("-")[2]), str(value))
         elif cid == "tn-name":
             self.edit(lambda d: d.__setitem__("name", value))
         elif cid in TN.NUMBER_FIELDS:
@@ -307,6 +342,9 @@ class TournamentArea(FormArea):
         if cid in TN.BUTTON_ACTIONS:
             getattr(self, TN.BUTTON_ACTIONS[cid])()
             return
+        if cid == ADD_ROUND:
+            self.add_round()
+            return
         for prefix, act in ((ROUND, self.pick_round), (DROP, self.drop_round)):
             if cid.startswith(prefix):
                 kind, _, i = cid.removeprefix(prefix).rpartition("-")
@@ -322,23 +360,40 @@ class TournamentArea(FormArea):
             rounds = d.get(key)
             if not isinstance(rounds, list) or i >= len(rounds) or S.round_high_risk(rounds[i]) == extra:
                 return
-            scenario = S.round_scenario(rounds[i])
-            rounds[i] = {"scenario": scenario, "high_risk": extra} if extra else scenario
+            rounds[i] = TN.round_entry(rounds[i], high_risk=extra or None)
 
         self.edit(change, rounds=False)
 
     def set_format(self, fmt: str) -> None:
-        """A knockout (the key removed, the playoff with it) or a round robin."""
+        """Another format (TN.changed_format()); one for participants only drops the teams, once confirmed."""
+        doc = self.doc
+        if doc is None or fmt == TN.fmt_of(doc.data):
+            return
+
+        def change() -> None:
+            self.edit(lambda d: TN.changed_format(d, fmt))
+
+        if fmt in (S.AGILITY, S.MIXED) and doc.teams():
+            self.ed.confirm(
+                f"{S.FORMAT_NOUNS[fmt].capitalize()} takes participants only. The teams are dropped.", "Switch", change
+            )
+            return
+        change()
+
+    def set_type(self, i: int, kind: str) -> None:
+        """A mixed tournament's round `i` made a `kind`, its scenario kept (the lint says when it no longer fits)."""
+        if kind not in S.ROUND_TYPES:
+            return
 
         def change(d: dict) -> None:
-            if fmt == S.ROUND_ROBIN:
-                d["format"] = fmt
-                return
-            for key in ("format", "playoff", "playoff_rounds"):
-                d.pop(key, None)
+            rounds = d.setdefault("rounds", [])
+            n = len(d.get("participants") or [])
+            if i >= len(rounds):
+                rounds.append(TN.round_of_type({}, kind, n))
+            elif S.round_type(S.MIXED, rounds[i]) != kind:
+                rounds[i] = TN.round_of_type(rounds[i], kind, n)
 
-        if fmt != TN.fmt_of(self.data):
-            self.edit(change)
+        self.edit(change)
 
     def set_playoff(self, size: int | None) -> None:
         """A round robin's playoff size, or none (its rounds removed with it)."""
@@ -506,16 +561,29 @@ class TournamentArea(FormArea):
 
             def put(d: dict) -> None:
                 rounds = d.setdefault(key, [])
+                mixed = key == "rounds" and TN.fmt_of(d) == S.MIXED
                 if i >= len(rounds):
-                    rounds.append(stem)
-                elif isinstance(rounds[i], dict):  # a high-risk round stays high risk
-                    rounds[i] = {**rounds[i], "scenario": stem}
+                    rounds.append({"scenario": stem, "type": S.DUEL} if mixed else stem)
+                elif isinstance(rounds[i], dict):  # a high-risk round stays high risk, a typed one of its type
+                    rounds[i] = {"scenario": stem} | {k: v for k, v in rounds[i].items() if k != "scenario"}
                 else:
                     rounds[i] = stem
 
             self.edit(put)
 
-        self.ed.show(RoundPickPresenter(TN.round_options(self.model, doc)), got)
+        rounds = doc.rounds(key)
+        raw = rounds[i] if i < len(rounds) else None
+        self.ed.show(RoundPickPresenter(TN.round_options(self.model, doc, raw)), got)
+
+    def add_round(self) -> None:
+        """+ round: another one at the end: its scenario picked, or (mixed) a duel whose type and scenario follow."""
+        doc = self.doc
+        if doc is None or len(doc.rounds()) >= S.POINTS_ROUNDS_MAX:
+            return
+        if TN.fmt_of(doc.data) == S.MIXED:
+            self.edit(lambda d: d.setdefault("rounds", []).append({"type": S.DUEL}))
+        else:
+            self.pick_round(len(doc.rounds()))
 
     def drop_round(self, i: int, key: str = "rounds") -> None:
         """A round's x: the round leaves its list (a row the entrants need comes back empty)."""

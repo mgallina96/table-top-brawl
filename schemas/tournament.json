@@ -35,10 +35,13 @@
       "default": "knockout",
       "enum": [
         "knockout",
-        "round_robin"
+        "round_robin",
+        "free_for_all",
+        "agility",
+        "mixed"
       ],
       "type": "string",
-      "description": "`knockout` (the default: pairs drawn each round, the loser leaves) or `round_robin` (everyone meets everyone once over the matchdays; a win is a point; the table decides, or its top goes to a playoff)."
+      "description": "`knockout` (the default: pairs drawn each round, the loser leaves), `round_robin` (everyone meets everyone once over the matchdays; a win is a point; the table decides, or its top goes to a playoff), or one in which everyone stays in and a points table decides: `free_for_all` (everyone in one fight each round, the last to fall scoring most), `agility` (each alone on a course, the fewest turns scoring most) or `mixed` (each round its own `type`)."
     },
     "full_recovery": {
       "default": false,
@@ -58,7 +61,7 @@
           "type": "null"
         }
       ],
-      "description": "The fighters, one entrant each (or give `teams`): a knockout has 2, 4, 8, 16 or 32 entrants, a round robin 3 to 16."
+      "description": "The fighters, one entrant each (or give `teams`): a knockout has 2, 4, 8, 16 or 32 entrants, a round robin 3 to 16, a free for all or a mixed tournament 2 to 16, an agility one 2 to 32."
     },
     "teams": {
       "anyOf": [
@@ -73,7 +76,7 @@
           "type": "null"
         }
       ],
-      "description": "The crews, one entrant each (instead of `participants`): every team the same size, at least 2. A team match is one fight with both teams in the scenario's slots."
+      "description": "The crews, one entrant each (instead of `participants`): every team the same size, at least 2. A team match is one fight with both teams in the scenario's slots, a free for all one with every team. An agility or a mixed tournament takes participants only."
     },
     "rounds": {
       "items": {
@@ -88,7 +91,7 @@
         ]
       },
       "type": "array",
-      "description": "One scenario per round, the first round first, by file name, name or path: a knockout has log2 of its entrants (2: 1 round, 4: 2, 8: 3, ...), a round robin one per matchday (the entrants less one when even, as many as the entrants when odd). Each must have its slots on two sides, a team's size on each. An entry may be `{\"scenario\": ..., \"high_risk\": N}`: a high-risk round, where everyone fights to the death and each fighter has N more turns after the outcome (N from 1 to 10; `true` is 1, 0 a normal round); a death there sticks, full recovery or not."
+      "description": "One scenario per round, the first round first, by file name, name or path: a knockout has log2 of its entrants (2: 1 round, 4: 2, 8: 3, ...), a round robin one per matchday (the entrants less one when even, as many as the entrants when odd), a points format from 1 to 20. Each must have its slots on two sides, a team's size on each (a free for all: on as many sides as entrants or more; a course: a `finish` objective). An entry may be `{\"scenario\": ..., \"high_risk\": N}`: a high-risk round, where everyone fights to the death and each fighter has N more turns after the outcome (N from 1 to 10; `true` is 1, 0 a normal round); a death there sticks, full recovery or not (never on a course). In a `mixed` tournament every entry is such an object with a `type`: `duel` (pairs drawn), `free_for_all`, `agility` or `random_teams` (teams drawn for that round alone, with `team_size` fighters each)."
     },
     "playoff": {
       "anyOf": [
@@ -155,6 +158,35 @@
           ],
           "default": 0,
           "description": "Turns each fighter still has after the outcome, to the death (true is 1; 0 a normal round)."
+        },
+        "type": {
+          "anyOf": [
+            {
+              "enum": [
+                "duel",
+                "free_for_all",
+                "agility",
+                "random_teams"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A mixed tournament's round: what is played."
+        },
+        "team_size": {
+          "anyOf": [
+            {
+              "minimum": 2,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "With random_teams: how many fighters make a team."
         }
       },
       "required": [

@@ -1,0 +1,33 @@
+{
+  "name": "Six at Once",
+  "seed": 7,
+  "format": "free_for_all",
+  "participants": [
+    {
+      "sheet": "fighters/aida_grassi.json"
+    },
+    {
+      "sheet": "fighters/zoie_ross.json"
+    },
+    {
+      "sheet": "fighters/pete_rammer.json"
+    },
+    {
+      "sheet": "fighters/lola_corredor.json"
+    },
+    {
+      "sheet": "fighters/luz_avalos.json"
+    },
+    {
+      "creature": "wolf"
+    }
+  ],
+  "rounds": [
+    "tournament_free_for_all",
+    "tournament_free_for_all",
+    {
+      "scenario": "tournament_free_for_all",
+      "high_risk": 1
+    }
+  ]
+}
