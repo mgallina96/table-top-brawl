@@ -46,8 +46,8 @@ Soil SHALL change no rule, no roll and no AI decision.
 Every HP a fighter gets back through `restore_hp()` SHALL take one point of soil off one look, picked at random with
 weights the looks' current amounts, until the HP or the soil runs out. The picks SHALL come from a generator seeded by
 the fighter's id, their soil before and the amount, never from the fight's dice, so a replay cleans the same looks.
-A rest (`rest.slept()`) SHALL leave the fighter clean; a tournament's `recover()` SHALL clean as a heal of the HP it
-gives back.
+A rest (`rest.slept()`) and a tournament's recovery between rounds, with full recovery or without, SHALL
+leave the fighter clean.
 
 #### Scenario: A small heal
 
@@ -66,13 +66,13 @@ gives back.
 
 #### Scenario: Between matches
 
-- **WHEN** `recover()` gives a fighter of 20 max HP with `{"blood": 14}` 10 HP back
-- **THEN** their soil's `blood` is 4
+- **WHEN** `recover()` gives a fighter of 20 max HP with `{"blood": 14, "burnt": 3}` 10 HP back
+- **THEN** their status has no soil
 
 ### Requirement: Soil is carried like HP
 
 Soil SHALL be saved in `fight.state`, replayed and undone with the fight, and carried with the status wherever HP is
-carried (a campaign's next fight, a tournament's next match, a world's chronicle).
+carried (a campaign's next fight, a world's chronicle); a tournament's next round starts clean ("Healing cleans at random").
 
 #### Scenario: Undo
 

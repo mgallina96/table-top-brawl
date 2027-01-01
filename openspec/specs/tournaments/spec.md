@@ -8,11 +8,14 @@ TBD - created by archiving change add-tournaments. Update Purpose after archive.
 
 The system SHALL read tournaments from `data/tournaments/*.json` (`_`-prefixed keys are notes): a `name`, an optional
 `seed` (integer), an optional `round_limit` (scenario rounds per match, at least 1), an optional `format`
-(`knockout`, the default, or `round_robin`), an optional `full_recovery` (default false), either `participants` or
+(`knockout`, the default, `round_robin`, or one of the points formats `free_for_all`, `agility` and `mixed`: see the
+`points-tournaments` spec for their entrants and rounds), an optional `full_recovery` (default false), either `participants` or
 `teams` (exactly one), and `rounds`; a round robin MAY add `playoff` (2, 4 or 8) and `playoff_rounds`. Each entry of
 `rounds` and `playoff_rounds` SHALL be either a scenario reference (a string) or an object with a `scenario` (that
 reference) and an optional `high_risk`: a number of extra turns per fighter from 0 to 10 (default 0; see "High-risk
-rounds"), where `true` SHALL be read as 1 and `false` as 0; a string SHALL be a round that is not high risk. Each
+rounds"), where `true` SHALL be read as 1 and `false` as 0; a string SHALL be a round that is not high risk. In a `mixed`
+tournament each entry SHALL be an object that also has a `type`, and a `team_size` when the type is `random_teams`; in the
+other formats an entry with either SHALL be refused. Each
 participant (and each team member) SHALL be exactly one of a `sheet` (a path resolved like a scenario preset's sheet)
 or a `creature` (a common creature id), with an optional `auto` (default false: who controls them when the tournament
 starts, never locked; see "Control is never locked"). A team SHALL have a `name` and at least 2 `members`, and every
@@ -79,13 +82,19 @@ and team names SHALL be unique and differ from every fighter's name.
 - **WHEN** a round entry is `{"high_risk": 1}`
 - **THEN** loading the tournament fails with a message starting "rounds 1: "
 
+#### Scenario: A type outside a mixed tournament
+
+- **WHEN** a knockout's first round is `{"scenario": "Alley Court Duel", "type": "duel"}`
+- **THEN** loading it fails with a message starting "rounds 1: " that says only a mixed tournament's rounds have a type
+
 ### Requirement: Eligible scenarios
 
-A scenario SHALL be eligible as a tournament round only if its lint has no errors, it has slots on exactly two
+A scenario SHALL be eligible as a round of a knockout or a round robin, or as a `duel` round of a mixed tournament, only if its lint has no errors, it has slots on exactly two
 different sides with as many slots on each side as the tournament's team size (1 for participants), every objective
 (or default `last_side` objective) names one of those two sides, each of the two sides can win (a winning objective of
 its own, or a `protect` objective of the other side), and every preset and wave fighter is on one of the two sides or
-is fixed. A tournament whose round or playoff round names an ineligible scenario SHALL be rejected with the scenario's
+is fixed. The other round types have their own rules (`points-tournaments`, "Scenarios for each type").
+A tournament whose round or playoff round names an ineligible scenario SHALL be rejected with the scenario's
 first problem.
 
 #### Scenario: A death match
@@ -107,6 +116,11 @@ first problem.
 
 - **WHEN** a tournament of teams of two names a scenario with one slot on red and one on blue
 - **THEN** it is not eligible: "needs 2 slots on each of two sides"
+
+#### Scenario: A duel round in a mixed tournament
+
+- **WHEN** a mixed tournament's `duel` round names a scenario with two slots on red and two on blue
+- **THEN** loading it fails: "needs exactly two slots on two different sides"
 
 ### Requirement: The draw
 
@@ -170,7 +184,8 @@ tournament's generator; the outcome's text SHALL say the referee called it, with
 
 With `full_recovery`, every fighter SHALL start every match fresh (full HP and stamina, no condition, knockdown, hold
 or held object), whatever happened in their earlier matches, a death included, except a fighter killed in a high-risk match (see
-"High-risk rounds"), who stays dead. Without it (the default), when a
+"High-risk rounds"), who stays dead. Whatever the recovery, every fighter SHALL start a round clean of soil (`fighter-soil`) and in the
+clothes their earlier matches left them, tears included (`torn-clothes`). Without it (the default), when a
 round or matchday ends, the losers of a knockout round SHALL leave the tournament and every fighter of every entrant
 still in (in a round robin every entrant, a bye included) SHALL recover: HP raised by half their max HP (rounded down)
 from the HP they ended the match with, below 0 included, never under 1 and never above the max; stamina to the max; every condition removed (`down`,
@@ -219,7 +234,7 @@ state. A knockout SHALL end when one entrant is left, the winner.
 #### Scenario: Fresh every match
 
 - **WHEN** in a tournament with full recovery a fighter ends a match dead
-- **THEN** their next match starts them at full HP and stamina with no condition
+- **THEN** their next match starts them at full HP and stamina with no condition, clean, their clothes as torn as they were
 
 #### Scenario: Killed in a high-risk round with full recovery
 
