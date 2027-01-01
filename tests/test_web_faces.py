@@ -5,25 +5,29 @@ shares are test_wounds.py's, the picture the client tests' (web/client/test/face
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
 
+from fights.engine import events as EV
+from fights.engine import dice as D
 from fights.engine import paths
 from fights.engine import portraits as PT
 from fights.engine import resolve as R
 from fights.engine import settings as SET
 from fights.present import kit as K
-from fights.present.fight.roster import STATUS_ORDERS, faces_of, roster_cards
+from fights.present.fight.roster import STATUS_ORDERS, faces_of, flinches, look_of, roster_cards
 from fights.present.map.draw import palette_of
 from fights.web import replay as RP
 from test_portraits import portrait_sheet, portraits_in  # noqa: F401  the fixture
-from test_web_mapview import fire_fight, map_node
+from test_web_mapview import act, fire_fight, map_node, motion_end
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
 AIDA, ZOIE = (4, 3), (8, 3)
+A, B = "aida_grassi", "zoie_ross"
 BIG = 20  # the spec's big fight
 
 
@@ -126,6 +130,169 @@ def test_the_replay_viewers_bar(tmp_path):
     bar = K.find(viewer.view(), "status")
     assert [c.face for c in bar.cards if c.face] == ["faced"] and list(bar.faces) == ["faced"]
 
+
+def look(make_char, acting: bool = False, peace: bool = False, **current) -> str:  # noqa: FBT001, FBT002  the two switches
+    """The look of a fighter of 20 max HP and stamina in that state."""
+    state = {"hp": 20, "max_hp": 20, "stamina": 20, "max_stamina": 20} | current
+    return look_of(make_char("Faced", portrait="faced", current=state), acting=acting, peace=peace)
+
+
+def test_the_look_of_a_state(make_char):
+    """Scenario "Spent on their own turn" and the rest of the order: the first that holds."""
+    assert look(make_char) == ""
+    assert look(make_char, acting=True, hp=4) == "spent"
+    assert look(make_char, acting=True, hp=15) == "fierce"
+    assert look(make_char, acting=True, peace=True, hp=15) == ""
+    assert look(make_char, hp=5) == "" and look(make_char, stamina=5) == "spent" and look(make_char, stamina=6) == ""
+    assert look(make_char, conditions={"dazed": 1}) == "spent"
+    assert look(make_char, asleep=True, hp=4) == "limp"
+    out = {"conditions": {"prone": None, "unconscious": None}, "hp": 1}
+    assert look(make_char, **out, fell={"side": 1, "share": 0.4}) == "shock"
+    assert look(make_char, **out, fell={"side": 1, "share": 0.39}) == "limp"
+    assert look(make_char, **out, fell={"side": 1, "force": "heavy"}) == "shock"  # a save from before the share
+    assert look(make_char, **out, fell={"side": 1, "force": "normal"}) == "limp"
+    assert look(make_char, **out, fell={"side": 1}) == look(make_char, **out) == "limp"
+
+
+def duel(tmp_path, at: tuple[int, int] = (5, 3), **status: object):  # noqa: ANN201  a web session
+    """Aida at 4,3 and Zoie at `at`, both with a face, Aida to act and her blows landing; `status`: Zoie's."""
+    sheets = [portrait_sheet(tmp_path, A, "faced"), portrait_sheet(tmp_path, B, "looked")]
+    s = fire_fight(tmp_path, (sheets[0], AIDA), (sheets[1], at))
+    fp = s.presenter
+    assert R.fid(fp.actor) == A
+    fp.dice = D.Scripted({"attack": 10, "defense": 1}, otherwise=5, spare=True)
+    changed(s, **status)
+    s.frame()
+    return s
+
+
+def changed(s, **status: object) -> None:  # noqa: ANN001  a web session
+    """Zoie's status with those changes, the screen drawn again."""
+    fp = s.presenter
+    fp.session.set_status(B, {**fp.session.state.fighters[B], **status})
+    fp.refresh_status()
+
+
+def card(s, fid: str = B) -> K.FighterCard:  # noqa: ANN001  a web session
+    """Their card as the bar has it now."""
+    return next(c for c in s.presenter.roster_cards if c.id == fid)
+
+
+def harm(amount: int, cause: str = "hit") -> EV.Damaged:
+    """Zoie, of 20 max HP, hurt so."""
+    return EV.Damaged(who=B, amount=amount, cause=cause, max_hp=20)
+
+
+def test_what_makes_a_flinch(make_char):
+    """Scenarios "A punch", "A great blow, and fire" and "Bleeding only", by the turn's events; nobody flinches as they
+    go down, and a turn's losses add up."""
+    c = make_char("Zoie", current={"hp": 12, "max_hp": 20})
+
+    def flinch(*events: EV.Damaged) -> str | None:
+        own = tuple(replace(e, who=R.fid(c)) for e in events)
+        return flinches(EV.Outcome(actor=A, events=own), [c], 3).get(R.fid(c))
+
+    assert flinch(harm(2)) == "wince:3"
+    assert flinch(harm(6)) == flinch(harm(1, "burning")) == flinch(harm(3), harm(2)) == "scream:3"
+    assert flinch(harm(1, "bleeding")) is flinch(harm(9, "poisoned")) is flinch() is None
+    assert flinch(harm(2), harm(9, "bleeding")) == "wince:3"
+    c.session.set_status(c, {**c.status, "conditions": {"prone": None, "down": None}})
+    assert flinch(harm(6)) is None
+
+
+def told(plays: list[dict], name: str = "flinch") -> list[str]:
+    """What Zoie's card says at each frame of a turn's plays, where the frames have the bar's cards."""
+    found = []
+    for frame in (f for p in plays for f in p["frames"]):
+        for op in frame.get("ops", ()):
+            if op["op"] == "set" and "cards" in op["f"]:
+                found.append(next(c for c in op["f"]["cards"] if c["id"] == B))
+    return [c.get(name, "") for c in found]
+
+
+def test_a_punch(tmp_path):
+    """Scenarios "A punch" and "Undone", and the flinch's share of "Not before the blow": it comes with the flash."""
+    s = duel(tmp_path, hp=40, max_hp=40)
+    turn = s.presenter.turn_no
+    plays = act(s, "jab")
+    flinch = f"wince:{turn}"
+    assert card(s).flinch == ""  # held while the turn plays: the browser gets it with the blow
+    said = told(plays)
+    assert said and said[0] == flinch
+    motion_end(s)
+    assert card(s).flinch == flinch and card(s, A).flinch == ""
+    s.presenter.action_undo()
+    assert not any(c.flinch for c in s.presenter.roster_cards)
+
+
+def test_a_turn_later(tmp_path):
+    """Scenario "A punch", its end: the next turn, which hurts nobody, leaves no card a flinch."""
+    s = duel(tmp_path, hp=40, max_hp=40)
+    act(s, "jab")
+    motion_end(s)
+    assert card(s).flinch
+    act(s, "guard")
+    motion_end(s)
+    assert not any(c.flinch for c in s.presenter.roster_cards)
+
+
+def test_not_before_the_blow(tmp_path):
+    """Scenarios "Not before the blow" and "Knocked out cold": Aida walks up and jabs; Zoie is spent until it lands,
+    shocked from the frame that flashes her card, and after them."""
+    s = duel(tmp_path, at=(8, 3), hp=2, max_hp=10)
+    assert card(s).look == "spent"
+    s.presenter.dest = (7, 3)
+    plays = act(s, "jab")
+    status = s.presenter.session.state.fighters[B]
+    assert status["fell"]["share"] >= 0.4  # noqa: PLR2004  half of hers and more
+    assert card(s).look == "spent"
+    anim = s.presenter.maps["map"].anim
+    blow = next(i for i, f in enumerate(anim) if (8, 3) in f.flash)
+    _, roster = s.presenter.motion_frames()
+    looks = [next(c for c in cards if c.id == B).look for cards in roster]
+    assert blow and looks == ["spent"] * blow + ["shock"] * (len(anim) - blow)
+    assert told(plays, "look")[-1] == "shock"  # the browser's frames too
+    motion_end(s)
+    assert (card(s).look, card(s).flinch) == ("shock", "")
+
+
+def test_how_they_went_down(tmp_path):
+    """Scenarios "Bled out", "Knocked out, then bled to death" and "Dragged away", by the falls the turns leave."""
+    s = duel(tmp_path, hp=2, max_hp=10)
+    act(s, "jab")
+    motion_end(s)
+    fell = s.presenter.session.state.fighters[B]["fell"]
+    changed(s, position=[8, 3], fell={k: fell[k] for k in ("side", "share")})  # what falls.py leaves (test_falls.py)
+    assert card(s).look == "shock"
+    changed(s, hp=-10, died_at=[8, 3], position=None, fell={"side": 1, "force": "light", "share": 0.1})
+    assert card(s).look == "limp"
+
+
+def test_the_look_in_the_replay_viewer(tmp_path):
+    """Scenario "Undone", in the viewer: its cards have the looks; a flinch comes on a step forward alone, and the blow is
+    not told before the frame it lands in."""
+    s = duel(tmp_path, hp=40, max_hp=40)
+    act(s, "jab")
+    motion_end(s)
+    viewer = RP.Replay(RP.ReplayData.load(s.presenter.session.folder))
+
+    def seen() -> K.FighterCard:
+        return next(c for c in K.find(viewer.view(), "status").cards if c.id == B)
+
+    count = viewer.data.count
+    hit = next(i for i, out in enumerate(viewer.data.outcomes) if out is not None and out.target == B)
+    assert not seen().flinch
+    viewer.show(hit - 1)
+    assert not seen().flinch
+    viewer.action_step(1)
+    assert seen().flinch == card(s).flinch
+    beside = dict(K.find(viewer.view(), RP.MAP_ID).beside)["status"]
+    first = [next(c for c in cards if c.id == B).flinch for cards in beside]
+    assert first[-1] == seen().flinch
+    viewer.show(hit - 1)
+    assert not seen().flinch
+    viewer.show(count)
+    assert seen().face == "looked"
 
 @pytest.mark.web
 def test_a_click_on_a_face(chromium, tmp_path):
