@@ -11,7 +11,7 @@
 // every answer carries back as `n`: the last taken, so an answer made before the page's latest move doesn't undo it)
 // and the two switches kept between fights (`setting`, on the same count).
 
-import type { Wounds } from "./faces";
+import type { Look, Wounds } from "./faces";
 import type { FireEffect } from "./fire";
 
 /** A span's own style: the colours it sets (`#rrggbb`) and its flags (bold, italic, underline, strike, dim,
@@ -66,6 +66,8 @@ export interface FighterCard {
   background?: string;
   face?: string; // the name of their face in the bar's `faces` (fighter-faces)
   wounds?: Wounds; // what it shows, {look: share of the max HP}
+  look?: Look; // how their face looks; absent: calm
+  flinch?: string; // ... and for a moment, once, with the turn that hurt them ("wince:12")
   blood?: string; // their blood's material and colour, when not plain ("oil:#1a4fd0")
 }
 

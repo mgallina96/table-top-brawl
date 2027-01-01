@@ -7,6 +7,9 @@
 // Each wound has a share it starts at and is full GROWN later. Each, and each run of blood from it, has a generator of
 // its own, seeded by the fighter and its name, and a run's length only says where it stops: so a larger share keeps every
 // pixel a smaller one marked. One generator for all would move every run as the share grows.
+//
+// A face may have looks (`looks`), patches on its neutral pixels; withLook() lays one. Where the wounds are goes by the neutral
+// face, whatever the look, so none of them moves when it changes.
 import { lookOf, paletteOf, type StainLook } from "./bloodied";
 import { MATERIALS, type RGB } from "./gore";
 import { rng } from "./ground";
@@ -15,24 +18,38 @@ export const FACE_SIDE = 56;
 const N = FACE_SIDE;
 const ALL = N * N;
 const GROWN = 0.35; // a cut's or a hole's share from its start to its fullest
+const HIDDEN = 6; // an eye with fewer of bareSkin()'s places free is under the hair
 const APART = 17; // the eyes' distance that the lengths here are for: `u` is this face's to it
 export const RIM: RGB = [5, 4, 4];
 
-/** A portrait's face (portraits.py): its palette, its pixels, what each is, those that change when the eyes close, and
- * where its features are. */
+/** How a face looks besides neutral (portraits.LOOKS). */
+export type Look = "limp" | "shock" | "wince" | "spent" | "scream" | "fierce";
+
+/** What a look changes of a face: its place, and "." where the face's own pixel stays (`closed`: the look's own). */
+export interface Patch {
+  x: number;
+  y: number;
+  rows: string[];
+  parts: string[];
+  closed: string[];
+}
+
+/** A portrait's face (portraits.py): its palette, its pixels, what each is, those that change when the eyes close,
+ * where its features are, and its looks. */
 export interface Face {
   palette: string[];
   rows: string[];
   parts: string[];
   closed: string[];
   points: Record<"left_eye" | "right_eye" | "nose" | "mouth" | "chin", [number, number]>;
+  looks?: Partial<Record<Look, Patch>>;
 }
 
 /** What the face shows, each look's share of the max HP (wounds.py). */
 export type Wounds = Partial<Record<"blunt" | "slashing" | "piercing" | "burnt" | "acid" | "poison", number>>;
 
 const DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz";
-const [SKIN, NECK, HAIR, EYE, LIP, GLASS, CLOTH] = ["s", "n", "h", "e", "l", "g", "c"];
+const [SKIN, NECK, HAIR, EYE, LIP, GLASS, CLOTH, MOUTH] = ["s", "n", "h", "e", "l", "g", "c", "m"];
 
 type Mask = Uint8Array;
 type Point = readonly [number, number];
@@ -165,14 +182,43 @@ function bloodOf(look: StainLook): Blood {
 /** How blood spreads in hair: the steps to the pixels round one, and how long each is. */
 const SPREAD = [[0, 1, 0.75], [0, -1, 1.1], [-1, 0, 1.5], [1, 0, 1.5], [-1, 1, 1.15], [1, 1, 1.15], [-1, -1, 1.5], [1, -1, 1.5]];
 
+/** The look drawn in the place of one the face lacks; none: the neutral face. */
+const INSTEAD: Partial<Record<Look, Look>> = { shock: "limp", scream: "wince" };
+const SHUT: readonly string[] = ["limp", "wince"]; // the looks whose eyes are closed
+
+/** The face with `look` laid on it, the look it came to ("": the neutral one) and whether its eyes are closed with the
+ * modelled lids: those of a face with no `limp`. */
+export function withLook(face: Face, look: Look | ""): { face: Face; look: Look | ""; lids: boolean } {
+  let at = look;
+  while (at && !face.looks?.[at]) {
+    if (at === "limp") return { face, look: "", lids: true };
+    at = INSTEAD[at] ?? "";
+  }
+  const patch = at && face.looks?.[at];
+  if (!patch) return { face, look: "", lids: false };
+  const laid = (on: string[], over: string[]) => {
+    const out = [...on];
+    over.forEach((row, k) => {
+      const under = out[patch.y + k];
+      const end = patch.x + row.length;
+      out[patch.y + k] = under.slice(0, patch.x) + [...row].map((c, i) => (c === "." ? under[patch.x + i] : c)).join("") + under.slice(end);
+    });
+    return out;
+  };
+  const bare = face.closed.map((row) => ".".repeat(row.length));
+  return { face: { ...face, rows: laid(face.rows, patch.rows), parts: laid(face.parts, patch.parts), closed: laid(bare, patch.closed) }, look: at, lids: false };
+}
+
 /** One face being painted: what is where on it, and the inks laid so far. */
 class Painting {
   readonly parts: string; // each pixel's part, "." for none
+  readonly calm: string; // ... on the neutral face, for where a wound goes: it stays there from look to look
   readonly on: Mask;
   readonly rgb = new Float64Array(3 * ALL);
   readonly shut: RGB[]; // the pixels with the eyes closed
   readonly light = new Float64Array(ALL).fill(1); // each pixel's beside its own part's
   readonly bare = new Float64Array(ALL); // each pixel's before any ink
+  readonly lid = new Uint8Array(ALL); // where a closed eye is drawn over an open one
   readonly noise: Float64Array; // smooth, from 0 to 1
   readonly fine: Float64Array; // each pixel its own
   readonly wet = new Uint8Array(ALL); // blood that runs: 1, or 2 where it gathers
@@ -187,11 +233,14 @@ class Painting {
   readonly middle: number; // between the eyes
   depth = 1; // how light the skin is, up to 1
 
+  /** `face`: with its look laid on it, which is `look`; `neutral`: without; `lids`: with the eyes closed. */
   constructor(
     readonly face: Face,
+    readonly look: Look | "",
+    neutral: Face,
     readonly who: string,
     readonly blood: Blood,
-    readonly dead: boolean,
+    lids: boolean,
     swollen: boolean,
   ) {
     const pal = face.palette.map(hex);
@@ -206,17 +255,20 @@ class Painting {
     this.wide = 0.27 * apart;
     this.high = 0.125 * apart;
     this.middle = (left[0] + right[0]) / 2;
+    this.calm = neutral.parts.join("");
     const seen = [left, right].map((at) => this.bareSkin(at));
     this.s = seen[0] + 1 < seen[1] ? 1 : seen[1] + 1 < seen[0] ? -1 : dice(`${who}side`).next() < 0.5 ? -1 : 1; // the worst where no hair hides it
     [this.eye, this.other] = this.s < 0 ? [left, right] : [right, left];
+    const lone = look === "shock" && Math.min(...seen) < HIDDEN; // the one eye left to stare with swells, but not shut
     for (let i = 0; i < ALL; i++) {
       const [x, y] = [i % N, (i / N) | 0];
-      const closed = dead || (swollen && Math.abs(x + 0.5 - this.eye[0]) < this.wide * 1.4 && Math.abs(y + 0.5 - this.eye[1]) < this.high * 3);
+      const closed = lids || (swollen && !lone && Math.abs(x + 0.5 - this.eye[0]) < this.wide * 1.4 && Math.abs(y + 0.5 - this.eye[1]) < this.high * 3);
       const c = (closed ? this.shut[i] : open[i]) ?? [0, 0, 0];
+      if (closed) this.lid[i] = 1;
       this.rgb.set(c, 3 * i);
       this.bare[i] = lum(...(c as RGB));
     }
-    for (const group of [SKIN + LIP + EYE, NECK, HAIR, CLOTH, GLASS]) {
+    for (const group of [SKIN + LIP + EYE, MOUTH, NECK, HAIR, CLOTH, GLASS]) {
       const own = [...this.parts].flatMap((p, i) => (group.includes(p) ? [i] : []));
       if (!own.length) continue;
       const usual = Math.max(30, median(own.map((i) => this.bare[i])));
@@ -236,9 +288,9 @@ class Painting {
   }
 
   /** The part at a place ("." off the face). */
-  at(x: number, y: number): string {
+  at(x: number, y: number, parts = this.parts): string {
     const [j, i] = [Math.trunc(x), Math.trunc(y)];
-    return x >= 0 && x < N && y >= 0 && y < N ? this.parts[i * N + j] : ".";
+    return x >= 0 && x < N && y >= 0 && y < N ? parts[i * N + j] : ".";
   }
 
   /** The pixels of those parts. */
@@ -249,7 +301,7 @@ class Painting {
   /** How much of the cheek and the eye at `at` no hair covers. */
   bareSkin(at: Point): number {
     let n = 0;
-    for (const dx of [-3, 0, 3]) for (const dy of [-1, 1, 3]) if ((EYE + SKIN).includes(this.at(clip(at[0] + dx, 0, N - 1), clip(at[1] + dy, 0, N - 1)))) n++;
+    for (const dx of [-3, 0, 3]) for (const dy of [-1, 1, 3]) if ((EYE + SKIN).includes(this.at(clip(at[0] + dx, 0, N - 1), clip(at[1] + dy, 0, N - 1), this.calm))) n++;
     return n;
   }
 
@@ -277,7 +329,7 @@ class Painting {
   flow(name: string, x: number, y: number, rows: number, thick: number, bead = true): void {
     const r = this.dice(`run${name}`);
     const { nose } = this.face.points;
-    const onFace = (p: string) => p === SKIN || p === LIP || p === EYE;
+    const onFace = (p: string) => p === SKIN || p === LIP || p === EYE || p === MOUTH; // into a mouth, and on from its lip
     const { u, wet } = this;
     let [was, left, row] = ["", rows, 0];
     while (left > 0 && y >= 0 && y < N && x >= 0 && x < N) {
@@ -304,7 +356,7 @@ class Painting {
       const two = thick > 1.25 && row < rows * 0.65 && (Math.trunc(i / 3) + j) % 5;
       for (let q = j; q <= (two ? j + 1 : j); q++) {
         const p = q < N ? this.parts[i * N + q] : ".";
-        if (p !== EYE && (p === part || (onFace(p) && onFace(part)))) wet[i * N + q] ||= 1;
+        if (p !== EYE && p !== MOUTH && (p === part || (onFace(p) && onFace(part)))) wet[i * N + q] ||= 1;
       }
       let dx = r.normal(0.24);
       if (onFace(part)) {
@@ -412,18 +464,21 @@ function poison(p: Painting, t: number): void {
   const { u, middle } = p;
   const { mouth } = p.face.points;
   const top = p.eye[1];
+  // a closed eye of a look is skin; modelled lids stay as they are
+  const lids = where((i) => p.parts[i] === EYE && !!p.face.looks && (SHUT.includes(p.look) || !!p.lid[i]));
   const usual = (parts: string) => median([...p.parts].flatMap((c, i) => (parts.includes(c) ? [p.bare[i]] : [])));
   for (const [parts, c] of [[SKIN + LIP, [186, 196, 160]], [NECK, [128, 138, 112]]] as [string, RGB][]) {
     const m = p.of(parts);
+    if (parts.includes(SKIN)) for (let i = 0; i < ALL; i++) m[i] ||= lids[i];
     if (m.some((v) => v)) p.ink(m, times(c, clip(usual(parts) / 175, 0.45, 1)), 0.62 * t);
   }
-  const skin = p.of(SKIN);
+  const skin = p.of(SKIN).map((v, i) => v || lids[i]);
   for (const e of [p.eye, p.other]) {
     const socket = (i: number) => p.far(i, [e[0], e[1] + 0.8 * u], 6.3 * u, 4.2 * u, 0.35);
     p.ink((i) => !!skin[i] && socket(i) < 1.15, [118, 84, 122], 0.42 * t);
     p.ink((i) => !!skin[i] && socket(i) < 0.6, [84, 50, 92], 0.55 * t);
   }
-  p.ink((i) => p.parts[i] === EYE && p.bare[i] > 95, [206, 150, 110], 0.6 * t);
+  p.ink((i) => p.parts[i] === EYE && !lids[i] && p.bare[i] > 95, [206, 150, 110], 0.6 * t);
   p.ink(p.of(LIP), [92, 72, 128], 0.8 * t);
   const face = p.of(SKIN + LIP + EYE);
   const off = grown(where((i) => !face[i]));
@@ -489,9 +544,18 @@ function blunt(p: Painting, t: number): void {
     const under = (i: number) => ((i / N) | 0) + 0.5 > top - 3.3 * u;
     for (const [most, ink, a] of [[1.15, [190, 104, 104], 0.5], [0.85, [142, 62, 98], 0.62], [0.5, [98, 40, 86], 0.6]] as [number, RGB, number][])
       spot((i) => under(i) && ring(i) < most, ink, a * k, 1.1);
-    p.ink((i) => !!flesh[i] && p.far(i, [eye[0], top + 3 * u], 5 * u, 1.3 * u, 0) < 1, [62, 24, 58], 0.6 * k);
-    p.ink((i) => p.parts[i] === EYE && p.bare[i] > 90, [190, 60, 54], 0.7 * k);
-    if (swollen(t)) spot((i) => p.far(i, [eye[0] - 1, top - 0.9 * u], 3 * u, u, 0) < 1, [168, 96, 120], 0.5, 1);
+    const near = (e: Point, i: number) => Math.abs((i % N) - e[0]) < 8 * u;
+    const stare = (i: number) => p.look === "shock" && !p.lid[i] && p.parts[i] === EYE && p.bare[i] > 110 && near(eye, i);
+    for (let i = 0; i < ALL; i++) if (stare(i)) for (let q = 0; q < 3; q++) p.rgb[3 * i + q] = p.bare[i] * [0.92, 0.72, 0.72][q]; // a blank eye shows through it
+    p.ink((i) => !!flesh[i] && !stare(i) && p.far(i, [eye[0], top + 3 * u], 5 * u, 1.3 * u, 0) < 1, [62, 24, 58], 0.6 * k);
+    const white = (i: number) => p.parts[i] === EYE && p.bare[i] > 90;
+    if (!p.face.looks) p.ink(white, [190, 60, 54], 0.7 * k);
+    else if (!SHUT.includes(p.look)) {
+      const blank = p.look === "shock"; // its whites are all there is to tell it by
+      p.ink((i) => white(i) && near(eye, i), [190, 60, 54], (blank ? 0.2 : 0.7) * k);
+      p.ink((i) => white(i) && near(other, i), [226, 120, 112], (blank ? 0.1 : 0.3) * k);
+    }
+    if (swollen(t) && p.look !== "shock") spot((i) => p.far(i, [eye[0] - 1, top - 0.9 * u], 3 * u, u, 0) < 1, [168, 96, 120], 0.5, 1);
   }
   k = step(t, 0.3, 0.6);
   if (k) spot((i) => p.far(i, [nose[0], nose[1] - 2.2 * u], 2.3 * u, 3 * u, 0.2) < 1, [196, 70, 66], 0.5 * k, 1);
@@ -507,6 +571,8 @@ function blunt(p: Painting, t: number): void {
     p.later.push([lip, p.blood.dark, 1, 0.5]);
     p.flow("lip", split + s * 0.6 * u, mouth[1] + 1.5 * u, (chin[1] - mouth[1] + 7) * k, 1 + 0.5 * k);
   }
+  k = step(t, 0.35, 0.8);
+  if (k) p.ink(p.of(MOUTH), [74, 8, 14], 0.6 * k, 1.1); // the teeth too
   k = step(t, 0.6, 1);
   if (!k) return;
   p.drench([middle - s * 3 * u, top], 1 + 13 * k);
@@ -564,7 +630,7 @@ function piercing(p: Painting, t: number): void {
 function burnt(p: Painting, t: number): void {
   const { s, u, fine, noise } = p;
   const { nose } = p.face.points;
-  const face = p.of(SKIN + LIP + EYE);
+  const face = p.of(SKIN + LIP + EYE + MOUTH);
   const row = Array.from({ length: N }, (_, x) => x).filter((x) => face[Math.trunc(nose[1]) * N + x]);
   const side = row.length ? (s > 0 ? row[0] : row[row.length - 1]) : p.middle;
   const from: Point = [side + s * 1.5 * u, nose[1] - u];
@@ -605,7 +671,7 @@ function acid(p: Painting, t: number): void {
   const { s, u, eye, other, fine, noise } = p;
   const room = (q: Point) => {
     let n = 0;
-    for (let i = 0; i < ALL; i++) if (p.parts[i] === SKIN && Math.hypot((i % N) + 0.5 - q[0], ((i / N) | 0) + 0.5 - q[1] - 6 * u) < 6 * u) n++;
+    for (let i = 0; i < ALL; i++) if (p.calm[i] === SKIN && Math.hypot((i % N) + 0.5 - q[0], ((i / N) | 0) + 0.5 - q[1] - 6 * u) < 6 * u) n++;
     return n;
   };
   const free = room(eye) > 1.25 * room(other) || p.bareSkin(eye) > p.bareSkin(other) + 1;
@@ -676,7 +742,7 @@ function crack(p: Painting, t: number): void {
 /** The dead: the skin goes grey, the lips with it; the hair and the cloth only lose their light. */
 function pale(p: Painting): void {
   for (let i = 0; i < ALL; i++) {
-    const flesh = (SKIN + LIP + EYE + NECK).includes(p.parts[i]);
+    const flesh = (SKIN + LIP + EYE + NECK + MOUTH).includes(p.parts[i]);
     const [keep, dim, tint] = flesh ? [0.38, 0.8, [0.97, 1, 1.02]] : [0.75, 0.72, [1, 1, 1]];
     const grey = lum(p.rgb[3 * i], p.rgb[3 * i + 1], p.rgb[3 * i + 2]);
     for (let k = 0; k < 3; k++) p.rgb[3 * i + k] = (keep * p.rgb[3 * i + k] + (1 - keep) * grey) * dim * tint[k];
@@ -684,12 +750,14 @@ function pale(p: Painting): void {
 }
 
 /** The face of fighter `who` as RGBA pixels, FACE_SIDE a side: their `wounds` in the blood that `blood` names (a wire
- * entry's material and colour: lookOf()), dead or not, and its rim. The same arguments always give the same pixels. */
-export function paintFace(face: Face, who: string, wounds: Wounds = {}, blood = "", dead = false): Uint8ClampedArray<ArrayBuffer> {
+ * entry's material and colour: lookOf()), dead or not, in that `look` (the dead's, without one: the eyes closed), and its
+ * rim. The same arguments always give the same pixels. */
+export function paintFace(face: Face, who: string, wounds: Wounds = {}, blood = "", dead = false, look: Look | "" = ""): Uint8ClampedArray<ArrayBuffer> {
   const share = (look: keyof Wounds) => clip(wounds[look] ?? 0, 0, 1);
-  const p = new Painting(face, who, bloodOf(lookOf(blood)), dead, swollen(share("blunt")));
-  const looks: [keyof Wounds, (p: Painting, t: number) => void][] = [["poison", poison], ["blunt", blunt], ["slashing", slashing], ["piercing", piercing], ["burnt", burnt], ["acid", acid]];
-  for (const [look, draw] of looks) if (share(look)) draw(p, share(look));
+  const shown = withLook(face, look || (dead ? "limp" : ""));
+  const p = new Painting(shown.face, shown.look, face, who, bloodOf(lookOf(blood)), shown.lids, swollen(share("blunt")));
+  const harms: [keyof Wounds, (p: Painting, t: number) => void][] = [["poison", poison], ["blunt", blunt], ["slashing", slashing], ["piercing", piercing], ["burnt", burnt], ["acid", acid]];
+  for (const [harm, draw] of harms) if (share(harm)) draw(p, share(harm));
   bleed(p);
   if (p.parts.includes(GLASS) && share("blunt") > 0.35) crack(p, share("blunt"));
   if (dead) pale(p);
@@ -703,16 +771,41 @@ const KEPT = 64; // the faces kept painted
 const painted = new Map<string, Uint8ClampedArray<ArrayBuffer>>();
 
 /** What the picture of a card's face depends on: it is painted again only when this changes. */
-export function faceKey(name: string, who: string, wounds: Wounds | undefined, blood: string | undefined, dead: boolean): string {
-  return JSON.stringify([name, who, Object.entries(wounds ?? {}).sort(), blood ?? "", dead]);
+export function faceKey(name: string, who: string, wounds: Wounds | undefined, blood: string | undefined, dead: boolean, look: Look | "" = ""): string {
+  return JSON.stringify([name, who, Object.entries(wounds ?? {}).sort(), blood ?? "", dead, look]);
 }
 
 /** Put a card's face on its canvas; `key` is faceKey()'s, and one painted before is drawn from the cache. */
-export function drawFace(canvas: HTMLCanvasElement, key: string, face: Face, who: string, wounds?: Wounds, blood?: string, dead = false): void {
+export function drawFace(canvas: HTMLCanvasElement, key: string, face: Face, who: string, wounds?: Wounds, blood?: string, dead = false, look: Look | "" = ""): void {
   const known = key + face.palette.join("");
-  const pixels = painted.get(known) ?? paintFace(face, who, wounds, blood, dead);
+  const pixels = painted.get(known) ?? paintFace(face, who, wounds, blood, dead, look);
   painted.delete(known);
   painted.set(known, pixels);
   if (painted.size > KEPT) painted.delete(painted.keys().next().value!);
   canvas.getContext("2d")?.putImageData(new ImageData(pixels, N, N), 0, 0);
+}
+
+export const FLINCH = 900; // how long a flinch shows, in milliseconds: a hit's flash is too short to read a face
+
+/** The flinch of one card: its look for FLINCH when a new one comes, then the card's own.
+ *
+ * What the card had when it was first seen is no news, and so is the same one again. */
+export class Flinch {
+  private seen: string;
+  private look: Look | "" = "";
+  private until = -Infinity;
+
+  constructor(flinch: string | undefined) {
+    this.seen = flinch ?? "";
+  }
+
+  /** What to show at `now` (milliseconds) of a card with this `flinch` and this `look`, and for how long (0: till it changes). */
+  shown(flinch: string | undefined, look: Look | "", now: number): { look: Look | ""; left: number } {
+    if ((flinch ?? "") !== this.seen) {
+      this.seen = flinch ?? "";
+      if (flinch) [this.look, this.until] = [flinch.split(":")[0] as Look, now + FLINCH];
+    }
+    if (look === "limp" || look === "shock") this.until = -Infinity; // nobody winces as they go down
+    return now < this.until ? { look: this.look, left: this.until - now } : { look, left: 0 };
+  }
 }
