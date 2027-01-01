@@ -157,7 +157,7 @@ class MatchFight(FightPresenter):
     def undo_refusal(self) -> str | None:
         """A recorded match can't be taken back (the tournament's later matches may already carry its result)."""
         m = self.match
-        if m.state.match(m.stage, m.index)["winner"] is not None:
+        if T.decided(m.state.match(m.stage, m.index)):
             return "The match is recorded: it can't be taken back"
         return None
 
@@ -314,7 +314,7 @@ class MatchFight(FightPresenter):
     def record_match(self) -> None:
         """The match's result in the tournament (once), then back to the bracket by itself when unattended."""
         m = self.match
-        if m.state.match(m.stage, m.index)["winner"] is None:
+        if not T.decided(m.state.match(m.stage, m.index)):
             outcome = self.sc.outcome
             winner = T.winner_of(outcome, m.entrant_sides) or m.entrants[0]
             statuses = {n: R.st(self.participant(n)) for n in m.names}
@@ -390,13 +390,18 @@ def fighter_hp(state: T.TournamentState, fid: str) -> tuple[int, int]:
     return s["hp"], s["max_hp"]
 
 
+def match_words(state: T.TournamentState, si: int, mi: int) -> str:
+    """Who is in match (si, mi), in a line: "Aida Grassi vs Wolf"."""
+    return " vs ".join(state.match(si, mi)["slots"])
+
+
 def match_lines(state: T.TournamentState, si: int, mi: int, *, next_up: bool) -> Text:
     """A match in the bracket: the two entrants (the winner marked), how it was won; the next match highlighted."""
     m = state.match(si, mi)
     text = Text()
     for name in m["slots"]:
         won = m["winner"] == name
-        style = "reverse bold" if next_up else ("bold green" if won else ("dim" if m["winner"] else ""))
+        style = "reverse bold" if next_up else ("bold green" if won else ("dim" if T.decided(m) else ""))
         text.append(("✓ " if won else "  ") + name, style)
         text.append("\n")
     if m["winner"]:
@@ -552,8 +557,7 @@ class Bracket(Presenter):
         if self.state.winner:
             return f"{self.state.winner} wins the tournament"
         if nxt:
-            a, b = self.state.match(*nxt)["slots"]
-            return f"Next: {a} vs {b}  ({self.state.stage_label(nxt[0])})"
+            return f"Next: {match_words(self.state, *nxt)}  ({self.state.stage_label(nxt[0])})"
         return ""
 
     def mounted(self) -> None:
@@ -622,7 +626,7 @@ class Bracket(Presenter):
         nxt = self.state.next_match()
         if nxt is None:
             return False
-        names = [n for e in self.state.match(*nxt)["slots"] for n in self.state.fielded(e)]
+        names = [n for e in self.state.match(*nxt)["slots"] for n in self.state.fielded(e, nxt[0])]
         return all(self.state.control.get(n) == T.AI for n in names)
 
     def disarm(self) -> None:
@@ -790,7 +794,7 @@ def saved_match(state: T.TournamentState, si: int, mi: int) -> Match:
     """Match (si, mi) as open_match() recorded it (a state saved before teams: its two participants in slot order)."""
     m = state.match(si, mi)
     entrant_sides = state.entrant_sides(si, mi)
-    fighters = m.get("fighters") or {e: state.members(e) for e in m["slots"]}
+    fighters = m.get("fighters") or {e: state.members(e, si) for e in m["slots"]}
     sides = m.get("sides") or {n: entrant_sides[e] for e, names in fighters.items() for n in names}
     names = list(sides)
     return Match(state, si, mi, names, sides, list(m["slots"]), fighters, entrant_sides, state.stage_high_risk(si))
@@ -835,7 +839,7 @@ def unfinished(state: T.TournamentState) -> tuple[int, int] | None:
     if state.current is None:
         return None
     si, mi = state.current
-    if state.match(si, mi)["winner"] is None and (state.match_folder(si, mi) / SETTINGS).exists():
+    if not T.decided(state.match(si, mi)) and (state.match_folder(si, mi) / SETTINGS).exists():
         return si, mi
     return None
 

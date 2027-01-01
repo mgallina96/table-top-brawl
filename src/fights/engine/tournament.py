@@ -391,6 +391,11 @@ def new_match(slots: Sequence[str], si: int, j: int) -> dict:
     return {"slots": list(slots), "winner": None, "how": None, "text": None, "folder": f"stage{si + 1}_match{j}"}
 
 
+def decided(match: dict) -> bool:
+    """The match is over: it has a winner, or is `done` (a match of many entrants, a lone run: neither has a winner)."""
+    return bool(match["winner"] or match.get("done"))
+
+
 def coin_order(pair: Sequence[str], rng: random.Random) -> list[str]:
     """A pair in the order a coin puts them on the scenario's slot sides."""
     return list(pair) if rng.random() < COIN else [pair[1], pair[0]]
@@ -606,17 +611,21 @@ class TournamentState(RunState):
         """Every entrant, in the file's order."""
         return [e["name"] for e in self.record["entrants"]]
 
-    def members(self, entrant: str) -> list[str]:
-        """The fighters (ids) of `entrant`, in member order (a participant: themselves)."""
-        return next(e["members"] for e in self.record["entrants"] if e["name"] == entrant)
+    def members(self, entrant: str, si: int | None = None) -> list[str]:
+        """The fighters (ids) of `entrant`, in member order (a participant: themselves).
+
+        In a match of stage `si`, whose own `teams` (drawn for that round alone) come before the tournament's entrants.
+        """
+        drawn = (self.stages[si].get("teams") or []) if si is not None else []
+        return next(e["members"] for e in [*drawn, *self.record["entrants"]] if e["name"] == entrant)
 
     def team_of(self, fighter: str) -> str | None:
         """The team `fighter` plays for, or None in a tournament of participants."""
         return self.fighter(fighter).get("team")
 
-    def fielded(self, entrant: str) -> list[str]:
-        """The fighters `entrant` puts in a match: the living ones; with full recovery, all but those `killed`."""
-        names = self.members(entrant)
+    def fielded(self, entrant: str, si: int | None = None) -> list[str]:
+        """The fighters `entrant` puts in a match (of stage `si`): the living; with full recovery, all but the `killed`."""
+        names = self.members(entrant, si)
         if self.record["full_recovery"]:
             return [n for n in names if n not in self.killed]
         return [n for n in names if not is_dead(self.status.get(n))]
@@ -638,7 +647,7 @@ class TournamentState(RunState):
         if not self.stages or self.stages[-1]["kind"] == MATCHDAY:
             return everyone
         last = self.stages[-1]["matches"]
-        if all(m["winner"] for m in last):
+        if all(decided(m) for m in last):
             winners = {m["winner"] for m in last}
             return [n for n in everyone if n in winners]
         return [n for m in last for n in m["slots"] if m["winner"] in (None, n)]  # a decided match's loser is out
@@ -696,7 +705,7 @@ class TournamentState(RunState):
         entrant whose fighters were all killed in high-risk matches can't field anyone.
         """
         for mi, m in enumerate(self.stages[si]["matches"]):
-            if m["winner"] or self.current == [si, mi]:
+            if decided(m) or self.current == [si, mi]:
                 continue
             a, b = m["slots"]
             can = {e: bool(self.fielded(e)) for e in (a, b)}
@@ -754,7 +763,7 @@ class TournamentState(RunState):
         if self.winner or not self.stages:
             return None
         for j, m in enumerate(self.stages[-1]["matches"]):
-            if not m["winner"]:
+            if not decided(m):
                 return len(self.stages) - 1, j
         return None
 
@@ -772,12 +781,15 @@ class TournamentState(RunState):
         self.save()
 
     def entrant_sides(self, si: int, mi: int) -> dict[str, str]:
-        """{entrant: side} of match (si, mi): the first entrant on its scenario's first slot's side."""
-        slots = self.stages[si]["scenario"]["slots"]
-        first = slots[0]["side"]
-        other = next((s["side"] for s in slots if s["side"] != first), first)
-        a, b = self.match(si, mi)["slots"]
-        return {a: first, b: other}
+        """{entrant: side} of match (si, mi): as drawn (the match's `entrant_sides`), else in slot order.
+
+        In slot order: the first entrant on the scenario's first slot's side, the next on the next side, and so on.
+        """
+        m = self.match(si, mi)
+        if m.get("entrant_sides"):
+            return dict(m["entrant_sides"])
+        sides = list(dict.fromkeys(s.get("side") for s in self.stages[si]["scenario"]["slots"]))
+        return dict(zip(m["slots"], sides, strict=False))
 
     def line_up(self, si: int, mi: int) -> dict[int, str]:
         """{scenario slot index: fighter} of match (si, mi).
@@ -788,8 +800,8 @@ class TournamentState(RunState):
         slots = self.stages[si]["scenario"]["slots"]
         out = {}
         for e, side in self.entrant_sides(si, mi).items():
-            mine = [k for k, s in enumerate(slots) if s["side"] == side]
-            out.update(zip(mine, self.fielded(e), strict=False))
+            mine = [k for k, s in enumerate(slots) if s.get("side") == side]
+            out.update(zip(mine, self.fielded(e, si), strict=False))
         return out
 
     def open_match(self, si: int, mi: int) -> dict:
@@ -806,8 +818,8 @@ class TournamentState(RunState):
         sc = self.stages[si]["scenario"]
         at = self.line_up(si, mi)
         names = [at[k] for k in sorted(at)]
-        sides = {at[k]: sc["slots"][k]["side"] for k in sorted(at)}
-        fighters = {e: [n for n in names if n in self.members(e)] for e in m["slots"]}
+        sides = {at[k]: sc["slots"][k].get("side") for k in sorted(at)}
+        fighters = {e: [n for n in names if n in self.members(e, si)] for e in m["slots"]}
         carried = {} if self.record["full_recovery"] else self.status
         m.update(
             fighters=fighters,
@@ -855,7 +867,7 @@ class TournamentState(RunState):
 
     def advance(self) -> None:
         """Every stage fully decided ends (walkovers can decide a whole stage), until a match is to play or a winner."""
-        while not self.winner and self.stages and all(m["winner"] for m in self.stages[-1]["matches"]):
+        while not self.winner and self.stages and all(decided(m) for m in self.stages[-1]["matches"]):
             self.end_stage()
 
     def end_stage(self) -> None:
@@ -864,7 +876,7 @@ class TournamentState(RunState):
         stage = self.stages[si]
         if stage["kind"] == MATCHDAY and si == len(self.schedule) - 1:
             self.settle_table()
-        self.recover_stage(stage)
+        self.recover_stage(si)
         if si < self.stage_count() - 1:
             self.draw_stage()
         elif stage["kind"] == MATCHDAY:
@@ -876,8 +888,8 @@ class TournamentState(RunState):
         """How many stages the whole tournament has: its rounds, plus a round robin's playoff rounds."""
         return len(self.record["rounds"]) + (len(self.record["playoff_rounds"]) if self.record["playoff"] else 0)
 
-    def recover_stage(self, stage: dict) -> None:
-        """Without full recovery, every living fighter of every entrant still in recovers (recover()).
+    def recover_stage(self, si: int) -> None:
+        """Stage `si` is over: without full recovery, every living fighter of the entrants still in recovers (recover()).
 
         `start`: the knockdowns they carried into their match of this stage (a bye, a walkover or a match they didn't
         play: None, so one wound comes off).
@@ -885,8 +897,8 @@ class TournamentState(RunState):
         if self.record["full_recovery"]:
             return
         start = {}
-        for m in stage["matches"]:
-            fighters = m.get("fighters") or {e: self.members(e) for e in m["slots"]}
+        for m in self.stages[si]["matches"]:
+            fighters = m.get("fighters") or {e: self.members(e, si) for e in m["slots"]}
             if m["how"] != WALKOVER:
                 start.update({n: m.get("start_knockdowns", {}).get(n, 0) for names in fighters.values() for n in names})
         for e in self.remaining():

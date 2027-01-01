@@ -150,8 +150,7 @@ def tournament_run(folder: Path) -> dict:
         if state.winner:
             progress = f"won by {state.winner}"
         elif nxt is not None:
-            a, b = state.match(*nxt)["slots"]
-            progress = f"next: {a} vs {b} ({state.stage_label(nxt[0])})"
+            progress = f"next: {' vs '.join(state.match(*nxt)['slots'])} ({state.stage_label(nxt[0])})"
         else:
             progress = "not drawn yet"
         return _run(folder, TOURNAMENT, state.record["name"], progress=progress, fighters=state.entrant_names())
