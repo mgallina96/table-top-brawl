@@ -6471,8 +6471,8 @@ class TestScenarioApp:
         async def t(app, pilot):
             screen = app.screen
             ol = screen.query_one("#scnlist", OptionList)
-            assert ol.option_count == 8
-            assert str(ol.get_option_at_index(7).prompt) == "Wolves in the Park\npack · 3 slots"
+            assert ol.option_count == 10
+            assert str(ol.get_option_at_index(9).prompt) == "Wolves in the Park\npack · 3 slots"
 
         self.run_at(self.shipped(), (160, 45), t)
 

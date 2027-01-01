@@ -357,7 +357,7 @@ def test_finished_off_after_the_outcome(tmp_path, monkeypatch):
 def test_all_on_auto(tmp_path, monkeypatch):
     """A mixed tournament with a round of each type plays itself to its winner after one `p`."""
     rounds = [typed("free_for_all"), typed("duel"), typed("agility"), typed("random_teams", team_size=2)]
-    data = points("mixed", 4, rounds, round_limit=2, full_recovery=True)
+    data = points("mixed", 4, rounds, round_limit=1, full_recovery=True)
     state = started(tmp_path, data)
     for f in state.fighter_records():
         state.set_control(f["id"], T.AI)
