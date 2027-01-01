@@ -862,7 +862,7 @@ remembered in the data root's `settings.json`). Its shape, and why:
   `faces.ts` draws each wound, and each run of it, from a generator of its own, seeded by the fighter, the look and the wound's name: one shared generator would
   move every later wound when one grows. The invariant the tests hold at each step of 0.05: a pixel changed by a share is changed by every larger one. A new wound therefore grows from a
   fixed centre and adds, and nothing in it may be drawn at a place that depends on the share. A card's wounds are worked out from the status
-  ([engine.md](engine.md)) and never saved; the picture is painted when `faceKey()` changes (the canvas's `data-face`, for tests). The
+  ([engine.md](engine.md)) and never saved; the picture is painted when faceKey() changes (the canvas's `data-face`, for tests). The
   cheek that acid is on is the barer one, by the parts and not by the seed.
 - **A death goes limp in the client (map-3d-ragdoll).** The wire says how each body fell (`falls`: side, force, seed,
   push, `stood`, room), never a pose: `ragdoll.ts` works it out, with no clock and no `Math.random`, counting fixed steps, so a slow page, a
