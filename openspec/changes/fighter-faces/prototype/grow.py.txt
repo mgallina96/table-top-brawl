@@ -1,0 +1,17 @@
+
+import sys; sys.path.insert(0,'/private/tmp/claude-501/s/166191168708/scratchpad')
+import numpy as np
+from concurrent.futures import ProcessPoolExecutor
+import gore3 as G
+T=np.round(np.arange(.05,1.01,.05),2)
+def one(a):
+    k,name=a; base,_=G.hurt(name); last=None; lost=0; steps=0
+    for t in T:
+        im,_=G.hurt(name,**{k:t}); now=(G.hurt.wet if k!='acid' else np.abs(im-base).max(2)>1).copy()
+        if last is not None: lost=max(lost,int((last&~now).sum())); steps+=1
+        last=now
+    return k,name,lost,steps
+if __name__=='__main__':
+    with ProcessPoolExecutor(4) as ex: R=list(ex.map(one,[(k,n) for k in('blunt','slash','pierce','acid') for n in G.NAMES]))
+    for k in('blunt','slash','pierce','acid'): print(k,'worst loss',max((l,n) for q,n,l,_ in R if q==k))
+    print('steps checked',sum(r[3] for r in R))

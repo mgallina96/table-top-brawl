@@ -1,0 +1,130 @@
+"""Each face in its parts, and its closed eyes: both made on the full-size render, then reduced to the mosaic."""
+import sys,json,pickle; sys.path.insert(0,'/private/tmp/claude-501/s/166191168708/scratchpad')
+import numpy as np
+from PIL import Image,ImageDraw
+from scipy import ndimage as ndi
+from styles import source,kmeans,AP,to_lab,to_rgb,S,F,draw
+from wounds import NAMES
+OUT=json.load(open(S/'outlines.json')); GLASSES={'daisy_murray','julia_hartman'}; N=56; O=8
+SKIN,NECK,HAIR,EYE,LIP,GLASS,CLOTH=range(1,8)
+U8=to_lab(np.array([[255.,255,255]]))[0,0]>2
+lab_=lambda a:to_lab((a/255 if U8 else a).reshape(-1,3)).reshape(a.shape)
+def rgb_(l):
+    v=to_rgb(l.reshape(-1,3)).astype(float); return np.clip(v*(255 if v.max()<=1.01 else 1),0,255).reshape(l.shape)
+def smooth(P,n=12):
+    P=np.array(P); m=len(P); o=[]
+    for i in range(m):
+        a,b,c,d=P[i-1],P[i],P[(i+1)%m],P[(i+2)%m]
+        for t in np.arange(n)/n: o.append(.5*(2*b+(c-a)*t+(2*a-5*b+4*c-d)*t*t+(3*b-a-3*c+d)*t**3))
+    return [tuple(q) for q in o]
+def build(name):
+    a,m,l,x0,y0,side=source(name); R=N*O
+    g=np.meshgrid(y0+(np.arange(R)+.5)/R*side,x0+(np.arange(R)+.5)/R*side,indexing='ij')
+    hi=np.dstack([ndi.map_coordinates(ndi.median_filter(a[...,c],3),g,order=1,mode='nearest') for c in range(3)]); hi=255*(hi/255)**.82
+    on=ndi.map_coordinates(m.astype(float),g,order=0,mode='constant')>.5
+    # the crop's own coordinates -> here
+    W=Image.open(S/f'{name}_TPose_Front.png').width; q=W//2; k=W/400; T=lambda p:((p[0]*k+q-x0)/side*R,(p[1]*k+q-y0)/side*R)
+    P=[((l[i]-x0)/side*R,(l[i+1]-y0)/side*R) for i in(0,2,4,6)]+[((l[6]-x0)/side*R,(l[8]-y0)/side*R)]
+    el,er,no,mo,ch=map(np.array,P); D=er[0]-el[0]; Y,X=np.mgrid[0:R,0:R]+.5
+    im=Image.new('L',(R,R)); ImageDraw.Draw(im).polygon(smooth([T(p) for p in OUT[name]['face']]),fill=1); line=np.asarray(im)>0
+    L=lab_(hi); ew=.27*D; eh=(.2 if name=='marie_claire_girardot' else .125)*D
+    ell=lambda c,rx,ry:((X-c[0])/rx)**2+((Y-c[1])/ry)**2
+    eye=(ell(el,ew,eh)<1)|(ell(er,ew,eh)<1); near=(ell(el,ew*1.3,eh*2.3)<1)|(ell(er,ew*1.3,eh*2.3)<1)
+    seed=ndi.binary_erosion(line,iterations=R//40)&~near&(ell(mo,.36*D,.17*D)>1)&(Y>el[1]-.1*D); sm=np.median(L[seed],0)
+    out_=on&~ndi.binary_dilation(line,iterations=R//28)&(Y<mo[1]); hairc=kmeans(L[out_][::17]*AP,5); skinc=kmeans(L[seed][::11]*AP,4)
+    hairc=hairc[((hairc-sm*AP)**2).sum(1)>.004] if (((hairc-sm*AP)**2).sum(1)>.004).any() else hairc
+    d=lambda c:np.sqrt(((L[:,:,None]*AP-c)**2).sum(3).min(2)); ds,dh=ndi.gaussian_filter(d(skinc),2),ndi.gaussian_filter(d(hairc),2)
+    wide=ndi.binary_dilation(line,iterations=R//16); inner=ndi.binary_erosion(line,iterations=R//45)
+    jaw=np.array([np.where(line[:,x])[0].max() if line[:,x].any() else 0 for x in range(R)]); jaw=np.where(jaw>mo[1]-.2*D,jaw,mo[1]-.0*D)
+    under=Y>jaw[None,:]+R/110
+    skin=(ds<dh)&on
+    reg=np.zeros((R,R),int); reg[on]=HAIR
+    loose=line&~inner if name!='aria_calder' else np.zeros_like(line)
+    face=((line&~(loose&(dh<ds*.8)))|(wide&skin))&~under&on
+    far=line&(dh*1.9<ds)&~ndi.binary_dilation(near|(ell(mo,.36*D,.17*D)<1)|(ell(no,.2*D,.12*D)<1),iterations=3)&(Y<no[1]); lab,n=ndi.label(far)  # a fringe or a lock that comes down over it
+    for i in range(1,n+1):
+        z=lab==i
+        if z.sum()>R*R/900 and (ndi.binary_dilation(z,iterations=4)&on&~line).any(): face&=~z
+    reg[face]=SKIN
+    below=under&on&(Y>mo[1]); cx=ch[0]; neck=below&skin&(np.abs(X-cx)<.95*D)&~face; lb,n=ndi.label(neck); 
+    if n:
+        sz=ndi.sum(neck,lb,range(1,n+1)); neck=np.isin(lb,[i+1 for i in range(n) if sz[i]>R*R/700])
+    reg[neck]=NECK
+    cloth=below&~neck&(dh>.085)&(Y>ch[1]+.1*D); reg[cloth&(ds>.05)]=CLOTH
+    if name=='hatsumi_masane': reg[below&(L[...,0]>.55)&(Y>ch[1]+1)&(np.abs(X-cx)<.9*D)]=CLOTH
+    if name=='julia_hartman': reg[below&(L[...,1]>.09)&(Y>ch[1]-4)]=CLOTH
+    lip=(ell(mo,.33*D,.125*D)<1)&(reg==SKIN)&((L[...,1]>sm[1]+.018)|(L[...,0]<sm[0]-.07)); reg[ndi.binary_closing(lip,iterations=3)&(reg==SKIN)]=LIP
+    reg[eye&(reg==SKIN)]=EYE
+    if name in GLASSES:
+        z=(L[...,0]<(.5 if name=='daisy_murray' else .47))&(Y>el[1]-.36*D)&(Y<el[1]+.45*D)&on&~eye&(np.abs(X-(el[0]+er[0])/2)<1.02*D)&((reg==SKIN)|(name=='daisy_murray')); reg[z]=GLASS
+    for r_ in(SKIN,NECK): # no crumbs
+        lb,n=ndi.label(reg==r_)
+        for i,c in enumerate(ndi.sum(reg==r_,lb,range(1,n+1)) if n else []):
+            if c<R*R/1500: reg[lb==i+1]=HAIR if r_==NECK or True else r_
+    band=R*4//N; hz,sz_=reg==HAIR,np.isin(reg,(SKIN,NECK)); seam_h=hz&ndi.binary_dilation(sz_,iterations=band); seam_s=sz_&ndi.binary_dilation(hz,iterations=band)
+    for z,part in((seam_h,hz&~seam_h),(seam_s,seed)):
+        md_=np.median(L[part],0) if part.any() else sm; blue=z&(L[...,2]<md_[2]-.012); k_=np.clip((md_[2]-.012-L[...,2])/.012,0,1)[...,None]; new=L.copy(); new[...,1:]=md_[1:]*np.clip((L[...,0]-.2)/max(.05,md_[0]-.2),0,1)[...,None]   # the darker, the less colour
+        L=np.where(blue[...,None],L*(1-k_)+new*k_,L)
+    # the closed lids, modelled
+    cl=L.copy(); shape={}
+    skinish=np.isin(reg,(SKIN,EYE)); tone=np.median(L[seed][:,0])
+    for c,sg in((el,-1),(er,1)):   # each eye as it is open: its slant, its width, its middle, off its dark pixels
+        z=(ell(c,ew*1.15,eh*1.25)<1)&skinish&(L[...,0]<tone-.13); hid=((ell(c,ew,eh)<1)&(reg==HAIR)).sum()/max(1,(ell(c,ew,eh)<1).sum())
+        if z.sum()<40 or hid>.22: continue
+        wt=(tone-L[...,0])[z]; px,py=X[z],Y[z]; mx,my=(px*wt).sum()/wt.sum(),(py*wt).sum()/wt.sum(); cv=np.cov(np.vstack([px,py]),aweights=wt); ang=.5*np.arctan2(2*cv[0,1],cv[0,0]-cv[1,1])
+        half=np.clip(2.05*np.sqrt(cv[0,0]),.82*ew,1.12*ew); shape[sg]=(mx-c[0],my-c[1],half,float(np.clip(sg*ang,-.24,.12)))
+    for sg in(-1,1):               # one that the hair hides is the other's mirror
+        if sg not in shape and -sg in shape: q=shape[-sg]; shape[sg]=(-q[0],q[1],q[2],q[3])
+        shape.setdefault(sg,(0,0,ew,-.05))
+    slant=(shape[-1][3]+shape[1][3])/2
+    bad=(L[...,0]<tone-.16)|(reg==EYE)|~np.isin(reg,(SKIN,)); ok=(~bad).astype(float)
+    for c,sg in((el,-1),(er,1)):
+        dx_,dy_,half,own=shape[sg]; an=sg*(.6*own+.4*slant); mx,my=c[0]+.6*dx_,c[1]+.5*dy_
+        rx,ry=(X-mx)*np.cos(an)+(Y-my)*np.sin(an),-(X-mx)*np.sin(an)+(Y-my)*np.cos(an)
+        u,v=rx/(half*1.1),ry/(eh*1.5); d2=(u*u+v*v); z=(d2<1.12)&skinish; w=np.clip((1.12-d2)/.4,0,1)
+        sig=half*.42; near_=ok*(d2<4.5); den=ndi.gaussian_filter(near_,sig)+1e-4
+        fill=np.dstack([ndi.gaussian_filter(L[...,i]*near_,sig)/den for i in range(3)])      # the skin about it, its own light and shade carried over the lid
+        un=np.clip(u,-1,1); sag=.16+.52*(1-np.abs(un)**2.2)+.05*sg*un; top=np.clip((v+.95)/(sag+.95),0,1.2)
+        sh=-.045+.05*np.exp(-((top-.48)/.2)**2)*(1-.6*un**2)-.085*np.clip((top-.7)/.3,0,1)*(top<1)-.05*np.abs(un)**3
+        sh-=.085*np.exp(-((top-.1)/.085)**2)*(1-.55*np.abs(un))*(np.abs(un)<.95)                                # the crease, fading to the corners
+        sh-=.06*np.exp(-((v-sag-.24)/.17)**2)*(v>sag)*(1-.5*np.abs(un))
+        new=fill.copy(); new[...,0]+=sh; new[...,1]+=.010*(top<1); cl[z]=(L*(1-w[...,None])+new*w[...,None])[z]
+        out_=np.clip((sg*un+1)/2,0,1); th=(.07+.085*out_)*(.125*D/eh); near_l=np.abs(v-sag)
+        soft=np.clip(1.6-near_l/th,0,1)*(np.abs(u)<.98)*(.64+.34*out_)                                          # soft and thin inside, firm at the outer corner
+        for f in(.62,.88):
+            t=np.clip((v-sag)/.3,0,1); soft=np.maximum(soft,.62*(np.abs(sg*u-f-.2*t)<.05)*(v>sag)*(v<sag+.28))
+        soft=(soft*skinish)[...,None]; ink_=new.mean(where=(d2<1)[...,None],axis=(0,1))*np.array([.38,.55,.55]); cl=cl*(1-soft)+ink_*soft
+    def small(Lx,onx):
+        B=Lx.reshape(N,O,N,O,3).transpose(0,2,1,3,4).reshape(N,N,O*O,3); md=np.median(B,2); return md
+    regs=reg.reshape(N,O,N,O).transpose(0,2,1,3).reshape(N,N,-1); weight=np.array([1,1,1,1,1.25,1.2,1.6,1]); cnt=np.stack([(regs==i).sum(2)*weight[i] for i in range(8)],2); rs=cnt.argmax(2)
+    o2=on.reshape(N,O,N,O).mean((1,3))>.5; rs[~o2]=0; rs[o2&(rs==0)]=HAIR
+    md,mc=small(L,on),small(cl,on)
+    def crisp(z): z=z.copy(); z[...,0]+=.5*(z[...,0]-ndi.gaussian_filter(z[...,0],N/22)); z[...,0]=np.maximum(z[...,0],.2); return z
+    md,mc=crisp(md),crisp(mc); ch_=np.abs(md-mc).max(2)>.012
+    # a palette by part: skin and hair never share a tone
+    idx=np.zeros((N,N),int); idc=None; pal=[]
+    groups=[((SKIN,LIP,NECK),(SKIN,LIP,NECK,EYE),11),((EYE,),(),5),((HAIR,GLASS),(HAIR,GLASS),6),((CLOTH,),(CLOTH,),2)]; ic=np.zeros((N,N),int)
+    for ro,rc,kk in groups:   # the open eyes have tones of their own; closed, they are skin
+        z,zc=np.isin(rs,ro)&o2,np.isin(rs,rc)&o2
+        if not z.any(): continue
+        both=np.vstack([md[z]*AP]+([mc[zc&ch_]*AP] if (zc&ch_).any() else []))
+        c=kmeans(both,min(kk,len(both))); off=len(pal)
+        for src,dst,zz in((md,idx,z),(mc,ic,zc)):
+            dd=((src[:,:,None]*AP-c)**2).sum(3); ii=dd.argmin(2)
+            for _ in range(2):
+                vt=np.dstack([ndi.uniform_filter(((ii==j)&zz).astype(float),3) for j in range(len(c))]); ii=(dd-(.0016 if kk!=5 else .0003)*vt).argmin(2)
+            dst[zz]=ii[zz]+off
+        pal+=list(c/AP)
+    pal=rgb_(np.array(pal)[None])[0]; closed=np.where(ch_|(rs==EYE),ic,idx)
+    sc=lambda p:np.array(p)/O
+    return dict(pal=pal,idx=idx,closed=closed,on=o2,reg=rs,el=sc(el),er=sc(er),nose=sc(no),mouth=sc(mo),chin=sc(ch),ew=ew/O,eh=eh/O,D=D/O)
+RC=np.array([[24,26,30],[232,180,150],[190,120,100],[70,60,90],[80,200,255],[220,40,60],[250,230,60],[90,150,90]],float)
+if __name__=='__main__':
+    from concurrent.futures import ProcessPoolExecutor
+    with ProcessPoolExecutor(4) as ex: B=dict(zip(NAMES,ex.map(build,NAMES)))
+    pickle.dump(B,open(S/'faces.pkl','wb')); px=4; C=N*px+6
+    o=Image.new('RGB',(C*6,C*6),(12,12,14))
+    for i,n in enumerate(NAMES):
+        b=B[n]; x,y=i%6*C,i//6*3*C
+        o.paste(draw(b['pal'][b['idx']],b['on'],px),(x,y)); o.paste(draw(RC[b['reg']],b['on'],px),(x,y+C)); o.paste(draw(b['pal'][b['closed']],b['on'],px),(x,y+2*C))
+    o.save(S/'parts.png')

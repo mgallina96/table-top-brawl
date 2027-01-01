@@ -1,0 +1,93 @@
+import sys; sys.path.insert(0,'/private/tmp/claude-501/s/166191168708/scratchpad')
+import numpy as np
+from PIL import Image,ImageDraw
+from scipy import ndimage as ndi
+from mock import L,S,F
+from fights.portraitmaker import to_lab,to_rgb
+def aligned(a):
+    """red and blue brought onto green: the render's lens fringe"""
+    g=a[...,1].astype(float); gg=ndi.gaussian_gradient_magnitude(g,1); out=a.astype(float).copy()
+    for c in (0,2):
+        ch=a[...,c].astype(float); best=(-9,0,0)
+        for st,rng in ((1,4),(.25,.75)):
+            _,by,bx=best
+            for dy in np.arange(by-rng,by+rng+1e-6,st):
+                for dx in np.arange(bx-rng,bx+rng+1e-6,st):
+                    q=ndi.gaussian_gradient_magnitude(ndi.shift(ch,(dy,dx),order=1,mode='nearest'),1)[6:-6,6:-6]
+                    v=np.corrcoef(q[::2,::2].ravel(),gg[6:-6,6:-6][::2,::2].ravel())[0,1]
+                    if v>best[0]: best=(v,dy,dx)
+        out[...,c]=ndi.shift(ch,best[1:],order=1,mode='nearest')
+    return np.clip(out,0,255)
+CACHE={}
+def source(name):
+    if name in CACHE: return CACHE[name]
+    a0=np.asarray(Image.open(S/f'{name}_TPose_Front_wide.png').convert('RGB')); a=aligned(a0); W=Image.open(S/f'{name}_TPose_Front.png').width; q=W//2; k=W/400
+    l=[v*k+q for v in L[name]]; cx=(l[0]+l[2])/2; ey=l[1]; side=2.15*(l[8]-ey); x0,y0=cx-side/2,ey-side*.47
+    bg=np.array([67,63,60]); m=np.abs(a-bg).max(2)>10; lab,n=ndi.label(~m)
+    for i,c in enumerate(ndi.sum(~m,lab,range(1,n+1))):
+        if c<400*k*k: m[lab==i+1]=True
+    m=ndi.binary_opening(m,iterations=2); m=ndi.binary_erosion(m,iterations=max(2,round(3*k)),border_value=1)
+    CACHE[name]=(a,m,l,x0,y0,side); return CACHE[name]
+def kmeans(v,k,seed=1):
+    r=np.random.default_rng(seed); c=v[r.choice(len(v),1)]
+    for _ in range(k-1):
+        d=((v[:,None]-c)**2).sum(2).min(1); c=np.vstack([c,v[r.choice(len(v),p=d/d.sum())]])
+    for _ in range(25):
+        i=((v[:,None]-c)**2).sum(2).argmin(1); c=np.array([v[i==j].mean(0) if (i==j).any() else c[j] for j in range(k)])
+    return c
+AP=np.array([1,1.5,1.5])
+def flat(name,N,colours=14,calm=True):
+    a,m,l,x0,y0,side=source(name); O=6
+    s=255*(a/255)**.82
+    if calm: s=np.dstack([ndi.median_filter(s[...,c],3) for c in range(3)])
+    ys=y0+(np.arange(N*O)+.5)/(N*O)*side; xs=x0+(np.arange(N*O)+.5)/(N*O)*side; g=np.meshgrid(ys,xs,indexing='ij')
+    hi=np.dstack([ndi.map_coordinates(s[...,c],g,order=1,mode='nearest') for c in range(3)])
+    mm=ndi.map_coordinates(m.astype(float),g,order=0,mode='constant')
+    B=hi.reshape(N,O,N,O,3).transpose(0,2,1,3,4).reshape(N,N,O*O,3); on=mm.reshape(N,O,N,O).mean((1,3))>.5
+    lab=to_lab(B.reshape(-1,3)/255 if to_lab(np.array([[255.,255,255]]))[0,0]>2 else B.reshape(-1,3)).reshape(N,N,O*O,3)
+    med=np.median(lab,2)
+    med[...,0]+=.5*(med[...,0]-ndi.gaussian_filter(med[...,0],N/22))
+    med[...,0]=np.maximum(med[...,0],.2)
+    c=kmeans(med[on]*AP,colours)
+    d=((med[:,:,None]*AP-c)**2).sum(3); idx=d.argmin(2)
+    # each tile votes with its neighbours: no lone speckles, whole patches of one tone
+    for _ in range(2):
+        votes=np.dstack([ndi.uniform_filter((idx==j).astype(float),3) for j in range(colours)]); idx=(d-.0011*votes*9/3).argmin(2)
+    pal=to_rgb(c/AP); pal=pal*255 if pal.max()<=1.01 else pal
+    t=lambda x,y:((x-x0)/side*N,(y-y0)/side*N)
+    return np.clip(pal.astype(float),0,255),idx,on,dict(el=t(l[0],l[1]),er=t(l[2],l[3]),nose=t(l[4],l[5]),mouth=t(l[6],l[7]),chin=t(l[6],l[8]))
+BG=np.array([24,26,30])
+def draw(rgb,on,px,rim=True,grout=0,bg=BG):
+    N=len(rgb); o=np.full((N*px,N*px,3),bg,float); big=lambda a:a.repeat(px,0).repeat(px,1)
+    if rim: o[big(ndi.binary_dilation(on,np.ones((3,3)))&~on)]=(5,4,4)
+    o[big(on)]=big(rgb)[big(on)]
+    if grout:
+        e=np.zeros((N*px,)*2,bool); e[::px]=1; e[:,::px]=1; k=big(on)&e; o[k]*=1-grout
+    return Image.fromarray(np.clip(o,0,255).astype(np.uint8))
+def octant(pal,idx,on):
+    """two inks to each 2 x 4 character, as a terminal's octants"""
+    N=len(idx); out=idx.copy(); pl=to_lab(pal/255 if to_lab(np.array([[255.,255,255]]))[0,0]>2 else pal)*AP
+    for y in range(0,N,4):
+        for x in range(0,N,2):
+            b=idx[y:y+4,x:x+2]; u,c=np.unique(b,return_counts=True); k=u[np.argsort(-c)][:2]
+            D=((pl[b][:,:,None]-pl[k])**2).sum(3); out[y:y+4,x:x+2]=k[D.argmin(2)]
+    return out
+def tesserae(pal,idx,on,px=6,step=2,seed=3):
+    """hand-laid tiles: irregular cells, grout between, each tile its own shade"""
+    N=len(idx); W=N*px; r=np.random.default_rng(seed); n=int(N/step)
+    gy,gx=np.mgrid[0:n,0:n]; py=(gy+.5+r.uniform(-.27,.27,(n,n)))*W/n; pxx=(gx+.5+r.uniform(-.27,.27,(n,n)))*W/n
+    Y,X=np.mgrid[0:W,0:W]; from scipy.spatial import cKDTree
+    d,i=cKDTree(np.c_[py.ravel(),pxx.ravel()]).query(np.c_[Y.ravel(),X.ravel()],k=2); own=i[:,0]; cy=np.clip((py.ravel()/px).astype(int),0,N-1); cx=np.clip((pxx.ravel()/px).astype(int),0,N-1)
+    col=pal[idx[cy,cx]]*r.uniform(.93,1.07,(n*n,1)); o=np.where(on[cy,cx][:,None],col,BG)[own]; g=(d[:,1]-d[:,0]<1.5)&on[cy,cx][own]; o[g]*=.45
+    return Image.fromarray(np.clip(o,0,255).astype(np.uint8).reshape(W,W,3))
+if __name__=='__main__':
+    names=['hatsumi_masane','britney_rogers','zoie_ross']; C=276; cols=['before (64, 40 colours)','A flat tones, rim (64)','B flat tones, rim (48)','C two inks a character','D square tiles, grout','E hand-laid tiles']
+    from mock import face,img
+    o=Image.new('RGB',(C*6+8,(C+74)*3+30),(12,12,14)); d=ImageDraw.Draw(o)
+    for j,w in enumerate(cols): d.text((8+j*C,8),w,font=F(15),fill='#ddd')
+    for i,n in enumerate(names):
+        a,on0,_=face(n,64); p,ix,on,_=flat(n,64); p4,i4,o4,_=flat(n,48,12); p3,i3,o3,_=flat(n,44,12)
+        T=[img(a,on0,4),draw(p[ix],on,4),draw(p4[i4],o4,5),draw(p[octant(p,ix,on)],on,4),draw(p3[i3],o3,6,grout=.45),tesserae(*flat(n,88,12)[:3],px=3)]
+        for j,t in enumerate(T):
+            y=30+i*(C+74); o.paste(t.resize((264,264),0) if t.width!=264 else t,(8+j*C,y)); o.paste(t.resize((64,64),Image.BOX if t.width%64 else Image.BOX),(8+j*C,y+268))
+    o.save(S/'styles.png')

@@ -1,0 +1,219 @@
+"""The wounds, by the part of the face they are on: blood runs round the features and drips from the jaw, hair soaks it up."""
+import sys,zlib,pickle; sys.path.insert(0,'/private/tmp/claude-501/s/166191168708/scratchpad')
+import numpy as np
+from PIL import Image,ImageDraw
+from scipy import ndimage as ndi
+from styles import draw,S,F
+from wounds import NAMES
+from parts import SKIN,NECK,HAIR,EYE,LIP,GLASS,CLOTH,N
+B=pickle.load(open(S/'faces.pkl','rb'))
+DARK,MID,LIT=np.array([66,6,12.]),np.array([118,10,18.]),np.array([172,24,28.])
+Y,X=np.mgrid[0:N,0:N]+.5
+st=lambda t,a,b:float(np.clip((t-a)/(b-a),0,1))
+def hurt(name,blunt=0,slash=0,pierce=0,burnt=0,acid=0,poison=0,dead=False):
+    b=B[name]; reg=b['reg'].copy(); on=b['on'].copy(); D=b['D']; u=D/17; pal=b['pal'].astype(float)
+    rng=lambda k:np.random.default_rng(zlib.crc32((name+k).encode()))
+    s=rng('side').choice([-1,1])
+    vis=lambda p:sum(reg[int(np.clip(p[1]+dy,0,N-1)),int(np.clip(p[0]+dx,0,N-1))] in(EYE,SKIN) for dx in(-3,0,3) for dy in(-1,1,3))
+    if vis(b['el'])+1<vis(b['er']): s=1          # the worst goes where the hair doesn't hide it
+    if vis(b['er'])+1<vis(b['el']): s=-1
+    eye,oth=(b['el'],b['er']) if s<0 else (b['er'],b['el']); no,mo,ch=b['nose'],b['mouth'],b['chin']; cx=(eye[0]+oth[0])/2; ey=eye[1]
+    img=pal[b['idx']].copy(); shut=pal[b['closed']]
+    face=np.isin(reg,(SKIN,LIP,EYE)); skin=reg==SKIN; hair=reg==HAIR; neck=reg==NECK
+    swell=st(blunt,.5,.8)
+    if dead: img=shut.copy()
+    elif swell>.3: z=np.abs(X-eye[0])<b['ew']*1.4; z&=np.abs(Y-eye[1])<b['eh']*3; img[z]=shut[z]
+    L=img@[.3,.59,.11]; rel=np.ones((N,N))         # each pixel's light beside its own part's: the features show through any ink
+    for ids in((SKIN,LIP,EYE),(NECK,),(HAIR,),(CLOTH,),(GLASS,)):
+        z=np.isin(reg,ids)
+        if z.any(): rel[z]=np.clip(L[z]/max(30,np.median(L[z])),.35,1.45)
+    depth=float(np.clip(np.median(L[reg==SKIN])/165,.42,1)); tone=lambda c:np.array(c)*depth+np.array([26,4,10])*(1-depth)
+    nz=ndi.gaussian_filter(rng('n').random((N,N)),1.3); nz=(nz-nz.min())/np.ptp(nz); fine=rng('f').random((N,N))
+    def ink(z,c,a,deep=1.0):
+        z=z&on; c=np.asarray(c,float); a=np.broadcast_to(np.asarray(a,float),(N,N))[z][:,None]
+        img[z]=img[z]*(1-a)+np.clip(c*(rel[z][:,None]**deep),0,255)*a
+    ell=lambda c,rx,ry,k=.5:((X-c[0])/rx)**2+((Y-c[1])/ry)**2+(nz-.5)*k
+    edge=ndi.binary_dilation(~face,np.ones((3,3)))&face
+    # ---- blood that runs
+    wet=np.zeros((N,N)); soak=np.zeros((N,N))
+    def flow(r,x,y,n,w=.9,bead=True):
+        """`n` rows of blood down from (x, y): round the eyes, down beside the nose, in along the jaw, off it onto the neck."""
+        where=None; left=n; row=0; r=rng("run"+r)
+        while left>0 and 0<=y<N and 0<=x<N:
+            i,j=int(y),int(x); g=reg[i,j]
+            if not on[i,j]: break
+            if where in(SKIN,LIP,EYE) and g==NECK: # the jaw: it gathers, falls, and goes on in the shade
+                wet[max(0,i-1):i,max(0,int(x-.9)):int(x+.9)+1]=2; x+=np.sign(cx-x)*.8; y+=1.5; left=min(left*.6,7); w*=.8; where=NECK; continue
+            if g in(HAIR,GLASS) and where not in(None,HAIR): break   # under the hair, behind the frame
+            if g==CLOTH: soak[max(0,i-1):i+2,max(0,j-1):j+2]+=.5; break
+            where=g; wide=w>1.25 and row<n*.65 and (i//3+int(x))%5; j0=int(x); j1=j0+(1 if wide else 0)
+            for q in range(j0,j1+1):
+                if 0<=q<N and reg[i,q]==g or (0<=q<N and reg[i,q] in(SKIN,LIP,EYE) and g in(SKIN,LIP,EYE)): wet[i,q]=max(wet[i,q],1)
+            dx=r.normal(0,.24)
+            if g in(SKIN,LIP,EYE):
+                for e in(b['el'],b['er']):
+                    ax,ay=(x-e[0])/(b['ew']*1.25),(y-e[1])/(b['eh']*2.0)
+                    if ax*ax+ay*ay<1.15 and y<e[1]+b['eh']: dx+=.75*(np.sign(x-e[0]) or 1)
+                if ey<y<no[1]+1 and abs(x-no[0])<3.1*u: dx+=.5*(np.sign(x-no[0]) or 1)
+                if y>no[1]+1: dx+=.022*(cx-x)*(1 if abs(x-cx)>6*u else 0)
+            x+=dx; y+=1; left-=1; row+=1
+        else:
+            if bead and n>3: i,j=int(min(y,N-1)),int(np.clip(x,0,N-1)); q=wet[max(0,i-1):i+1,max(0,j-1):j+2]; q[q>0]=2   # a bead only where the run is
+    def drench(c,rx,ry,t):
+        """blood in the hair: it follows the locks and darkens them, it doesn't lie on them"""
+        col=rng('locks').random(N); e=ell(c,rx,ry,.9)+(col[None,:]-.5)*.9; k=(e<1)*hair*1.0
+        for j in range(N):
+            r0=np.where((e[:,j]<1)&hair[:,j])[0]
+            if len(r0): 
+                n=int(col[j]**2*13*t); q=r0.max()+1
+                while n>0 and q<N and hair[q,j]: k[q,j]=1; q+=1; n-=1
+        soak[:]=np.maximum(soak,k)
+    def cut(pts,w,who,drips,length,f):
+        """a cut along a curve, on skin only: lips of raw red, a dark middle, thin at its ends"""
+        p=np.array(pts,float); t=np.linspace(0,1,90)[:,None]; q=(1-t)**2*p[0]+2*t*(1-t)*p[1]+t*t*p[2]; h=rng(who)
+        for k in range(drips):   # each drip has its place on the whole cut, and starts once the cut has opened that far
+            a=(k+.5)/drips+h.uniform(-.1,.1); far=h.uniform(.35,1.0); big=h.random()<.35; x,y=q[int(a*89)]
+            if abs(a-.5)<f/2 and 0<=int(y)<N and 0<=int(x)<N and reg[int(y),int(x)] in(SKIN,LIP): flow(who+str(k),x,y+1,length*far,1.5 if big else .9)
+        keep=[(x,y) for x,y in q[int(45-45*f):int(45+45*f)+1] if 0<=int(y)<N and 0<=int(x)<N and reg[int(y),int(x)] in(SKIN,LIP)]
+        if len(keep)<8: return
+        for lim,c,a in((w+.7,tone((190,84,78)),.6),(w+.25,LIT,.95),(max(.45,w*.55),DARK*.7,1)):
+            z=np.zeros((N,N),bool)
+            for m,(x,y) in enumerate(keep): z|=np.hypot(X-x,Y-y)<lim*(1-abs(2*m/len(keep)-1)**4*.55)
+            later.append((z&np.isin(reg,(SKIN,LIP,NECK)),c,a,.5))
+    later=[]
+    # ---- poison, under everything
+    if poison:
+        t=poison; r=rng('v')
+        for z,c,a in((face&(reg!=EYE),(186,196,160),.62),(neck,(128,138,112),.62)):
+            m=np.median(L[z]) if z.any() else 100; ink(z,np.array(c)*np.clip(m/175,.45,1.0),a*t)
+        for q in(eye,oth): e=ell((q[0],q[1]+.8*u),6.3*u,4.2*u,.35); ink(skin&(e<1.15),(118,84,122),.42*t); ink((skin)&(e<.6),(84,50,92),.55*t); ink((reg==EYE)&(L>95),(206,150,110),.6*t)
+        ink(reg==LIP,(92,72,128),.8*t); v=np.zeros((N,N),bool); ok=(skin|neck)&~edge
+        def vein(x,y,a,n,d=0):
+            a0=a
+            for _ in range(int(n)):
+                i,j=int(y),int(x)
+                if not(0<=i<N and 0<=j<N) or (not ok[i,j] and not edge[i,j]): break
+                v[i,j]=True; a+=r.normal(0,.28)+.25*(a0-a); x+=np.cos(a)*.95; y+=np.sin(a)*.95
+                if d<2 and r.random()<.075: vein(x,y,a+r.choice([-1,1])*r.uniform(.5,.9),n*.45,d+1)
+        for sg in(-1,1):
+            for f,a,n in((.35,-1.45,20),(.7,-1.75,26)): vein(cx+sg*f*D*.62,N-1.5,-np.pi/2+sg*(a+np.pi/2)*.35,n*t)
+            jx=np.where(skin[int(mo[1])])[0]
+            if len(jx): x0=(jx.min()+1.5 if sg<0 else jx.max()-1.5); vein(x0,mo[1]+1,-np.pi/2-sg*.55,15*t); vein(x0,mo[1]-2,-np.pi/2-sg*.95,11*t)
+            tx=np.where(skin[int(ey-4*u)])[0]
+            if len(tx): vein((tx.min()+1.5 if sg<0 else tx.max()-1.5),ey-5*u,np.pi/2-sg*(np.pi/2-.5),9*t)
+        halo=ndi.binary_dilation(v)&~v&(skin|neck); ink(halo,tone((146,138,146)),.16*t); ink(v,tone((104,76,124)),.34+.26*t,1)
+    # ---- blows
+    if blunt:
+        t=blunt; r=rng('b'); k=st(t,.05,.45); f=skin|(reg==EYE)
+        def bruise(c,rx,ry,k,tilt=0):
+            if k<=0: return
+            dx,dy=X-c[0],Y-c[1]; a=dx*np.cos(tilt)+dy*np.sin(tilt); d=-dx*np.sin(tilt)+dy*np.cos(tilt); e=(a/(rx*(.5+.5*k)))**2+(d/(ry*(.5+.5*k)))**2+(nz-.5)*.7
+            for lim,cc,al in((1.1,(206,128,112),.45),(.75,(176,84,98),.6),(.4,(126,52,92),.62*k+.1),(.14,(84,36,76),.65*k)): ink(f&(e<lim),tone(cc),al,1.15)
+        bruise((oth[0]-s*1.0*u,oth[1]+7*u),6.2*u,4.0*u,k,-s*.45)           # along the cheekbone
+        bruise((mo[0]-s*6.5*u,mo[1]+2.0*u),4.6*u,3*u,st(t,.5,.95),s*.7)     # along the jaw
+        bruise((cx+s*3*u,ey-8.5*u),4.6*u,3*u,st(t,.42,.9))                  # the forehead
+        k=st(t,.22,.7)
+        if k:   # the eye: the socket's ring, darkest in the fold under it; the brow's bone stays clear
+            e=((X-eye[0])/(6.6*u))**2+((Y-eye[1]-1.2*u)/(4.9*u))**2+(nz-.5)*.4; z=f&(Y>eye[1]-3.3*u)
+            for lim,cc,al in((1.15,(190,104,104),.5*k),(.85,(142,62,98),.62*k),(.5,(98,40,86),.6*k)): ink(z&(e<lim),tone(cc),al,1.1)
+            bag=((X-eye[0])/(5.0*u))**2+((Y-eye[1]-3.0*u)/(1.3*u))**2<1; ink(f&bag,(62,24,58),.6*k); ink((reg==EYE)&(L>90),(190,60,54),.7*k)
+            if swell>.3: ink(f&(((X-eye[0]+1)/(3.0*u))**2+((Y-eye[1]+.9*u)/(1.0*u))**2<1),tone((168,96,120)),.5)
+        if st(t,.3,.6): ink(f&(ell((no[0],no[1]-2.2*u),2.3*u,3.0*u,.2)<1),tone((196,70,66)),.5*st(t,.3,.6))
+        k=st(t,.12,.55)
+        if k: flow('nose',no[0]-s*1.5*u,no[1]+1.2*u,2+(ch[1]-no[1]+4)*k,.9+.8*k)
+        k=st(t,.4,.85)
+        if k: flow('nose2',no[0]+s*1.5*u,no[1]+1.2*u,2+(ch[1]-no[1])*k,.9+.4*k)
+        k=st(t,.28,.7)
+        if k:
+            q=(mo[0]+s*2.6*u,mo[1]); ink((reg==LIP)&(np.hypot(X-q[0],Y-q[1])<3.4*u),(150,40,48),.6); later.append(((np.abs(X-q[0])<.75)&(np.abs(Y-q[1])<(.9+k)*u)&np.isin(reg,(LIP,SKIN)),DARK,1,.5)); flow('lip',q[0]+s*.6*u,mo[1]+1.5*u,(ch[1]-mo[1]+7)*k,1+.5*k)
+        k=st(t,.6,1)
+        if k: drench((cx-s*3*u,ey-17*u),8*u*k+1,5*u*k+1,k); [flow(f'scalp{q}',cx-s*q*u,ey-10*u,w*k,1.0) for q,w in((5.5,16),(2.5,30),(-1.5,9))]
+    if slash:
+        t=slash; r=rng('s')
+        C=[(.05,((oth[0]-s*3.5*u,oth[1]+5*u),(oth[0]+s*0*u,oth[1]+8.5*u),(oth[0]+s*4*u,oth[1]+9.5*u)),2),
+           (.25,((eye[0]-s*3*u,ey-8*u),(eye[0]+s*1.5*u,ey-5*u),(eye[0]+s*3.5*u,ey-1.5*u)),3),
+           (.42,((mo[0]+s*8*u,mo[1]-5*u),(mo[0]+s*5*u,mo[1]-1*u),(mo[0]+s*3.2*u,mo[1]+4.5*u)),2),
+           (.58,((no[0]-s*3.5*u,no[1]-5*u),(no[0],no[1]-4*u),(no[0]+s*4*u,no[1]-2*u)),2),
+           (.72,((cx-s*7*u,ey-9*u),(cx-s*2*u,ey-11*u),(cx+s*2*u,ey-8.5*u)),4)]
+        for lo,p,n in C:
+            k=st(t,lo,lo+.35)
+            if k: cut(p,.55+.55*k,f'cut{lo}',n,3+24*k,.5+.5*k)
+        k=st(t,.62,1)
+        if k: drench((cx-s*6*u,ey-15*u),7*u*k+1,5*u*k+1,k)
+    if pierce:
+        t=pierce; r=rng('p')
+        for lo,c in((.05,(oth[0]-s*.5*u,oth[1]+8*u)),(.28,(cx+s*2.5*u,ey-8*u)),(.48,(mo[0]+s*6*u,mo[1]+1.5*u)),(.64,(eye[0]+s*1.5*u,ey+7*u)),(.78,(no[0]-s*.3*u,no[1]-6*u))):
+            k=st(t,lo,lo+.35); i,j=int(c[1]),int(c[0])
+            if not k or reg[i,j] not in(SKIN,LIP): continue
+            flow(f'hole{lo}',c[0],c[1]+1,4+26*k,1+.9*k)
+            h=np.hypot(X-c[0],Y-c[1]); 
+            for lim,cc,al in((1.9+1.0*k,tone((188,76,76)),.55),(1.25+.75*k,LIT,.95),(.75+.6*k,np.array([20,2,5.]),1)): later.append((np.isin(reg,(SKIN,LIP))&(h*(1+.25*(nz-.5))<lim*u),cc,al,.4))
+    # ---- fire: skin blisters, chars and cracks; hair singes, frizzles and goes
+    if burnt:
+        t=burnt; r=rng('fire'); jx=np.where(face[int(no[1])])[0]; side_=jx.min() if s>0 else jx.max(); c=(side_+s*1.5*u,no[1]-1*u)
+        e=np.sqrt(((X-c[0])/(19*u))**2+((Y-c[1])/(25*u))**2)+(nz-.5)*.42
+        f=np.isin(reg,(SKIN,LIP,EYE)); 
+        for z,k in((f,1.0),(neck,.82)):
+            g=e/(.25+.95*t)/k
+            ink(z&(g<1.3),tone((206,128,110)),.45,1.3); ink(z&(g<1.02),tone((176,80,66)),.6,1.45); ink(z&(g<.82)&(nz>.38),tone((132,48,38)),.66,1.4)
+            ch_=z&((g<.66)&(nz<.62)|(g<.34)); ink(ch_,(82,56,48),.84,1.6); ink(ndi.binary_erosion(ch_),(50,38,36),.6,1.5)
+            ink(ndi.binary_dilation(ch_)&~ch_&z&(fine>.5),(150,40,28),.7,.8); ink(ch_&(fine>.93),(206,88,40),.85,.3); ink(z&(g>.7)&(g<1)&(fine>.93),tone((238,190,152)),.7,.6)
+        g=e/(.3+.95*t); z=hair&(g<1.1); ink(z,(96,76,64),.5+.2*t,1.5); ink(hair&(g<.75)&(rng('ash').random(N)[None,:]>.3),(56,46,42),.72,1.6); ink(hair&(g<.9)&(fine>.95),(150,140,130),.5,1)
+        out=ndi.distance_transform_edt(on); gone=hair&(g<1.0)&(out<(1+5.5*t)*np.clip(.95+9*(ndi.gaussian_filter(rng('frizz').random((N,N)),1.7)-.5),0,2))
+        on&=~gone; rimz=hair&on&ndi.binary_dilation(gone)&(fine>.72); ink(rimz,(214,98,38),.9,.2)
+    # ---- acid: it runs as blood does, and eats the skin; hair only mats and thins
+    if acid:
+        t=acid; r=rng('acid'); room=lambda q:(skin&(np.hypot(X-q[0],Y-q[1]-6*u)<6*u)).sum(); a_,o_=(eye,1) if room(eye)>1.25*room(oth) or vis(eye)>vis(oth)+1 else (oth,-1); c=(a_[0]+o_*s*1.5*u,a_[1]+5*u); tone=lambda c:np.array(c)*max(depth,.68); f=np.isin(reg,(SKIN,LIP,EYE)); base=ell(c,(4+5.5*t)*u,(3+5.5*t)*u,1.5)<1; keep=wet.copy(); wet[:]=0
+        for m,q in enumerate((0,-.45,.5,-.9,.95,-.2,.25)):
+            far,big=r.uniform(.35,1.1),r.random()<.5
+            if abs(q)*7<3+4.5*t: flow(f'acid{m}',c[0]+q*7*u,c[1]+2*u,(5+24*t)*far,2 if big else 1,False)
+        run=(wet>0); wet[:]=keep; z=(base|run)&(f|neck)&(reg!=EYE) if t<.5 else (base|run)&(f|neck); near=ndi.binary_dilation(z,np.ones((3,3)))&~z&(f|neck)
+        ink(near,tone((222,150,120)),.5,1.1); ink(z,tone((206,112,84)),.75,1.5); ink(z&(nz>.42),tone((172,58,48)),.72,1.45); ink(ndi.binary_erosion(z)&(nz>.58),(112,26,28),.75,1.2)
+        ink(z&run&~base,tone((196,176,92)),.5,1.1); ink(((z&(nz<.36))|(near&(fine>.72))),tone((206,200,112)),.62,1.1); ink(z&(fine>.955),(236,240,186),.8,.2)
+        ink((reg==EYE)&z,(214,206,170),.6,.7); hz=hair&(ell(c,(5+7*t)*u,(6+7*t)*u,2.2)<1); ink(hz,(128,122,62),.26,1.2); ink(hz&(rng('thin').random(N)[None,:]>.72),(150,96,70),.4,1)
+    # ---- the blood laid down
+    cl=reg==CLOTH; h=(soak>.5)&hair; lk=rng('sheen').random(N)[None,:]
+    ink(h,np.array([78,13,17]),.86,1.1); ink(h&(rel>1.02)&(lk>.7),(128,28,30),.6,.8); ink(h&(rel<.85),(40,6,10),.5,1)
+    ink(cl&(soak>.2),(120,16,20),.75,1)
+    w=(wet>0)&np.isin(reg,(SKIN,LIP,EYE)); ink(w,MID,.93,.8); ink(w&np.roll(w,1,1)&~np.roll(w,-1,1),LIT,.75,.4); ink(w&(wet==2),DARK,.95,.4)
+    w=(wet>0)&neck; ink(w,MID*.72,.9,.55)
+    for z,c,a,d in later: ink(z,c,a,d)
+    if name in('daisy_murray','julia_hartman') and blunt>.35:   # the lens on that side cracks
+        r=rng('lens'); c=eye+np.array([s*.8*u,.5*u])
+        for a in (r.uniform(0,1)+np.array([.3,2.5,4.4])):
+            for q in np.arange(.5,4.2*u*st(blunt,.2,.6),.5):
+                i,j=int(c[1]+np.sin(a)*q*.8),int(c[0]+np.cos(a)*q)
+                if 0<=i<N and 0<=j<N and reg[i,j] in(SKIN,EYE): img[i,j]=.5*img[i,j]+.5*np.array([226,236,240])
+    if dead:   # the skin goes grey, the lips with it; the hair only loses its light
+        g=(img@[.3,.59,.11])[...,None]
+        for z,keep,dim,tint in((np.isin(reg,(SKIN,LIP,EYE,NECK)),.38,.80,(.97,1.0,1.02)),(np.isin(reg,(HAIR,CLOTH,GLASS)),.75,.72,(1,1,1))): img[z]=((keep*img+(1-keep)*g)*dim*np.array(tint))[z]
+    hurt.wet=wet>0; return np.clip(img,0,255),on
+def sheet(rows,cols,cell,path,px=4):
+    C=N*px+8; o=Image.new('RGB',(84+C*len(cols),C*len(rows)+30),(12,12,14)); d=ImageDraw.Draw(o)
+    for j,w in enumerate(cols): d.text((88+j*C,8),w,font=F(15),fill='#ccc')
+    for i,w in enumerate(rows):
+        d.text((6,30+i*C+C//2),w,font=F(15),fill='#ccc')
+        for j,_ in enumerate(cols):
+            kw=cell(i,j); nm=kw.pop('name'); o.paste(draw(*hurt(nm,**kw),px),(84+j*C,30+i*C))
+    o.save(S/path)
+if __name__=='__main__':
+    T=[.15,.35,.6,.95,.95]; K=['blunt','slash','pierce']
+    def w(names): return lambda i,j:dict(name=names[i],dead=j==4,**({K[i]:T[j]} if i<3 else dict(blunt=T[j]*.6,slash=T[j]*.6)))
+    c=['15%','35%','60%','95%','dead']
+    sheet(['fists','blade','point','both'],c,w(['hatsumi_masane','britney_rogers','irina_prikhodko','zoie_ross']),'wounds3.png')
+    sheet(['fists','blade','point','both'],c,w(['daisy_murray','luz_avalos','aria_calder','aida_grassi']),'wounds3b.png')
+    sheet(['']*4,['burnt 30%','burnt 80%','acid 30%','acid 80%','poison 40%','poison 100%'],lambda i,j:dict(name=['britney_rogers','hatsumi_masane','zoie_ross','zoya_mitchell'][i],**{['burnt','acid','poison'][j//2]:[.3,.8,.3,.8,.4,1][j]}),'looks3.png')
+    sheet(['','dead','',' dead'],['']*6,lambda i,j:dict(name=NAMES[i//2*6+j],dead=i%2==1),'lids3.png')
+
+    P={'H':('hatsumi_masane',dict(blunt=.35)),'B':('britney_rogers',dict(slash=.45)),'Zi':('zoie_ross',{}),'D':('daisy_murray',dict(blunt=.9)),'Zo':('zoya_mitchell',dict(burnt=.5)),'A':('aria_calder',dict(pierce=.7,dead=True))}
+    cw=[('H',.7,.9),('T1',1,1),('B',.5,.5),('T2',.6,.8),('Zi',1,.7),('D',.1,.3),('T3',.9,.4),('Zo',.5,.6),('A',0,0)]
+    o=Image.new('RGB',(sum(308 if c[0] in P else 192 for c in cw),118),(18,18,18)); d=ImageDraw.Draw(o); x=0
+    for i,(lb,hp,sm) in enumerate(cw):
+        w_=308 if lb in P else 192; bg=(31,58,92) if i==2 else (18,18,18); d.rectangle((x,0,x+w_-2,118),fill=bg); q=x+8
+        if i==2: d.rectangle((x,0,x+w_-2,3),fill='#eee')
+        if lb in P: n,kw=P[lb]; o.paste(draw(*hurt(n,**kw),2,bg=np.array(bg)),(x+4,4)); q+=116
+        d.text((q,10),lb,font=F(28),fill=('#6ab0ff' if lb in P else '#e07a5a') if hp else '#777'); e=x+w_-10
+        d.rectangle((q,52,e,61),fill='#3a3a3a'); d.rectangle((q,66,e,71),fill='#3a3a3a')
+        if hp: d.rectangle((q,52,q+(e-q)*hp,61),fill='#5cbf5c' if hp>.66 else '#e0b040' if hp>.33 else '#d05050'); d.rectangle((q,66,q+(e-q)*sm,71),fill='#5aa0e0')
+        d.line((x+w_-1,0,x+w_-1,118),fill='#333'); x+=w_
+    o.save(S/'bar3.png'); im=[Image.open(S/f) for f in('wounds3.png','wounds3b.png','looks3.png','lids3.png')]
