@@ -26,6 +26,7 @@ from PIL import Image, ImageDraw
 from scipy import ndimage as ndi
 
 from fights.engine.portraits import (
+    COLOUR,
     DIGITS,
     EMPTY,
     FACE_POINTS,
@@ -271,9 +272,12 @@ def check_hints(hints: object) -> dict:
 
 
 def _close_up_hint(hint: object) -> dict:
-    """The hints of the face's own picture: its `points`, its `outline`, and maybe `glasses` (true: dark frames)."""
-    if not isinstance(hint, dict) or set(hint) - {"glasses"} != {"points", "outline"}:
-        msg = "hints: close_up is an object with `points` and `outline`, and maybe `glasses`"
+    """The hints of the face's own picture: its `points`, its `outline`, and maybe `glasses` and `tones`.
+
+    `glasses`: true, dark frames; `tones`: the `skin` and the `hair` to bring the picture's to.
+    """
+    if not isinstance(hint, dict) or set(hint) - {"glasses", "tones"} != {"points", "outline"}:
+        msg = "hints: close_up is an object with `points` and `outline`, and maybe `glasses` and `tones`"
         raise PictureError(msg)
     points = hint["points"]
     if not isinstance(points, dict) or set(points) != set(FACE_POINTS):
@@ -292,6 +296,17 @@ def _close_up_hint(hint: object) -> dict:
             msg = "hints: close_up: glasses is true or false"
             raise PictureError(msg)
         out["glasses"] = hint["glasses"]
+    if "tones" in hint:
+        tones = hint["tones"]
+        if (
+            not isinstance(tones, dict)
+            or not tones
+            or set(tones) - {"skin", "hair"}
+            or not all(isinstance(c, str) and COLOUR.fullmatch(c) for c in tones.values())
+        ):
+            msg = "hints: close_up: tones is an object with `skin` and `hair`, or one of them, each #rrggbb"
+            raise PictureError(msg)
+        out["tones"] = dict(tones)
     return out
 
 

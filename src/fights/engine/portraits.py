@@ -52,10 +52,13 @@ LAYERS = range(2, 7)  # how many layers a body may have, the outermost first
 COVERED = "1"  # a pixel its layer's garment covers, in `covers`
 POSE_JOINTS = (*JOINTS, *(f"{side}_{j}" for side in SIDES for j in ("wrist", "ankle")))  # the portrait's own
 FACE_SIDE = 56  # a face's width and height
-FACE_COLOURS = 24  # its palette's colours, at most
-FACE_PARTS = "snhelgc"  # what its pixels are: the face's skin, the neck, hair, an eye, a lip, glasses, cloth
+FACE_COLOURS = 32  # its palette's colours, at most
+FACE_PARTS = "snhelgcm"  # its pixels: the face's skin, the neck, hair, an eye, a lip, glasses, cloth, an open mouth
 FACE_POINTS = ("left_eye", "right_eye", "nose", "mouth", "chin")  # where its wounds are placed by; the picture's sides
-FACE_KEYS = ("palette", "rows", "parts", "closed", "points")
+FACE_KEYS = ("palette", "rows", "parts", "closed", "points")  # what a face must have; `looks` may follow
+LOOKS = ("limp", "shock", "wince", "spent", "scream", "fierce")  # the looks a face may have beside its own, neutral
+PATCH_GRIDS = ("rows", "parts", "closed")  # what a look changes of the face, in one place
+PATCH_KEYS = ("x", "y", *PATCH_GRIDS)
 _CACHE: dict[tuple[str, int], Portrait] = {}  # (file, mtime) -> the portrait
 
 
@@ -69,7 +72,7 @@ class Portrait:
 
     `parts` as in the file (None: none): `scale`, `joints`, `stand`, `pieces`, `garments`, `back`, `layers`, `shoes` and
     `pose`. `raised`: its rows above the head. `face` as in the file (None: none): `palette`, `rows`, `parts`, `closed`
-    and `points`.
+    and `points`, and maybe `looks`.
     """
 
     width: int
@@ -209,8 +212,8 @@ def _rows_problem(rows: object, width: int, height: int, colours: int) -> str | 
 
 def _face_problem(face: object) -> str | None:  # noqa: PLR0911  one return a problem
     """What is wrong with a portrait's face (None: nothing)."""
-    if not isinstance(face, dict) or set(face) != set(FACE_KEYS):
-        return f"face must have {', '.join(FACE_KEYS)}, and nothing else"
+    if not isinstance(face, dict) or set(face) - {"looks"} != set(FACE_KEYS):
+        return f"face must have {', '.join(FACE_KEYS)}, maybe looks, and nothing else"
     palette, points = face["palette"], face["points"]
     if problem := _palette_problem(palette):
         return f"face: {problem}"
@@ -232,7 +235,45 @@ def _face_problem(face: object) -> str | None:  # noqa: PLR0911  one return a pr
     if problem := _names_problem("point", points, FACE_POINTS):
         return problem.replace("parts:", "face:", 1)
     off = [n for n, at in points.items() if not isinstance(at, list) or [_on_face(v) for v in at] != [True, True]]
-    return f"face: the point {off[0]} must be [x, y], from 0 to {FACE_SIDE}" if off else None
+    if off:
+        return f"face: the point {off[0]} must be [x, y], from 0 to {FACE_SIDE}"
+    return _looks_problem(face["looks"], face["rows"], len(palette)) if "looks" in face else None
+
+
+def _looks_problem(looks: object, rows: list[str], colours: int) -> str | None:
+    """What is wrong with the looks of a face of those `rows` (None: nothing), naming the look."""
+    if not isinstance(looks, dict):
+        return "face: looks must be an object by name"
+    for name, patch in looks.items():
+        if name not in LOOKS:
+            return f"face: unknown look {name!r}: it is one of {', '.join(LOOKS)}"
+        if problem := _patch_problem(patch, rows, colours):
+            return f"face: the look {name}: {problem}"
+    return None
+
+
+def _patch_problem(patch: object, face: list[str], colours: int) -> str | None:  # noqa: PLR0911  one return a problem
+    """What is wrong with a look's patch on a face of those rows (None: nothing)."""
+    if not isinstance(patch, dict) or set(patch) != set(PATCH_KEYS):
+        return f"it must have {', '.join(PATCH_KEYS)}, and nothing else"
+    x, y, rows = patch["x"], patch["y"], patch["rows"]
+    if not isinstance(rows, list) or not rows or not isinstance(rows[0], str) or not rows[0]:
+        return "its rows must be a list of strings"
+    width, height = len(rows[0]), len(rows)
+    for at, side in ((x, width), (y, height)):
+        if type(at) is not int or not 0 <= at <= FACE_SIDE - side:
+            return f"its place and size must be whole numbers within {FACE_SIDE} pixels"
+    for key in PATCH_GRIDS:
+        known = {EMPTY, *(FACE_PARTS if key == "parts" else digits_of(colours))}
+        grid = patch[key]
+        if not isinstance(grid, list) or [isinstance(r, str) and len(r) for r in grid] != [width] * height:
+            return f"its {key} must be {height} strings of {width} characters, as its rows"
+        for n, (row, under) in enumerate(zip(grid, face[y : y + height], strict=True), 1):
+            if bad := sorted(set(row) - known):
+                return f"{key}: row {n} holds {bad[0]!r}, which is not one of them"
+            if any(c != EMPTY and u == EMPTY for c, u in zip(row, under[x : x + width], strict=True)):
+                return f"{key}: row {n} has a pixel off the face"
+    return None
 
 
 def _on_face(v: object) -> bool:

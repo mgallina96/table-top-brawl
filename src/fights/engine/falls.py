@@ -5,8 +5,9 @@ same. Its `side` is there from when a fighter starts lying until they get up: ev
 takes it. A death adds `force`, `stood`, `push` and `room`: the web client works the fall in 3D out of them
 (`fights.present.map.layers`' `falls`); and `share`, how much of their max HP the turn took: the body twitches the more
 for it (`twitches`, there). So does being downed alive, with `at`, the cell it was on: those go, all but
-the side, once they are elsewhere, and the fighter lies on their cell as if never thrown. One who lay awake and then
-goes down for good gets that turn's `share`, the rest as it was. Killed while they still lie as
+the side, once they are elsewhere, and the fighter lies on their cell as if never thrown. The `share` too stays for who
+is down for good: how they look (their face on the bar: fighter-faces) doesn't change as they are dragged off. One who
+lay awake and then goes down for good gets that turn's `share`, the rest as it was. Killed while they still lie as
 thrown, their death has that fall too (`after`): the body goes on from the pose it lay in. A kill
 far past death (dismemberment) adds `lost`, what came off the body (lost_to()), whatever the gore flags. Who fell
 through open air in the turn (a `Fell` event) and lies where that fall landed them gets the whole of it, whoever's turn
@@ -223,10 +224,12 @@ def _fell(
         fresh = old is not None and not is_down(old) and actor is not None
         side = side_of(column_of(new), column_of(actor)) if fresh else RIGHT
     if not dead and not _thrown(old, new, actor):
-        if not (had and lies_thrown(new)):
-            return {"side": side}
-        passed_out = old is not None and is_down(old) and not is_limp(old) and is_limp(new)
-        return {**had, "share": _share(old, new)} if passed_out else had
+        kept = had if had and lies_thrown(new) else {"side": side}
+        if is_limp(new) and old is not None and not is_limp(old):  # passed out
+            kept = {**kept, "share": _share(old, new)}
+        elif is_limp(new) and had and "share" in had:
+            kept = {**kept, "share": had["share"]}
+        return kept
     fell = _whole(old, new, side, push_of(_cell(new), _cell(actor) if actor is not None else None), grid)
     cell = _cell(new)
     if dead and cell and lies_thrown(old) and list(cell) == list(old["position"]):

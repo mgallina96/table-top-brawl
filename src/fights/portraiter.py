@@ -2,15 +2,17 @@
 
     uv run fights-portrait "Hatsumi Masane" render.png [--t-pose tpose.png [--t-pose-back back.png]]
         [--layer render2.png tpose2.png back2.png]... [--face tpose.png] [--hints hints.json] [--preview look.png]
-    uv run fights-portrait "Hatsumi Masane" --face tpose.png [--hints hints.json] [--preview look.png]
+    uv run fights-portrait "Hatsumi Masane" --face close_up.png [--look scream scream.png]... [--hints hints.json]
+        [--preview look.png]
 
 The portrait goes to the `portraits/` folder of the setting whose sheet it is, under the name the sheet's `portrait`
 already has, else the fighter's. A second picture of them in a T-pose adds the body's parts, for the 3D view's falls
 (map-3d-ragdoll), and a third, the T-pose from behind, their back (map-3d-drag). The same three with one garment less,
 once for each further layer from the outside in, add what the clothes show where they are torn (torn-clothes).
-`--face` adds a close-up of their face for the fighters' bar (fighter-faces), with the body's picture or alone. The
-picture work is `fights.portraitmaker`, `fights.portraitparts`, `fights.portraitlayers` and `fights.portraitface`,
-imported only here and only when it runs: their packages are the extra `portraits`, not the game's.
+`--face` adds a close-up of their face for the fighters' bar (fighter-faces), with the body's picture or alone, and
+`--look`, once for each, the looks it takes as the fight goes. The picture work is `fights.portraitmaker`,
+`fights.portraitparts`, `fights.portraitlayers`, `fights.portraitface` and `fights.portraitlooks`, imported only here
+and only when it runs: their packages are the extra `portraits`, not the game's.
 """
 
 from __future__ import annotations
@@ -76,6 +78,14 @@ def parser() -> argparse.ArgumentParser:
         "their card of the fighters' bar, placed by the hints' `close_up` (without it: the face the portrait has)",
     )
     p.add_argument(
+        "--look",
+        nargs=2,
+        action="append",
+        metavar=("LOOK", "PICTURE"),
+        help="with --face, a look of theirs from a picture like the face's in which only the face moves (the same "
+        f"size, head and light); once for each: {', '.join(PT.LOOKS)}",
+    )
+    p.add_argument(
         "--hints",
         metavar="FILE",
         help="a JSON file with the face's box or outline and the outlines of the pale cloth, or of the skin, as "
@@ -115,8 +125,23 @@ def file_text(portrait: PT.Portrait) -> str:
 def _face_text(face: dict) -> str:
     """A portrait's face in its file: a line a row."""
     grids = {k: ",\n".join(f"      {json.dumps(r)}" for r in face[k]) for k in ("rows", "parts", "closed")}
-    fields = [f'    "{k}": [\n{grids[k]}\n    ]' if k in grids else f'    "{k}": {json.dumps(face[k])}' for k in face]
+    fields = [
+        f'    "{k}": [\n{grids[k]}\n    ]' if k in grids else f'    "{k}": {json.dumps(face[k])}'
+        for k in face
+        if k != "looks"
+    ]
+    if looks := face.get("looks"):
+        patches = ",\n".join(f'      "{name}": {_look_text(patch)}' for name, patch in looks.items())
+        fields.append(f'    "looks": {{\n{patches}\n    }}')
     return "{\n" + ",\n".join(fields) + "\n  }"
+
+
+def _look_text(patch: dict) -> str:
+    """A look of the face in the file: its place on one line, then a line a row."""
+    grids = [
+        f'"{k}": [\n' + ",\n".join(f"        {json.dumps(r)}" for r in patch[k]) + "\n      ]" for k in PT.PATCH_GRIDS
+    ]
+    return f'{{"x": {patch["x"]}, "y": {patch["y"]}, {", ".join(grids)}}}'
 
 
 def _parts_text(parts: dict) -> str:
@@ -199,7 +224,16 @@ def _missing(args: argparse.Namespace) -> str | None:
         return "--t-pose-back needs --t-pose, the same pose from the front"
     if args.layer and not args.t_pose_back:
         return "--layer needs --t-pose and --t-pose-back, the first layer's from both sides"
-    return None
+    return _bad_look([name for name, _ in args.look or ()], with_face=bool(args.face))
+
+
+def _bad_look(names: list[str], *, with_face: bool) -> str | None:
+    """What is wrong with the looks asked for (None: nothing)."""
+    if unknown := [name for name in names if name not in PT.LOOKS]:
+        return f"--look {unknown[0]}: a look is one of {', '.join(PT.LOOKS)}"
+    if twice := [name for name in PT.LOOKS if names.count(name) > 1]:
+        return f"--look {twice[0]} is given twice"
+    return "--look needs --face, the same fighter with a calm face" if names and not with_face else None
 
 
 def _gone(had: Mapping, now: Mapping | None) -> str | None:
@@ -220,17 +254,18 @@ class Tools(NamedTuple):
     parts: ModuleType
     layers: ModuleType
     face: ModuleType
+    looks: ModuleType
 
 
 def _tools() -> Tools:
     """The picture work's modules. ImportError: their packages aren't installed."""
-    names = ("portraitmaker", "portraitparts", "portraitlayers", "portraitface")
+    names = ("portraitmaker", "portraitparts", "portraitlayers", "portraitface", "portraitlooks")
     return Tools(*(importlib.import_module(f"fights.{name}") for name in names))
 
 
 def _body(args: argparse.Namespace, last: PT.Portrait | None, hints: dict, tools: Tools) -> PT.Portrait:
     """The portrait made from the full-body pictures, with the parts and the face of the `last` where they still fit."""
-    maker, cutter, layers, _ = tools
+    maker, cutter, layers = tools.maker, tools.parts, tools.layers
     shape = hints.get("t_pose", {})
     pose = cutter.mosaic_of(maker.open_picture(args.t_pose), shape) if args.t_pose else None
     behind = args.t_pose_back
@@ -254,15 +289,21 @@ def _body(args: argparse.Namespace, last: PT.Portrait | None, hints: dict, tools
     return portrait
 
 
-def _faced(picture: str, portrait: PT.Portrait, tools: Tools) -> PT.Portrait:
-    """The portrait with the face of that picture, by the `close_up` in its `source`. PictureError: there is none."""
+def _faced(picture: str, looks: dict[str, str], portrait: PT.Portrait, tools: Tools) -> PT.Portrait:
+    """The portrait with the face of that picture and its `looks`, by the `close_up` in its `source`.
+
+    PictureError: there is none.
+    """
     if "close_up" not in portrait.source:
         msg = (
             "--face needs the hints' `close_up`: where the eyes, the nose, the mouth and the chin are, and the outline"
         )
         raise tools.maker.PictureError(msg)
-    face = tools.face.make(tools.maker.open_picture(picture), portrait.source["close_up"])
-    return replace(portrait, face=face)
+    rgb, close_up = tools.maker.open_picture(picture), portrait.source["close_up"]
+    if not looks:
+        return replace(portrait, face=tools.face.make(rgb, close_up))
+    pictures = {name: tools.maker.open_picture(looks[name]) for name in PT.LOOKS if name in looks}
+    return replace(portrait, face=tools.looks.make(rgb, pictures, close_up))
 
 
 def _made(args: argparse.Namespace, name: str, tools: Tools) -> tuple[PT.Portrait, PT.Portrait | None]:
@@ -277,7 +318,7 @@ def _made(args: argparse.Namespace, name: str, tools: Tools) -> tuple[PT.Portrai
         raise tools.maker.PictureError(msg)
     else:
         portrait = replace(last, source=last.source | {k: v for k, v in hints.items() if k == "close_up"})
-    return (_faced(args.face, portrait, tools) if args.face else portrait), last
+    return (_faced(args.face, dict(args.look or ()), portrait, tools) if args.face else portrait), last
 
 
 def _preview(args: argparse.Namespace, portrait: PT.Portrait, tools: Tools) -> None:
@@ -310,6 +351,7 @@ def main(argv: list[str] | None = None) -> int:
         return failed(f"fights-portrait: {e}")
     size = f"{portrait.width} x {portrait.height}, {len(portrait.palette)} colours"
     size += f"; the face {len(portrait.face['palette'])}" if args.face and portrait.face else ""
+    size += f", {len(args.look)} looks" if args.look else ""
     if args.preview:
         _preview(args, portrait, tools)
         say(f"preview: {args.preview} ({size})")
