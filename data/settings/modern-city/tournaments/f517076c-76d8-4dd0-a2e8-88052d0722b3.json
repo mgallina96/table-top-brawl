@@ -1,0 +1,36 @@
+{
+  "name": "Rooftop Dash",
+  "_note": "Six runners against the clock, one at a time: over the roofs, then through the gauntlet. The fewest turns win the most points.",
+  "format": "agility",
+  "round_limit": 40,
+  "participants": [
+    {
+      "sheet": "fighters/c510728a-27fe-47b3-9c64-7f247ade8ce2.json",
+      "auto": true
+    },
+    {
+      "sheet": "fighters/5ec37bd0-86c2-4c58-907d-1ff5b8d371c9.json",
+      "auto": true
+    },
+    {
+      "sheet": "fighters/ed7f9d9d-c80e-4223-a27f-7480dcbd59aa.json",
+      "auto": true
+    },
+    {
+      "sheet": "fighters/30e30eba-b7fe-42ae-9d84-e669c7a4de1a.json",
+      "auto": true
+    },
+    {
+      "sheet": "fighters/c8039639-2529-4419-be3c-d8ab7827f0ee.json",
+      "auto": true
+    },
+    {
+      "sheet": "fighters/7afac5d7-4a9d-4863-b8dc-6a780d593609.json",
+      "auto": true
+    }
+  ],
+  "rounds": [
+    "36ccd55a-b195-4489-a46a-c8da676dc2ae",
+    "ebb5e97e-6747-4827-aa6a-cde18af31950"
+  ]
+}

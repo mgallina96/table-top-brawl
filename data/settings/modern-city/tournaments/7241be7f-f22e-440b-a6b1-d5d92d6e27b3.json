@@ -1,0 +1,52 @@
+{
+  "name": "All-Rounder",
+  "_note": "Six of the roster in a bit of everything: duels, a free for all, the roofs against the clock, then crews of two drawn on the spot. Full recovery, but the clothes don't mend.",
+  "format": "mixed",
+  "full_recovery": true,
+  "round_limit": 20,
+  "participants": [
+    {
+      "sheet": "fighters/9219d8d8-fefe-4ba6-918c-552076a0f531.json",
+      "auto": true
+    },
+    {
+      "sheet": "fighters/c510728a-27fe-47b3-9c64-7f247ade8ce2.json",
+      "auto": true
+    },
+    {
+      "sheet": "fighters/30e30eba-b7fe-42ae-9d84-e669c7a4de1a.json",
+      "auto": true
+    },
+    {
+      "sheet": "fighters/a3c04a62-6664-467a-876f-7978c83e8579.json",
+      "auto": true
+    },
+    {
+      "sheet": "fighters/05e421f9-cdec-433c-8c2d-3867c8c80f32.json",
+      "auto": true
+    },
+    {
+      "sheet": "fighters/a88a0692-97b3-45c9-b5f8-c53d88aab8af.json",
+      "auto": true
+    }
+  ],
+  "rounds": [
+    {
+      "scenario": "f53d5c3f-4666-4041-8b00-d5923fd8f9ca",
+      "type": "duel"
+    },
+    {
+      "scenario": "93bf8c74-8fe0-44ad-9948-8b435a0f0d89",
+      "type": "free_for_all"
+    },
+    {
+      "scenario": "36ccd55a-b195-4489-a46a-c8da676dc2ae",
+      "type": "agility"
+    },
+    {
+      "scenario": "d17606cf-079d-458d-9ffd-7df8381d4bea",
+      "type": "random_teams",
+      "team_size": 2
+    }
+  ]
+}
