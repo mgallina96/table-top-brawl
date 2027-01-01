@@ -2,7 +2,7 @@
   "name": "Crew War",
   "_note": "Four crews of two all at once in the square, three times over: a crew is placed when its last member falls.",
   "format": "free_for_all",
-  "round_limit": 15,
+  "round_limit": 30,
   "teams": [
     {
       "name": "Night Shift",

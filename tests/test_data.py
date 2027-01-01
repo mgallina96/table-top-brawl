@@ -323,7 +323,9 @@ def test_the_fixture_scenarios():
         "dogs_in_the_alley",
         "loft_brawl",
         "road_ambush",
+        "tournament_course",
         "tournament_duel",
+        "tournament_free_for_all",
         "tournament_teams",
         "wolves_in_the_park",
     ]
@@ -345,10 +347,12 @@ def test_fixture_tournaments_lint_clean(path):
 def test_shipped_scenarios_lint_clean(path):
     """Every shipped scenario: no errors and no warnings (the map's own warnings included), and it loads."""
     data = json.loads(path.read_text(encoding="utf-8"))
-    assert B.lint_scenario(data, path) == ([], [])
+    no_exit = ["map: no exit: flee can't be used here"]  # the course's map: a runner has nowhere else to go
+    assert B.lint_scenario(data, path) == ([], no_exit if path.stem == "tournament_course" else [])
     sc = R.load_scenario(path)
     if path.stem in (
         "tournament_duel",
+        "tournament_free_for_all",
         "tournament_teams",
         "road_ambush",
     ):  # the default arena on purpose (small: quick matches), map_path None
