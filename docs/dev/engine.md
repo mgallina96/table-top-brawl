@@ -292,6 +292,8 @@ n times (resolve is pure). Object, tileset and map lints live beside it (`lint_o
 - **`share` is the damage that caused the state, not the last blow's**: it sets how strongly the client has them twitch. So a blow to one
   already down leaves it, while passing out on a later turn than the fall rewrites it alone: rewriting the rest too would throw them again.
   A save from before it has none, and `layers.share_of()` guesses from `force`.
+  It alone outlives a move, and only for who is down for good: their face still tells how they were felled (fighter-faces), while `force` and the
+  rest describe a pose that held on the old cell. The map asks for `force`, so it still draws them as never thrown.
 - `room` (the free cells on each side) is recorded for the same reason: a map whose walls change later must not move an
   old body. It counts along the row and the column only, so a corner met diagonally can be overlapped, and from the
   one cell in `died_at`, a big creature's too. Open air counts as solid: a body over a hole would float.

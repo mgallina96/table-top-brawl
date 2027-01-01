@@ -128,7 +128,8 @@ theirs. They are made from a picture by [`fights-portrait`](command-line.md#port
 file that isn't valid is reported by the lint, and its fighter is drawn as without one. One made with a T-pose too also
 holds the body in `parts`, which go limp when the fighter dies or is knocked down, and any skirt
 or long coat they wear. One made with a close-up too holds the `face` their card on the
-[fighters' bar](fight-screen.md#the-fighters-bar) shows. The shipped ones are Hatsumi Masane's (`hatsumi_masane`), Marie-Claire Girardot's
+[fighters' bar](fight-screen.md#the-fighters-bar) shows, and with more pictures its `looks`, what changes of it when they are hurt, spent or down
+([how to make them](command-line.md#the-looks-of-a-face)). The shipped ones are Hatsumi Masane's (`hatsumi_masane`), Marie-Claire Girardot's
 (`marie_claire_girardot`, in a dress) and Julia Hartman's (`julia_hartman`, in an open coat).
 
 ### `setting.json`

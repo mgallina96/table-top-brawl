@@ -90,6 +90,18 @@ holes from bullets and points, burns that eat the hair, acid, the veins and the 
 blood. The marks grow with the HP each kind of damage took, the oldest heal first, and no two fighters have them in quite the
 same places. The dead are grey, with their eyes closed. With [gore](settings.md#gore) off the faces stay clean.
 
+Some faces also change with the fight (those [made with looks](command-line.md#the-looks-of-a-face)):
+
+- fierce, on their own turn (not in a place at peace);
+- spent, at a fifth of their HP or a quarter of their stamina, or less, or when dazed;
+- eyes rolled up and mouth open, for who was felled by a great blow, one of two fifths of their HP or more;
+- limp, eyes closed, for who went down or died of less, and who is asleep;
+- a wince, for a moment, when a turn hurts them, and a scream when it took a quarter of their HP or burnt them. Bleeding
+  and poison alone make nobody wince.
+
+While a turn plays on the map a face waits for the blow to land. The other faces stay calm, and close their eyes when
+their fighter goes down.
+
 Hover a card for everything about that fighter: the full name, HP and stamina in numbers, the creature type (when not a
 person), the side, the level they stand on (on a map with [levels](maps.md#levels): "the mezzanine"), "fixed" for a
 trap, every condition with the turns it has left (`prone (1)`, `bleeding ×2 (2, 3)`), a hold or a compulsion, what they

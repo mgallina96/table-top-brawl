@@ -895,7 +895,9 @@ and shade: no eyes or mouth are drawn.
 - `--face PICTURE` a close-up, or any sharp picture of the fighter facing the camera on a plain backdrop, from which their face for the
   [fighters' bar](fight-screen.md#the-fighters-bar) is made. It needs the hint `close_up` ([below](#the-face-on-the-fighters-bar)). It can be given
   without `PICTURE` to a fighter who has a portrait, and then changes nothing else. Importing the body again keeps the face. With
-  `--preview` the image shows the face, its parts and the face with its eyes closed.
+  `--preview` the image shows the face, its parts and the face with its eyes closed, and the same for each look.
+- `--look LOOK PICTURE` with `--face`, and once for each: a picture of the same face with another expression ([below](#the-looks-of-a-face)). LOOK
+  is `limp`, `shock`, `wince`, `spent`, `scream` or `fierce`. Without any the face has no looks, those it had included.
 - `--setting` as everywhere.
 
 A good T-pose shows the fighter from the front, whole, both arms held out level, the legs a little apart, in the same clothes,
@@ -974,13 +976,15 @@ The hints then need `layers`, one for each set and in their order, and `pose`:
 
 ### The face on the fighters' bar
 
-`--face` makes a face of 56 by 56 pixels and at most 24 colours, with its features, and works out what each pixel is (skin, neck,
-hair, an eye, lips, glasses, cloth), since wounds keep to the part they are on, and how it looks with the eyes closed. Best is a picture in which the
+`--face` makes a face of 56 by 56 pixels and at most 32 colours, with its features, and works out what each pixel is (skin, neck,
+hair, an eye, lips, the inside of an open mouth, glasses, cloth), since wounds keep to the part they are on, and how it looks with the eyes closed. Best is a picture in which the
 head alone is some four hundred pixels tall or more, straight on, in even light. The hint `close_up` says where to look, in fractions of the figure's box as the others:
 
 - `points`: `left_eye`, `right_eye`, `nose` (its tip), `mouth` and `chin`, each `[x, y]`; left and right are the picture's;
 - `outline`: an outline round the face's skin, along the hair, the fringe and the jaw, neck left out;
-- `glasses`, `true`, if they wear dark frames.
+- `glasses`, `true`, if they wear dark frames;
+- `tones`, `{"skin": "#d8a88c", "hair": "#2a211c"}` or one of the two: the colours to bring the face's skin and hair to, when the
+  picture is lit differently from the others; each keeps its light and shade.
 
 ```json
 {"close_up": {"points": {"left_eye": [0.479, 0.075], "right_eye": [0.523, 0.075], "nose": [0.5, 0.095], "mouth": [0.5, 0.111], "chin": [0.5, 0.129]},
@@ -988,6 +992,31 @@ head alone is some four hundred pixels tall or more, straight on, in even light.
 ```
 
 Look at the parts in the preview first: where hair is taken for skin, or skin for hair, the outline is what to correct.
+
+### The looks of a face
+
+`--look` gives a face an expression for a moment of the fight ([the fighters' bar](fight-screen.md#the-fighters-bar) says when each shows):
+
+| Look | The picture |
+|---|---|
+| `limp` | eyes closed, brow and jaw slack, lips just parted; its lids also close a black eye |
+| `shock` | struck down: eyes rolled up so that only the white shows, mouth open |
+| `wince` | eyes squeezed shut, brows down, teeth clenched |
+| `spent` | lids half down, mouth open for breath |
+| `scream` | mouth wide open, teeth showing, eyes open |
+| `fierce` | brows down, a hard stare, jaw set or teeth bared |
+
+Render the calm face and its looks as one set: the same camera, head and light, with only the face moving, hair and
+shoulders still, and pictures of one size. Leave out blood, bruises and sweat: the game adds the wounds. The points and the outline of `close_up` are the calm
+face's and serve for them all. Not all six are needed: `shock` falls back on `limp`, `scream` on `wince`, and the others on the calm
+face. A `--look` without `--face`, one given twice or a picture of another size is refused, and nothing is written.
+
+```bash
+uv run fights-portrait "Zoie Ross" --face ~/renders/zoie_neutral.png --look limp ~/renders/zoie_limp.png \
+    --look scream ~/renders/zoie_scream.png --hints zoie_face.json --preview face.png
+```
+
+In the preview check each row's parts: the inside of an open mouth has its own colour, and a closed mouth has none of it.
 
 It needs Pillow, NumPy and SciPy, which the game doesn't: without them it says to run `uv sync --extra portraits`.
 

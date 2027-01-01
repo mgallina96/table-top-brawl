@@ -47,3 +47,16 @@ lighter and greyer in the mock than today: bring it to today's.
 - [Bigger portrait files: about 12 KB more each, sent once with the bar] → patches, and `faces` is sent only when it changes.
 - [A flinch on every card frame of a motion] → its key is the turn's: the client starts it once.
 - [Julia's frames cover part of the rolled-up eyes; Zoie's Fierce is near her Neutral] → known from the mock, accepted by the user.
+
+## What changed in practice
+
+- **The looks have a module of their own**, `portraitlooks.py`, beside `portraitface.py`, which makes the neutral face alone as before: the nine other portraits come out byte for byte the same.
+- **One rule for every mouth**, in the place of the prototype's list of fighters with a shut one: with no teeth and a thin dark line it is shut and has no `m`. The dark skin's treatment (wider light and shade, eye shadow
+  lightened) comes in by degrees with the skin's lightness, in the place of a flag by name; only the glasses are a hint.
+- **Every look takes the neutral picture's crop, colour shift and outline**, measured once, or a pixel that didn't move would differ.
+- **Hair keeps its light and shade when it is toned** and goes to the tone asked for, with no floor: it comes out darker than in the prototype, as today's.
+- **The patches are bigger than thought**, about 18 KB a fighter as sent (not 12), and 22 KB in the file. Changed pixels in crumbs of fewer than four are dropped, or it would be up to 31.
+- **A dead fighter's face is painted grey only once it looks `limp` or `shock`**: a killing blow's card is the dead's from the motion's start, and grey would tell before it lands.
+- **A skipped turn neither sets nor clears a flinch**: it isn't a played one.
+- **The replay viewer holds the looks too**: its motion sends the bar's cards with the frames, which it didn't.
+- **Nothing added to the painter touches a face without looks**: the other eye's tint and the whites through the bruises are for faces with them. Their closed lids count as skin for poison and for the dead's grey, or they stood out.
