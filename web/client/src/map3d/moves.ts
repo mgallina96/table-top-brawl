@@ -6,12 +6,15 @@
 // frame's `flash` ([col, row, colour, share]) tints the cards on those cells for the frame.
 //
 // On a map with levels (map-3d-levels) a place has its level too: a fighter who leaves one level's `living` and comes
-// into another's in the same frame slides in height as well (motionOn(), cardAt()).
+// into another's in the same frame slides in height as well (motionOn(), cardAt()). One who ends the turn lying, and whose
+// portrait has parts, doesn't slide: from that frame on their body falls on its own time (comingOf(), droppedAt(); map-3d-ragdoll).
 //
 // Times are the motion's own (ms of its frames, Player.motionTime()); null: no motion plays, every card at its cell
 // as the node has it (a motion ended early has painted every frame, so the node holds the last frame's places).
-import type { LivingEntry } from "../lying";
-import type { PlayFrame } from "../protocol";
+import type { LivingEntry, LyingEntry } from "../lying";
+import type { Op, PlayFrame } from "../protocol";
+import { AIR_S, DROP, type Drop, type FallEntry, type LostEntry } from "./ragdoll";
+import type { TwitchEntry } from "./twitch";
 
 export const HOP = 0.14; // cells a card rises at the middle of a step
 export const HOP_MOST = 2; // a step longer than this many cells (a push, a throw) slides with no hop
@@ -153,6 +156,43 @@ export function cardAt(m: CardMotion | null, key: string, rest: Xz, level: numbe
     to,
     way: down,
   };
+}
+
+/** Where a body that falls between levels is, `t` seconds after it went over the edge (airOf() and later: landed): it lands on
+ * `cell` of `level`. Ever faster down, straight, and across to a cell beside the hole only over the last level: before, the
+ * floor beside it is there. */
+export function droppedAt([columns, rows, levels]: Drop, [x, z]: Xz, level: number, t: number): CardPlace {
+  const way = Math.min(1, (t / AIR_S) ** 2 / levels);
+  const left = 1 - Math.max(0, 1 - levels * (1 - way)) ** DROP.cross; // of the way across
+  return { x: x + columns * left, z: z + rows * left, y: 0, level: level + levels * (1 - way), from: [x + columns, z + rows, level + levels], to: [x, z, level], way };
+}
+
+/** A fall between levels a motion has in it: what the turn's end says of the fighter, known from the start. */
+export interface Coming {
+  entry: FallEntry;
+  lost: LostEntry | null;
+  twitch: TwitchEntry | null;
+  lying: LyingEntry;
+  z: number; // the level it ends on
+  step: Step; // the way down in the motion
+  on: boolean; // it has begun
+}
+
+/** The falls between levels of a motion `m`, by key: of those the turn's end (`rest`, the `play`'s) lays with a `drop` their
+ * motion has a step for. */
+export function comingOf(m: CardMotion, rest: readonly Op[], levels: readonly LevelBefore[]): Map<string, Coming> {
+  const out = new Map<string, Coming>();
+  for (const op of rest) {
+    const on = op.op === "set" ? levels.find((l) => l.id === op.id) : undefined;
+    if (op.op !== "set" || !on) continue;
+    const f = op.f as { falls?: Record<string, FallEntry>; lying?: LyingEntry[]; covered?: LyingEntry[]; lost?: Record<string, LostEntry>; twitches?: Record<string, TwitchEntry> };
+    for (const [key, entry] of Object.entries(f.falls ?? {})) {
+      const step = entry[7] && [...(m.steps.get(key) ?? [])].reverse().find(({ levels: [from, to] }) => to === on.z && from - to === entry[7]![2]);
+      const lying = [...(f.lying ?? []), ...(f.covered ?? [])].find((e) => e[2] === key);
+      if (step && lying) out.set(key, { entry, lost: f.lost?.[key] ?? null, twitch: f.twitches?.[key] ?? null, lying, z: on.z, step, on: false });
+    }
+  }
+  return out;
 }
 
 /** cardAt() on one level: the cell and the hop. */

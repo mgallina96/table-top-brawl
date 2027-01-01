@@ -332,6 +332,121 @@ describe("a body in parts (map-3d-ragdoll)", () => {
     expect(middle(card()).x).toBeGreaterThan(was.x); // shoved along the push
   });
 
+  describe("a fall between levels", () => {
+    const DROPPED: FallEntry = [1, "normal", 7, [1, 0], true, [3, 3, 3, 3], null, [0, 0, 1]];
+    const MS = 150; // the landing's frame
+    const level = (z: number, over: Partial<SceneData>) => ({ id: `map@${z}`, z, data: node({ portraits, portraitOf: { a: "jointed", b: "jointed" }, living: [], ...over }) });
+    const ends = (fall: FallEntry | null): Partial<SceneData> => ({ lying: down(), living: [], falls: fall ? { a: fall } : {} });
+    const height = () => (scene as unknown as { standing: { card: { key: string }; body: THREE.Group }[] }).standing.find((s) => s.card.key === "a")!.body.position;
+    let shownAt = 1;
+    let start = 0;
+    const set = (ground: Partial<SceneData>, above: Partial<SceneData>) => scene.setLevels({ levels: [level(0, ground), level(1, above)], shown: shownAt });
+
+    /** "a" stands over the edge on level 1 and the turn's motion starts: one frame with them below, then `walk` ms of another's. */
+    function go(fall: FallEntry | null, living: LivingEntry[] = [fighter(9, 6, "b")], walk = 0): void {
+      set({}, { living: [a, ...living] });
+      tick();
+      start = now;
+      scene.motionTime = (at) => (at - start < MS + walk ? at - start : null);
+      const ops = [{ op: "set" as const, s: 0, id: "map@0", f: { living: [a] } }, { op: "set" as const, s: 0, id: "map@1", f: { living } }];
+      const frames = [{ ms: MS, cells: [], ops }, ...(walk ? [{ ms: walk, cells: [], ops: [] }] : [])];
+      const { lying, falls } = ends(fall);
+      scene.play(frames, [{ op: "set", s: 0, id: "map@0", f: { living: [], lying, falls } }]);
+      set({ living: [a] }, { living }); // the first frame is painted
+      tick(0);
+    }
+
+    for (const shown of [1, 0])
+      it(`Scenario "Off the mezzanine", level ${shown} shown: limp from the edge, only ever down, a storey in all`, () => {
+        shownAt = shown;
+        go(DROPPED);
+        expect(falls()).toBe("a,running");
+        const top = height().y;
+        if (!shown) expect(scene.canvas.dataset.ghosts!.split(";")).toContain("a");
+        let [was, pose] = [top, look()];
+        let patched = false;
+        for (let i = 0; i < 24; i++) {
+          tick(16);
+          if (!patched && now - start > MS + 20) {
+            set(ends(DROPPED), { living: [fighter(9, 6, "b")] }); // the turn's end, a frame late: the same fall goes on
+            patched = true;
+          }
+          expect(falls()).toBe("a,running");
+          expect(height().y).toBeLessThan(was);
+          expect(look()).not.toBe(pose);
+          [was, pose] = [height().y, look()];
+        }
+        tick(32);
+        expect(top - height().y).toBeCloseTo(1.6, 6);
+        followed();
+        expect([falls(), turn()]).toEqual(["a,rest", 1]);
+        expect(scene.canvas.dataset.ghosts!.split(";")).not.toContain("a");
+      });
+
+    it('Scenario "The actor walks on": the body falls and lies while the motion goes on', () => {
+      shownAt = 1;
+      go(DROPPED, [fighter(9, 6, "b")], 4000);
+      const top = height().y;
+      for (let i = 0; i < 30; i++) tick(16);
+      expect(top - height().y).toBeCloseTo(1.6, 6);
+      for (let i = 0; i < 80; i++) tick(32);
+      expect([scene.motionTime(now) !== null, falls(), turn()]).toEqual([true, "a,rest", 1]);
+    });
+
+    it('Scenario "On their feet": the card slides down, never limp', () => {
+      shownAt = 1;
+      go(null);
+      const top = height().y;
+      for (let i = 0; i < 12; i++) {
+        tick(16);
+        expect([falls(), turn()]).toEqual(["", 0]);
+      }
+      expect(top - height().y).toBeCloseTo(1.6, 6);
+    });
+
+    it('Scenario "Opened again after a drop": at rest at once, in the same place and pose', () => {
+      shownAt = 0;
+      go(DROPPED);
+      tick(MS);
+      set(ends(DROPPED), { living: [fighter(9, 6, "b")] });
+      followed();
+      const rest = [falls(), turn(), look(), height().toArray()];
+      set({}, { living: [fighter(9, 6, "b")] }); // gone, then there again not seen alive
+      tick();
+      set(ends(DROPPED), { living: [fighter(9, 6, "b")] });
+      tick();
+      expect([falls(), turn(), look(), height().toArray()]).toEqual(rest);
+      expect(falls()).toBe("a,rest");
+    });
+
+    it("With no motion the body falls as the turn's end comes, from the edge's height", () => {
+      shownAt = 1;
+      set({}, { living: [a] });
+      tick();
+      set(ends(DROPPED), {});
+      tick(0);
+      const top = height().y;
+      for (let i = 0; i < 30; i++) tick(16);
+      expect(top - height().y).toBeCloseTo(1.6, 6);
+      expect(falls()).toBe("a,running");
+    });
+
+    it("What came off falls too, and no blood is on any floor before the landing", () => {
+      shownAt = 1;
+      set({}, { living: [a] });
+      tick();
+      set({ ...ends(DROPPED), lost: { a: ["slashing", 1.5, ["left_lower_arm"]] }, gore: true, overkill: true }, {});
+      tick(0);
+      const bled = () => (scene as unknown as { storeys: { drawn: { bled: { floor: Uint8Array }[] } | null }[] }).storeys.flatMap((s) => s.drawn?.bled ?? []);
+      for (let t = 0; t < 384; t += 32) {
+        tick(32);
+        expect(bled()).toEqual([]);
+      }
+      followed();
+      expect(bled().some((b) => b.floor.some((v) => v))).toBe(true);
+    });
+  });
+
   it('Scenario "Opened again": at rest at once, in the same pose', () => {
     shown(alive());
     scene.set(dead(STOOD));

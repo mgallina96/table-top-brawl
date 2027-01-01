@@ -1,6 +1,7 @@
 // The blood of a body that lost parts (dismemberment): the stumps spurt, less with each beat, the pieces trail drops, and
 // both leave a pool where they lie. Worked out from the fall and its seed alone, in steps of its own, never remembered: a
-// body opened again has the same blood on the floor. It is the scene's: the fight's marks don't have it.
+// body opened again has the same blood on the floor. It is the scene's: the fight's marks don't have it. Its time is the
+// landing's: one who falls from another level bleeds on no floor on the way (bodies.ts's bledAt()).
 //
 // The floor is a picture of one shade's number a pixel, one of the fall's units each, the body's cell in the middle;
 // bodies.ts gives the shades their colours. The numbers are the approved prototype's.
@@ -50,7 +51,7 @@ export class Bleeding {
     this.r = chances(entry[2] * 13 + 77);
   }
 
-  /** The blood at `t` seconds of the fall (never back); `fallAt` gives the fall, asked for later and later times. */
+  /** The blood `t` seconds after the landing (never back); `fallAt` gives the fall then, asked for later and later times. */
   at(t: number, fallAt: (t: number) => Fall): this {
     while (!this.done && this.t + HZ <= t) this.step(fallAt);
     return this;

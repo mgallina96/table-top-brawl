@@ -461,7 +461,16 @@ def room(tmp_path, *fighters: tuple[str, tuple[int, int]], callouts: bool = Fals
     places = [a for nm, (x, y) in fighters for a in ("--place", f"{nm.split('@')[0]}={x},{y}")]
     p = F.parser()
     args = p.parse_args(
-        [*(nm.split("@")[-1] for nm, _ in fighters), "--map", str(path), *places, "--logs", str(tmp_path / "logs"), "--seed", "5"]
+        [
+            *(nm.split("@")[-1] for nm, _ in fighters),
+            "--map",
+            str(path),
+            *places,
+            "--logs",
+            str(tmp_path / "logs"),
+            "--seed",
+            "5",
+        ]
         + ([] if callouts else ["--callouts", "off"])
     )
     F.apply_setting(p, args)
@@ -727,11 +736,17 @@ def test_a_miss_called_out_in_chromium(chromium, tmp_path, monkeypatch):
         )  # the page's text, over the canvas
         m = fp.maps["map"]
         poll(page, lambda: not m.playing)
-        m.held = (("actor", (4, 4), "heavy hook", "bold"), ("target", (5, 4), "miss", "bold"), ("trap", (9, 7), "trap!", "bold"))
+        m.held = (
+            ("actor", (4, 4), "heavy hook", "bold"),
+            ("target", (5, 4), "miss", "bold"),
+            ("trap", (9, 7), "trap!", "bold"),
+        )
         monkeypatch.setattr(m, "clear_callouts", lambda: False)  # the key that sends them would end them
         page.keyboard.press("m")
         page.evaluate("document.fonts.ready")
-        page.wait_for_function(f"{CANVAS}.dataset.callouts === 'heavy hook;miss;trap!' && {CANVAS}.dataset.gliding === '0'")
+        page.wait_for_function(
+            f"{CANVAS}.dataset.callouts === 'heavy hook;miss;trap!' && {CANVAS}.dataset.gliding === '0'"
+        )
         frames(page, 2)
         calls = [[*node_cell(srv, c), t] for c, t in (((4, 4), "heavy hook"), ((5, 4), "miss"), ((9, 7), "trap!"))]
         page.evaluate("(c) => { window.__calls = c; }", calls)
@@ -739,7 +754,9 @@ def test_a_miss_called_out_in_chromium(chromium, tmp_path, monkeypatch):
         for text, (x, y) in {"heavy hook": (4, 4), "miss": (5, 4), "trap!": (9, 7)}.items():
             left, top, right, bottom, feet, cell = got[f"{text}@{','.join(map(str, node_cell(srv, (x, y))))}"]
             assert abs((left + right) / 2 - feet[0]) < cell / 3, text  # centred over its fighter (or its cell)
-            assert 0 < feet[1] - bottom < 3.2 * cell, text  # above the feet: over the head, or raised past a neighbour's
+            assert 0 < feet[1] - bottom < 3.2 * cell, (
+                text
+            )  # above the feet: over the head, or raised past a neighbour's
         (al, at, ar, ab), (bl, bt, br, bb) = (v[:4] for k, v in got.items() if not k.startswith("trap"))
         assert ar <= bl or br <= al or ab <= bt or bb <= at  # neither covers the other
         assert not errors
@@ -920,7 +937,11 @@ def test_a_ragdoll_in_chromium(chromium, tmp_path, monkeypatch, lying):
     from test_portraits import portrait_sheet
 
     gore_on(monkeypatch)
-    s = room(tmp_path, ("Aida Grassi", (4, 4)), (portrait_sheet(tmp_path, "zoie_ross", "skirted" if lying else "jointed"), (5, 4)))
+    s = room(
+        tmp_path,
+        ("Aida Grassi", (4, 4)),
+        (portrait_sheet(tmp_path, "zoie_ross", "skirted" if lying else "jointed"), (5, 4)),
+    )
     fp = s.presenter
     was = fp.session.state.fighters["zoie_ross"]
     now = {"max_hp": 8, "hp": 1}
@@ -1032,7 +1053,9 @@ def test_a_dismemberment_in_chromium(chromium, tmp_path, monkeypatch):
         (lost,) = hook(page, "lost")
         assert lost.startswith("zoie_ross=") and "upper_leg" not in lost  # in a skirt a whole leg is the lower one
         # the parts are off from the fall's first frame to its rest
-        assert {v for v in recorded(page) if "zoie_ross," in v} == {f"zoie_ross,{at}|{lost}" for at in ("running", "rest")}
+        assert {v for v in recorded(page) if "zoie_ross," in v} == {
+            f"zoie_ross,{at}|{lost}" for at in ("running", "rest")
+        }
         page.reload()
         page.wait_for_function(f"({CANVAS}?.dataset.falls || '') !== ''", timeout=15000)
         assert (hook(page, "falls"), hook(page, "lost")) == (["zoie_ross,rest"], [lost])
@@ -1443,7 +1466,9 @@ def test_into_the_3d_view_in_chromium(chromium, tmp_path, monkeypatch):
     """Scenario "Into the 3D view": `v` on the tactical view: the `morph` hook reads `3d`, falling from 1; the still
     shows under the 3D canvas while it fades in; at the end the camera is at its 38-degree pose over the window."""
     with opened(chromium, plain_room(tmp_path, monkeypatch, on=False), flat=True) as (page, _srv, errors):
-        record(page, f"(c.dataset.morph || '') + '|' + !!{STILL} + '|' + c.style.opacity")  # before the key: a loaded machine misses no frame
+        record(
+            page, f"(c.dataset.morph || '') + '|' + !!{STILL} + '|' + c.style.opacity"
+        )  # before the key: a loaded machine misses no frame
         switch_view(page)
         page.wait_for_function(f"['gl', 'off', 'lost'].includes({MODE})", timeout=15000)
         if page.evaluate(MODE) != "gl":
@@ -1815,7 +1840,9 @@ def test_under_the_mezzanine_in_chromium(chromium, tmp_path, monkeypatch):
         (x0, y0), (x1, y1) = project(page, (1.2, 0, 1.2)), project(page, (3.8, 0, 3.8))
         return page.screenshot(clip={"x": x0, "y": y0, "width": x1 - x0, "height": y1 - y0})
 
-    fights = [loft_fight(tmp_path / at, "8,4,1", at) for at in ("8,3", "2,2")]  # both before three_d() moves the data root
+    fights = [
+        loft_fight(tmp_path / at, "8,4,1", at) for at in ("8,3", "2,2")
+    ]  # both before three_d() moves the data root
     with opened(chromium, three_d(fights[0], tmp_path, monkeypatch)) as (page, _srv, errors):
         scene(page)
         without = look(page)
@@ -1962,6 +1989,68 @@ def test_off_the_mezzanine_in_chromium(chromium, tmp_path, monkeypatch):
         assert not errors
 
 
+def shove_over(srv, page) -> None:
+    """Aida shoves Zoie over the edge: the shove lands, she misses the AGI check and ends prone below."""
+    from fights.engine import dice as D
+
+    fp = srv.presenter
+
+    def ready() -> None:
+        scripted = {"attack": 10, "defense": 1, "fall_check": 1, "fall_damage": 1}
+        fp.dice = D.Scripted(scripted, otherwise=5, spare=True)
+        fp.action_id, fp.target_id = "shove", "zoie_ross"
+        fp.actions.rebuild_actions()
+
+    on_server(srv, ready)
+    page.keyboard.press("x")
+
+
+@pytest.mark.web
+@pytest.mark.parametrize("shown", [1, 0])
+def test_limp_off_the_mezzanine_in_chromium(chromium, tmp_path, monkeypatch, shown):
+    """Scenarios "Off the mezzanine" and "The turn waits for the drop" (map-3d-ragdoll's "A fall between levels") and
+    "Limp from a ghost" (web-map-3d; the bar floor shown): Zoie, whose portrait has parts, goes limp at the edge and
+    only ever goes down, a storey in all; the next turn begins once she lies still on the bar floor.
+    """
+    from test_portraits import portrait_sheet
+
+    zoie = portrait_sheet(tmp_path, "zoie_ross", "jointed").split("@", 1)[1]
+    s = loft(tmp_path, monkeypatch, "2,2,1", "3,2,1", other=zoie, motion=True)
+    with opened(chromium, s) as (page, srv, errors):
+        scene(page)
+        page.wait_for_function(f"{AT_LEVEL}'{STACK}'", timeout=15000)
+        if not shown:
+            page.keyboard.press("m")
+            poll(page, lambda: srv.presenter.focused == "map")
+            page.keyboard.press("Control+,")
+            page.wait_for_function(f"{AT_LEVEL}'0:0.000' && {CANVAS}.dataset.turning === ''", timeout=15000)
+            assert "zoie_ross" in hook(page, "ghosts")
+        fp = srv.presenter
+        turn = fp.turn_no
+        read = "[c.dataset.levels, c.dataset.turning, c.dataset.falls, c.dataset.ghosts, c.dataset.places].join('|')"
+        record(page, read)
+        shove_over(srv, page)
+        page.wait_for_function(f"{CANVAS}.dataset.falls === 'zoie_ross,running'", timeout=15000)
+        assert fp.turn_no == turn
+        page.wait_for_function(f"{CANVAS}.dataset.falls === 'zoie_ross,rest'", timeout=15000)
+        assert fp.turn_no == turn  # it waits for the body
+        seen = [v.split("|") for v in recorded(page)]
+        poll(page, lambda: fp.turn_no > turn)
+        frames(page, 5)
+        assert hook(page, "falls") == ["zoie_ross,rest"]  # and it isn't thrown again by the next turn
+        top = STOREY * (1 - shown)
+        high = [(falls, place_of(places, "zoie_ross"), ghosts) for *_, falls, ghosts, places in seen]
+        edge = next(i for i, (falls, *_) in enumerate(high) if falls)  # before it, the slide to the open air
+        heights = [at[1] for _, at, _ in high[edge:]]
+        assert heights[-1] == top - STOREY and heights == sorted(heights, reverse=True), heights
+        limp = [(at, ghosts) for falls, at, ghosts in high if falls]
+        assert min(at[1] for _, at, _ in high[:edge]) == top  # never the stiff card on its way down
+        assert limp[0][0][1] > top - STOREY / 2 and limp[-1][0] == [4.5, top - STOREY, 2.5, 1.0]
+        if not shown:
+            assert "zoie_ross" in limp[0][1] and "zoie_ross" not in limp[-1][1]
+        assert not errors
+
+
 @pytest.mark.web
 def test_only_the_floor_that_changed_in_chromium(chromium, tmp_path, monkeypatch):
     """Scenario "Only the floor that changed": the mezzanine shown, blood falls on the bar floor: `floorDraws` rises
@@ -2084,7 +2173,12 @@ def test_the_turn_waits_for_the_body(chromium, tmp_path, monkeypatch):
     from fights.engine import dice as D
     from test_portraits import portrait_sheet
 
-    s = room(tmp_path, ("Aida Grassi", (4, 4)), (portrait_sheet(tmp_path, "zoie_ross", "jointed"), (5, 4)), ("Pete Rammer", (12, 8)))
+    s = room(
+        tmp_path,
+        ("Aida Grassi", (4, 4)),
+        (portrait_sheet(tmp_path, "zoie_ross", "jointed"), (5, 4)),
+        ("Pete Rammer", (12, 8)),
+    )
     fp = s.presenter
     fp.session.set_status("zoie_ross", {**fp.session.state.fighters["zoie_ross"], "max_hp": 60, "hp": 1})
     fp.board.refresh_map()

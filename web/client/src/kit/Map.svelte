@@ -897,7 +897,7 @@
         }
         motionStarted(`${mine}: ${frames.length} frames${effects?.length ? `, ${effects.length} fire` : ""}`, frames.reduce((s, f) => s + f.ms, 0));
         const shown = layered ? (effects ?? []) : [];
-        map3d?.play(frames); // map-3d-motion: the cards move with the frames
+        map3d?.play(frames, solid ? more?.rest : []); // map-3d-motion: the cards move with the frames, and who falls to another level falls in them
         player?.play(frames, after, shown, speed ?? 1);
         motionNow = { frames, effects: player ? player.effectsNow : shown, start: null };
         playing = motion ?? null;

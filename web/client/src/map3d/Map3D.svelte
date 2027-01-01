@@ -16,7 +16,7 @@
   import { gpuOff } from "../gpu";
   import { metrics } from "../net";
   import type { FireEffect } from "../fire";
-  import type { Cell, CellPatch, PlayFrame } from "../protocol";
+  import type { Cell, CellPatch, Op, PlayFrame } from "../protocol";
   import { Hand } from "./hand";
   import { Twitches } from "./twitch";
   import type { Toward } from "./morph";
@@ -133,9 +133,9 @@
     scene?.floor(patch, on);
   }
 
-  /** A motion starts: its frames, for the cards' moves on every level (map-3d-motion). */
-  export function play(frames: PlayFrame[]): void {
-    scene?.play(frames);
+  /** A motion starts: its frames, for the cards' moves on every level (map-3d-motion), and how its turn leaves the fallen. */
+  export function play(frames: PlayFrame[], rest?: readonly Op[]): void {
+    scene?.play(frames, rest);
   }
 
   /** Whether a body still falls. */

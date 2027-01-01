@@ -32,7 +32,7 @@ import { soilCard } from "./cardsoil";
 import { darkerOf, numbersOf } from "./inks";
 import type { Garment, Grid, Net } from "./garments";
 import { Bleeding, placeOf, type Spot } from "./bleeding";
-import { chances, faceDown, Fall, FLOOR, HALF, partsOff, type Back, type FallEntry, type Loose, type LostEntry, type Pose, type Affine } from "./ragdoll";
+import { airOf, chances, faceDown, Fall, FLOOR, HALF, partsOff, type Back, type FallEntry, type Loose, type LostEntry, type Pose, type Affine } from "./ragdoll";
 import { unbent, type Bent } from "./spine";
 import { BELT, HOLE, type Clothes } from "./tears";
 import type { Twitch } from "./twitch";
@@ -213,8 +213,9 @@ export function fallAt(cut: Cut, entry: FallEntry, t: number, lost: LostEntry | 
 export function bledAt(cut: Cut, entry: FallEntry, t: number, lost: LostEntry): Bleeding {
   const key = `${entry.join()}|${lost.join()}`;
   let bled = cut.bled.get(key);
-  if (!bled || bled.t > t + STEP_ROUND) cut.bled.set(key, (bled = new Bleeding(entry)));
-  return bled.at(t, (then) => fallAt(cut, entry, then, lost));
+  const [air, landed] = [airOf(entry), Math.max(0, t - airOf(entry))]; // nothing bleeds on the way down: it is the landing's floor
+  if (!bled || bled.t > landed + STEP_ROUND) cut.bled.set(key, (bled = new Bleeding(entry)));
+  return bled.at(landed, (then) => fallAt(cut, entry, air + then, lost));
 }
 /** That fall by itself, from its start. */
 export const fallOf = (cut: Cut, entry: FallEntry, lost: LostEntry | null): Fall => new Fall(cut.portrait.parts!, bodyRows(cut.portrait), entry, lost);
@@ -558,10 +559,10 @@ function stainAt(p: Piece, u: number, v: number): number {
  * (`key`: the fighter), and each stained pixel put on the piece it is on. What a garment hides at the start stays clean.
  * `entry`: the fall whose garments they are (a skirt's width is its own). */
 export function stainsOf(cut: Cut, key: string, stain: Stain, make: MakeCanvas, entry: FallEntry = [1, "normal", 0, [0, 0], true, [3, 3, 3, 3]]): Stains {
-  const [side, force, seed, push, , room, after] = entry;
-  // one downed, then killed, keeps the stains and the garments of the first fall
+  // one downed, then killed, keeps the stains and the garments of the first fall; the figure stands, whatever it fell from
+  const [side, force, seed, push, , room] = entry[6] ?? entry;
   const parts = cut.portrait.parts!;
-  const fall = new Fall(parts, bodyRows(cut.portrait), after ?? [side, force, seed, push, true, room], null, faceDown(parts, entry));
+  const fall = new Fall(parts, bodyRows(cut.portrait), [side, force, seed, push, true, room], null, faceDown(parts, entry));
   const pose = fall.pose();
   const d = drawn(cut, pose, fall.nets);
   const clean = pixelsOf(cut, d);
@@ -716,6 +717,7 @@ function reachOf(cut: Cut, pieces: Piece[], loose: Loose, rest: Fall["rest"]): n
  * a kill took off it, the pieces' and the blood's on the floor. */
 export class Body extends Picture {
   still = false; // the picture is the pose at rest, and nothing bleeds any more: nothing more to draw
+  landed = true; // it is on the floor it ends on, or falls about there (false: in the air between two levels)
   limp = true; // the body itself still moves, or a piece of it, whatever bleeds
   tip = 0; // how far the card has tipped (0: at its lean, 1: flat)
   carry = 0; // how far the fall has carried the card's foot south, in the canvas's pixels
@@ -799,6 +801,7 @@ export class Body extends Picture {
     const bled = this.pieces.length > 0 && this.bleed(Math.max(0, t));
     const fall = fallAt(whole, entry, Math.max(0, t), lost);
     const was = this.still;
+    this.landed = fall.since >= 0;
     this.limp = !fall.still;
     this.still = fall.still && (this.bled?.done ?? true);
     if (fall.t === this.drawnAt) return bled || this.still !== was;
