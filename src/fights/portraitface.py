@@ -1,0 +1,516 @@
+"""A fighter's face from a picture: the picture work of `fights-portrait NAME --face` (fighter-faces).
+
+`make(rgb, close_up)` cuts a square round the face, framed by the five points of the hints' `close_up`, and gives the
+portrait's `face`: FACE_SIDE pixels a side in at most FACE_COLOURS flat tones, what each pixel is (FACE_PARTS) and the
+pixels that change when the eyes shut. Everything is worked out on the square enlarged FINE times (so the lids have a
+shape and the parts clean edges), then reduced: each pixel the median of its area, never the mean, and a vote with its
+neighbours, so that the tones lie in flat patches as a mosaic's do. The steps:
+
+1. aligned(): the lens brings red and blue a pixel or two off green; they are shifted back (the blue hairlines);
+2. _square(): the crop from the points, the figure cut out of the backdrop a little in from its edge;
+3. _parts(): the face is what the outline holds and nearer the skin's colours than the hair's; under the jaw, the neck;
+4. _shut(): a lid modelled over each eye, with that eye's slant and width;
+5. _reduced(): the tones, a palette's share to each group of parts, so that skin and hair never have one in common.
+
+The lengths are shares of the distance between the eyes (`apart`) or of the square's side. The numbers were tuned by eye
+on twelve renders (docs/dev/web.md). Only `fights.portraiter` imports this module, when it runs: Pillow, NumPy and SciPy
+are the extra `portraits`.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, NamedTuple
+
+import numpy as np
+from PIL import Image, ImageDraw
+from scipy import ndimage as ndi
+
+from fights import portraitmaker as PM
+from fights.engine.portraits import DIGITS, EMPTY, FACE_PARTS, FACE_POINTS, FACE_SIDE
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+FINE = 8  # the square is worked on at so many times FACE_SIDE
+WORK = FACE_SIDE * FINE  # ... so many pixels a side
+SPAN = 2.15  # its side, in distances from the eyes to the chin
+EYES_AT = 0.47  # how far down it the eyes are
+ROUND = 1.3  # how far round its middle the channels are compared, in sides
+BRIGHT = 0.82  # the picture's gamma: a face is small on a dark bar
+BACKDROP = 10  # a channel this far from the backdrop's is not backdrop
+LEAST = 6  # a side under so many pixels is no face
+TELL = np.array([1, 1.5, 1.5])  # how much a difference in each channel counts
+SHIFTS = ((1, 4), (0.25, 0.75))  # the channels' shifts tried: the step and how far, first roughly
+RIM = 6  # the border left out of it, wider than any shift
+TRIES = 12  # of k-means, from as many starts
+ROUNDS = 25  # ... each so many steps
+
+SKIN, NECK, HAIR, EYE, LIP, GLASS, CLOTH = range(1, 8)
+LETTER = EMPTY + FACE_PARTS  # the file's, by part
+Y, X = np.mgrid[0:WORK, 0:WORK] + 0.5  # every pixel's middle
+GROUPS = (  # the palette's share of each group: its parts with the eyes open, with the eyes closed, its colours
+    ((SKIN, LIP, NECK), (SKIN, LIP, NECK, EYE), 11),
+    ((EYE,), (), 5),  # open eyes have tones of their own; closed, they are skin
+    ((HAIR, GLASS), (HAIR, GLASS), 6),
+    ((CLOTH,), (CLOTH,), 2),
+)
+WEIGHT = np.array([1, 1, 1, 1, 1.25, 1.2, 1.6, 1])  # a part's weight when a pixel holds several: thin ones stay
+
+PARTS_LOOK = (  # the preview's flat colours, by part
+    (232, 180, 150),
+    (190, 120, 100),
+    (70, 60, 90),
+    (80, 200, 255),
+    (220, 40, 60),
+    (250, 230, 60),
+    (90, 150, 90),
+)
+POINT = (255, 255, 255)  # ... and the points' on them
+
+
+class Square(NamedTuple):
+    """The square round the face, FINE times FACE_SIDE a side."""
+
+    lab: np.ndarray  # its colours
+    on: np.ndarray  # where the figure is
+    line: np.ndarray  # the face's outline, filled
+    at: dict[str, np.ndarray]  # the points, [x, y]
+
+
+class Eyes(NamedTuple):
+    """Where the eyes are, and half their width and height."""
+
+    left: np.ndarray
+    right: np.ndarray
+    wide: float
+    high: float
+
+
+def _moved(field: np.ndarray, dy: float, dx: float) -> np.ndarray:
+    """Every other value of `field` moved by (dy, dx), between its pixels, inside a border of RIM."""
+    (y, v), (x, u) = (divmod(-d, 1) for d in (dy, dx))
+
+    def at(j: float, i: float) -> np.ndarray:
+        top, left = RIM + int(j), RIM + int(i)
+        return field[top : top + field.shape[0] - 2 * RIM : 2, left : left + field.shape[1] - 2 * RIM : 2]
+
+    return (1 - v) * ((1 - u) * at(y, x) + u * at(y, x + 1)) + v * ((1 - u) * at(y + 1, x) + u * at(y + 1, x + 1))
+
+
+def aligned(rgb: np.ndarray) -> np.ndarray:
+    """The picture with red and blue shifted onto green: where their edges match its best. The lens's fringe goes."""
+    out = rgb.astype(float)
+    slopes = [[ndi.gaussian_filter1d(out[..., c], 1, axis=a, order=1) for a in (0, 1)] for c in range(3)]
+    slopes = [[ndi.gaussian_filter1d(slope, 1, axis=1 - a) for a, slope in enumerate(two)] for two in slopes]
+
+    def edges(c: int, dy: float, dx: float) -> np.ndarray:
+        got = np.hypot(*(_moved(slope, dy, dx) for slope in slopes[c]))
+        got -= got.mean()
+        return got / (got.std() or 1)
+
+    green = edges(1, 0, 0)
+    for c in (0, 2):
+        best = (-2.0, 0.0, 0.0)
+        for step, far in SHIFTS:
+            _, y0, x0 = best
+            for dy in np.arange(y0 - far, y0 + far + 1e-6, step):
+                for dx in np.arange(x0 - far, x0 + far + 1e-6, step):
+                    best = max(best, (float((edges(c, dy, dx) * green).mean()), float(dy), float(dx)))
+        out[..., c] = ndi.shift(out[..., c], best[1:], order=1, mode="nearest")
+    return np.clip(out, 0, 255)
+
+
+def kmeans(values: np.ndarray, k: int) -> np.ndarray:
+    """`k` centres of the `values` (fewer when there are fewer), the best of TRIES; the same values, the same ones."""
+    values = np.asarray(values, float)
+    k = min(k, len(np.unique(values, axis=0)))
+    return min((_centres(values, k, np.random.default_rng(seed)) for seed in range(TRIES)), key=lambda t: t[0])[1]
+
+
+def _centres(values: np.ndarray, k: int, r: np.random.Generator) -> tuple[float, np.ndarray]:
+    """One try of k-means from centres `r` picks far apart: how far the values are from theirs, and the centres."""
+    centres = values[r.choice(len(values), 1)]
+    for _ in range(k - 1):
+        far = ((values[:, None] - centres) ** 2).sum(2).min(1)
+        centres = np.vstack([centres, values[r.choice(len(values), p=far / far.sum())]])
+    for _ in range(ROUNDS):
+        own = ((values[:, None] - centres) ** 2).sum(2).argmin(1)
+        centres = np.array([values[own == j].mean(0) if (own == j).any() else c for j, c in enumerate(centres)])
+    return float(((values[:, None] - centres) ** 2).sum(2).min(1).sum()), centres
+
+
+def _smooth(outline: Sequence[Sequence[float]], steps: int = 12) -> list[tuple[float, float]]:
+    """A closed curve through the outline's points (Catmull-Rom)."""
+    p = np.array(outline, float)
+    out = []
+    for i in range(len(p)):
+        a, b, c, d = p[i - 1], p[i], p[(i + 1) % len(p)], p[(i + 2) % len(p)]
+        for t in np.arange(steps) / steps:
+            bend = (2 * a - 5 * b + 4 * c - d) * t**2 + (3 * b - a - 3 * c + d) * t**3
+            out.append(tuple(0.5 * (2 * b + (c - a) * t + bend)))
+    return out
+
+
+def _area(shape: tuple[int, int], outline: Sequence[tuple[float, float]]) -> np.ndarray:
+    """What an outline in pixels holds."""
+    image = Image.new("L", (shape[1], shape[0]))
+    ImageDraw.Draw(image).polygon([(float(x), float(y)) for x, y in outline], fill=1)
+    return np.asarray(image) > 0
+
+
+def _square(rgb: np.ndarray, close_up: Mapping) -> Square:
+    """The square round the face, its figure cut out. PictureError: no figure, or the points aren't a face's on it."""
+    box = PM.box_of(PM.cut_out(rgb))
+    size = np.array([box.x1 - box.x0, box.y1 - box.y0], float)
+    there = {name: np.array(at, float) * size + (box.x0, box.y0) for name, at in close_up["points"].items()}
+    left, right, chin = there["left_eye"], there["right_eye"], there["chin"]
+    eyes = (left + right) / 2
+    side = SPAN * (chin[1] - eyes[1])
+    if side < LEAST or right[0] - left[0] < 1:
+        msg = "hints: close_up: its points are too close together in this picture for a face"
+        raise PM.PictureError(msg)
+    border = np.concatenate([b.reshape(-1, 3) for b in (rgb[:8], rgb[-8:], rgb[:, :8], rgb[:, -8:])])
+    backdrop = np.median(border, 0)
+    x0, y0 = eyes[0] - side / 2, eyes[1] - side * EYES_AT
+    mid = (eyes[0], y0 + side / 2)
+    lo = [max(0, int(c - ROUND * side)) for c in mid]
+    hi = [min(n, int(c + ROUND * side) + 1) for c, n in zip(mid, (rgb.shape[1], rgb.shape[0]), strict=True)]
+    near = aligned(rgb[lo[1] : hi[1], lo[0] : hi[0]])
+    mask = _figure(near, backdrop, side)
+    fine = (np.arange(WORK) + 0.5) / WORK * side
+    grid = np.meshgrid(y0 - lo[1] + fine, x0 - lo[0] + fine, indexing="ij")
+    calm = [
+        ndi.map_coordinates(ndi.median_filter(near[..., c], 3), grid, order=1, mode="nearest").clip(0, 255)
+        for c in range(3)
+    ]
+    on = ndi.map_coordinates(mask.astype(float), grid, order=0, mode="constant") > 0.5  # noqa: PLR2004  a pixel's half
+    scale = WORK / side
+    at = {name: (p - (x0, y0)) * scale for name, p in there.items()}
+    if off := [name for name, p in at.items() if not ((p >= 0) & (p < WORK)).all()]:
+        msg = f"hints: close_up: its {off[0]} is too far from the eyes for a face"
+        raise PM.PictureError(msg)
+    outline = [(np.array(p) * size + (box.x0 - x0, box.y0 - y0)) * scale for p in close_up["outline"]]
+    return Square(PM.to_lab(255 * (np.dstack(calm) / 255) ** BRIGHT), on, _area(on.shape, _smooth(outline)), at)
+
+
+def _figure(rgb: np.ndarray, backdrop: np.ndarray, side: float) -> np.ndarray:
+    """Where the figure is, a little in from its edge, where the lens leaves its colours."""
+    mask = np.abs(rgb - backdrop).max(2) > BACKDROP
+    labels, n = ndi.label(~mask)
+    if n:
+        sizes = np.bincount(labels.ravel())
+        mask |= (sizes < (0.06 * side) ** 2)[labels] & ~mask  # the backdrop's colour in the figure
+    mask = ndi.binary_opening(mask, iterations=2)
+    return ndi.binary_erosion(mask, iterations=max(2, round(side / 100)), border_value=1)
+
+
+def _ellipse(middle: np.ndarray, rx: float, ry: float) -> np.ndarray:
+    """How far each pixel is from `middle`, squared, 1 on the ellipse of those radii."""
+    return ((X - middle[0]) / rx) ** 2 + ((Y - middle[1]) / ry) ** 2
+
+
+def _sizeable(mask: np.ndarray, least: float) -> np.ndarray:
+    """The connected areas of `mask` of `least` pixels or more."""
+    labels, _ = ndi.label(mask)
+    return mask & (np.bincount(labels.ravel()) >= least)[labels]
+
+
+def _likeness(sq: Square, seed: np.ndarray, skin: np.ndarray, mouth: float) -> tuple[np.ndarray, np.ndarray]:
+    """How far each pixel's colour is from the nearest of the skin's tones, and from the nearest of the hair's.
+
+    The skin's are those of `seed`, the hair's those outside the outline above the mouth that aren't near `skin`.
+    """
+    lab = sq.lab * TELL
+    outside = sq.on & ~ndi.binary_dilation(sq.line, iterations=WORK // 28) & (mouth > Y)
+    tones = [kmeans(lab[seed][::11], 4)]
+    if outside.any():
+        hair = kmeans(lab[outside][::17], 5)
+        apart = ((hair - skin * TELL) ** 2).sum(1) > 0.004  # noqa: PLR2004  tuned
+        # ... nor the skin in the hair's shade: its colour, but darker
+        apart &= (np.hypot(*(hair / TELL - skin)[:, 1:].T) > 0.015) | (hair[:, 0] < skin[0] - 0.25)  # noqa: PLR2004  tuned
+        tones.append(hair[apart] if apart.any() else hair)
+    far = [ndi.gaussian_filter(np.sqrt(((lab[:, :, None] - c) ** 2).sum(3).min(2)), 2) for c in tones]
+    return far[0], far[1] if len(far) > 1 else np.full(far[0].shape, 9.0)
+
+
+def _locks(sq: Square, hairy: np.ndarray, eyes: Eyes, near: np.ndarray) -> np.ndarray:
+    """A fringe or a lock that comes down over the face: hair in the outline that goes on outside it."""
+    apart = eyes.right[0] - eyes.left[0]
+    dark = near | (_ellipse(sq.at["mouth"], 0.36 * apart, 0.17 * apart) < 1)
+    dark |= _ellipse(sq.at["nose"], 0.2 * apart, 0.12 * apart) < 1
+    labels, n = ndi.label(sq.line & hairy & ~ndi.binary_dilation(dark, iterations=3) & (sq.at["nose"][1] > Y))
+    out = np.zeros_like(near)
+    for i in range(1, n + 1):
+        lock = labels == i
+        if lock.sum() > WORK**2 / 900 and (ndi.binary_dilation(lock, iterations=4) & sq.on & ~sq.line).any():
+            out |= lock
+    return out
+
+
+def _parts(sq: Square, eyes: Eyes, *, glasses: bool) -> tuple[np.ndarray, np.ndarray]:
+    """What each pixel is, and a sure piece of the face's skin. PictureError: the outline holds none."""
+    lab, on, line, at = sq
+    apart = eyes.right[0] - eyes.left[0]
+    mouth, chin, light = at["mouth"], at["chin"], lab[..., 0]
+    eye = _round(eyes, 1, 1)
+    near = _round(eyes, 1.3, 2.3)
+    lips = _ellipse(mouth, 0.36 * apart, 0.17 * apart)
+    seed = ndi.binary_erosion(line, iterations=WORK // 40) & on & ~near & (lips > 1) & (eyes.left[1] - 0.1 * apart < Y)
+    if not seed.any():
+        msg = "hints: close_up: its outline holds no skin in this picture"
+        raise PM.PictureError(msg)
+    skin = np.median(lab[seed], 0)
+    to_skin, to_hair = _likeness(sq, seed, skin, mouth[1])
+    jaw = np.where(line.any(0), WORK - 1 - line[::-1].argmax(0), 0)
+    jaw = np.where(jaw > mouth[1] - 0.2 * apart, jaw, mouth[1])
+    under = jaw[None, :] + WORK / 110 < Y
+    like_skin = (to_skin < to_hair) & on
+    edge = line & ~ndi.binary_erosion(line, iterations=WORK // 45)
+    if np.median(to_hair[seed]) < 0.062:  # noqa: PLR2004  hair so like the skin only the outline tells apart
+        edge[:] = False
+    face = line & ~(edge & (to_hair < to_skin * 0.8))
+    face = (face | (ndi.binary_dilation(line, iterations=WORK // 16) & like_skin)) & ~under & on
+    face &= ~_locks(sq, to_hair * 1.9 < to_skin, eyes, near)
+    out = np.where(on, HAIR, 0)
+    out[face] = SKIN
+    below = under & on & (mouth[1] < Y)
+    neck = _sizeable(below & like_skin & (np.abs(X - chin[0]) < 0.95 * apart) & ~face, WORK**2 / 700)
+    near_both = ndi.binary_dilation(face, iterations=12) & ndi.binary_dilation(neck, iterations=12)
+    neck |= below & ~face & near_both & (np.abs(X - chin[0]) < 0.95 * apart)  # the jaw's shadow, dark as hair
+    out[neck] = NECK
+    out[below & ~neck & (to_hair > 0.085) & (to_skin > 0.05) & (chin[1] + 0.1 * apart < Y)] = CLOTH  # noqa: PLR2004  tuned
+    red = lab[..., 1]
+    collar = (light > 0.55) & (red < 0.6 * skin[1]) & (to_hair > 0.085) & (np.abs(X - chin[0]) < 0.9 * apart)  # noqa: PLR2004  tuned
+    dyed = (red > skin[1] + 0.05) | (lab[..., 2] < -0.04) & (to_hair > 0.085)  # noqa: PLR2004  redder than skin, or blue
+    out[below & (collar & (chin[1] + 1 < Y) | dyed & (chin[1] - 4 < Y))] = CLOTH
+    lip = (_ellipse(mouth, 0.33 * apart, 0.125 * apart) < 1) & (out == SKIN)
+    lip &= (lab[..., 1] > skin[1] + 0.018) | (light < skin[0] - 0.07)
+    out[ndi.binary_closing(lip, iterations=3) & (out == SKIN)] = LIP
+    out[eye & (out == SKIN)] = EYE
+    if glasses:
+        out[_frames(sq, out, eyes, skin[0]) & ~eye] = GLASS
+    for part in (SKIN, NECK):  # no crumbs
+        here = out == part
+        out[here & ~_sizeable(here, WORK**2 / 1500)] = HAIR
+    return out, seed
+
+
+def _round(eyes: Eyes, across: float, down: float) -> np.ndarray:
+    """What is within so many of its half widths and heights of either eye."""
+    far = [_ellipse(c, eyes.wide * across, eyes.high * down) for c in (eyes.left, eyes.right)]
+    return np.minimum(*far) < 1
+
+
+def _frames(sq: Square, parts: np.ndarray, eyes: Eyes, tone: float) -> np.ndarray:
+    """The dark frames of glasses, round the eyes."""
+    apart = eyes.right[0] - eyes.left[0]
+    dark = sq.lab[..., 0] < 0.68 * tone
+    at = (eyes.left[1] - 0.36 * apart < Y) & (eyes.left[1] + 0.45 * apart > Y)
+    at &= np.abs(X - (eyes.left[0] + eyes.right[0]) / 2) < 1.02 * apart
+    return dark & at & sq.on & ((parts == SKIN) | sq.line)
+
+
+def _seams(lab: np.ndarray, parts: np.ndarray, seed: np.ndarray) -> np.ndarray:
+    """The colours with the blue that the lens left where hair meets skin in the part's own: the darker, the less."""
+    band = WORK * 4 // FACE_SIDE
+    hair, skin = parts == HAIR, np.isin(parts, (SKIN, NECK))
+    at_skin, at_hair = (ndi.binary_dilation(z, iterations=band) for z in (skin, hair))
+    lab = lab.copy()
+    for seam, sure in ((hair & at_skin, hair & ~at_skin), (skin & at_hair, seed)):
+        own = np.median(lab[sure if sure.any() else seed], 0)
+        much = np.clip((own[2] - 0.012 - lab[..., 2]) / 0.012, 0, 1)[..., None] * seam[..., None]
+        share = np.clip((lab[..., 0] - 0.2) / max(0.05, own[0] - 0.2), 0, 1)[..., None]
+        lab[..., 1:] = lab[..., 1:] * (1 - much) + own[1:] * share * much
+    return lab
+
+
+def _shapes(lab: np.ndarray, parts: np.ndarray, eyes: Eyes, tone: float) -> dict[int, tuple[float, ...]]:
+    """Each open eye's shape, off its dark pixels, by its side (-1 left, 1 right).
+
+    Where its middle is from its point, half its width, and its slant, below 0 with the outer corner up. One that the
+    hair hides is the other's mirror.
+    """
+    out: dict[int, tuple[float, ...]] = {}
+    skin = np.isin(parts, (SKIN, EYE))
+    for c, side in ((eyes.left, -1), (eyes.right, 1)):
+        dark = (_ellipse(c, eyes.wide * 1.15, eyes.high * 1.25) < 1) & skin & (lab[..., 0] < tone - 0.13)
+        eye = _ellipse(c, eyes.wide, eyes.high) < 1
+        if dark.sum() < 40 or (parts == HAIR)[eye].mean() > 0.22:  # noqa: PLR2004  tuned
+            continue
+        weight = (tone - lab[..., 0])[dark]
+        x, y = X[dark], Y[dark]
+        mx, my = np.average(x, weights=weight), np.average(y, weights=weight)
+        spread = np.cov(np.vstack([x, y]), aweights=weight)
+        angle = 0.5 * np.arctan2(2 * spread[0, 1], spread[0, 0] - spread[1, 1])
+        half = np.clip(2.05 * np.sqrt(spread[0, 0]), 0.82 * eyes.wide, 1.12 * eyes.wide)
+        out[side] = (mx - c[0], my - c[1], half, float(np.clip(side * angle, -0.24, 0.12)))
+    for side in (-1, 1):
+        if side not in out:
+            x, *rest = out.get(-side, (0.0, 0.0, eyes.wide, -0.05))
+            out[side] = (-x, *rest)
+    return out
+
+
+def _shut(lab: np.ndarray, parts: np.ndarray, eyes: Eyes, seed: np.ndarray) -> np.ndarray:
+    """The colours with the eyes closed, each lid modelled with the shape of its open eye.
+
+    A ball under the skin, lit in the middle and darker to the edge; the crease over it; a lash line that hangs, soft
+    inside and firm at the outer corner; a shade under it.
+    """
+    apart = eyes.right[0] - eyes.left[0]
+    out, skin = lab.copy(), np.isin(parts, (SKIN, EYE))
+    tone = np.median(lab[seed][:, 0])
+    shapes = _shapes(lab, parts, eyes, tone)
+    slant = (shapes[-1][3] + shapes[1][3]) / 2
+    good = ((lab[..., 0] >= tone - 0.16) & (parts == SKIN)).astype(float)
+    for c, side in ((eyes.left, -1), (eyes.right, 1)):
+        dx, dy, half, own = shapes[side]
+        angle = side * (0.6 * own + 0.4 * slant)
+        x, y = X - c[0] - 0.6 * dx, Y - c[1] - 0.5 * dy
+        u = (x * np.cos(angle) + y * np.sin(angle)) / (half * 1.1)
+        v = (-x * np.sin(angle) + y * np.cos(angle)) / (eyes.high * 1.5)
+        far = u * u + v * v
+        about = good * (far < 4.5)  # noqa: PLR2004  the skin round it, whose own light goes on over the lid
+        reach = half * 0.42
+        spread = ndi.gaussian_filter(about, reach) + 1e-4
+        new = np.dstack([ndi.gaussian_filter(lab[..., i] * about, reach) / spread for i in range(3)])
+        un = np.clip(u, -1, 1)
+        edge = np.abs(un)
+        sag = 0.16 + 0.52 * (1 - edge**2.2) + 0.05 * side * un
+        down = np.clip((v + 0.95) / (sag + 0.95), 0, 1.2)
+        lid = down < 1
+        new[..., 0] += -0.045 + 0.05 * np.exp(-(((down - 0.48) / 0.2) ** 2)) * (1 - 0.6 * un**2)
+        new[..., 0] -= 0.085 * np.clip((down - 0.7) / 0.3, 0, 1) * lid + 0.05 * edge**3
+        new[..., 0] -= 0.085 * np.exp(-(((down - 0.1) / 0.085) ** 2)) * (1 - 0.55 * np.abs(u)) * (np.abs(u) < 0.95)  # noqa: PLR2004  the crease
+        new[..., 0] -= 0.06 * np.exp(-(((v - sag - 0.24) / 0.17) ** 2)) * (v > sag) * (1 - 0.5 * np.abs(u))
+        new[..., 1] += 0.010 * lid
+        much = (np.clip((1.12 - far) / 0.4, 0, 1) * skin)[..., None]
+        out = out * (1 - much) + new * much
+        outer = np.clip((side * un + 1) / 2, 0, 1)
+        thick = (0.07 + 0.085 * outer) * (0.125 * apart / eyes.high)
+        lash = np.clip(1.6 - np.abs(v - sag) / thick, 0, 1) * (np.abs(u) < 0.98) * (0.64 + 0.34 * outer)  # noqa: PLR2004  tuned
+        for at in (0.62, 0.88):  # two lashes longer than the line
+            along = np.abs(side * u - at - 0.2 * np.clip((v - sag) / 0.3, 0, 1)) < 0.05  # noqa: PLR2004  tuned
+            lash = np.maximum(lash, 0.62 * along * (v > sag) * (v < sag + 0.28))
+        lash = (lash * skin)[..., None]
+        out = out * (1 - lash) + new[far < 1].mean(0) * (0.38, 0.55, 0.55) * lash
+    return out
+
+
+def _small(lab: np.ndarray) -> np.ndarray:
+    """The colours at FACE_SIDE, each the median of its area, their light and shade raised against those about them."""
+    blocks = lab.reshape(FACE_SIDE, FINE, FACE_SIDE, FINE, 3).transpose(0, 2, 1, 3, 4)
+    out = np.median(blocks.reshape(FACE_SIDE, FACE_SIDE, FINE**2, 3), 2)
+    out[..., 0] += 0.5 * (out[..., 0] - ndi.gaussian_filter(out[..., 0], FACE_SIDE / 22))
+    out[..., 0] = np.maximum(out[..., 0], 0.2)
+    return out
+
+
+def _small_parts(parts: np.ndarray, on: np.ndarray) -> np.ndarray:
+    """The parts at FACE_SIDE: each pixel's the one with most of it, by WEIGHT."""
+    blocks = parts.reshape(FACE_SIDE, FINE, FACE_SIDE, FINE).transpose(0, 2, 1, 3).reshape(FACE_SIDE, FACE_SIDE, -1)
+    out = np.stack([(blocks == i).sum(2) * w for i, w in enumerate(WEIGHT)], 2).argmax(2)
+    there = on.reshape(FACE_SIDE, FINE, FACE_SIDE, FINE).mean((1, 3)) > 0.5  # noqa: PLR2004  mostly the figure
+    return np.where(there, np.where(out == 0, HAIR, out), 0)
+
+
+def _reduced(opened: np.ndarray, shut: np.ndarray, parts: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The tones, and each pixel's with the eyes open and with them closed: a palette's share to each of GROUPS."""
+    lids = np.isin(parts, (SKIN, EYE))  # what may change; no hair, no frame
+    changed = (np.abs(opened - shut).max(2) > 0.012) & lids  # noqa: PLR2004  seen
+    out, out_shut, tones = np.zeros(parts.shape, int), np.zeros(parts.shape, int), []
+    for with_open, with_shut, share in GROUPS:
+        here, here_shut = np.isin(parts, with_open), np.isin(parts, with_shut)
+        if not (here | (here_shut & changed)).any():
+            continue
+        centres = kmeans(np.vstack([opened[here], shut[here_shut & changed]]) * TELL, share)
+        vote = 0.0003 if with_open == (EYE,) else 0.0016
+        for lab, to, where in ((opened, out, here), (shut, out_shut, here_shut)):
+            far = ((lab[:, :, None] * TELL - centres) ** 2).sum(3)
+            own = far.argmin(2)
+            for _ in range(2):  # each pixel votes with its neighbours: whole patches of one tone
+                votes = [ndi.uniform_filter(((own == j) & where).astype(float), 3) for j in range(len(centres))]
+                own = (far - vote * np.dstack(votes)).argmin(2)
+            to[where] = own[where] + len(tones)
+        tones.extend(centres / TELL)
+    _unspeckled(out, parts)
+    return np.array(tones), out, np.where(changed | (parts == EYE), out_shut, out)
+
+
+def _unspeckled(tones: np.ndarray, parts: np.ndarray) -> None:
+    """Give each pixel in the middle of the skin that is like none of those round it the tone most of them have."""
+    for y, x in np.argwhere(ndi.binary_erosion(parts == SKIN, np.ones((3, 3)))):
+        about = np.bincount(tones[y - 1 : y + 2, x - 1 : x + 2].ravel())
+        if about[tones[y, x]] == 1:
+            tones[y, x] = about.argmax()
+
+
+def _hexes(tones: np.ndarray, skin: set[int], hair: set[int]) -> list[str]:
+    """The tones as `#rrggbb`; one of the `hair`'s that is the same as one of the `skin`'s is a shade darker."""
+    rgb = [tuple(int(v) for v in c) for c in PM.to_rgb(tones)]
+    taken = {rgb[i] for i in skin}
+    for i in hair:
+        while rgb[i] in taken:
+            rgb[i] = tuple(max(0, v - 1) for v in rgb[i]) if any(rgb[i]) else (1, 1, 1)
+    return ["#{:02x}{:02x}{:02x}".format(*c) for c in rgb]
+
+
+def _rows(digits: np.ndarray) -> list[str]:
+    """A grid of characters as the file's rows."""
+    return ["".join(row) for row in digits]
+
+
+def make(rgb: np.ndarray, close_up: Mapping) -> dict:
+    """The portrait's `face` from a picture of them facing the camera, by the hints' `close_up` (check_hints()'s).
+
+    PictureError: no figure in it, or the points and the outline aren't a face's there.
+    """
+    sq = _square(rgb, close_up)
+    left, right = sq.at["left_eye"], sq.at["right_eye"]
+    apart = right[0] - left[0]
+    eyes = Eyes(left, right, 0.27 * apart, 0.125 * apart)
+    parts, seed = _parts(sq, eyes, glasses=bool(close_up.get("glasses")))
+    lab = _seams(sq.lab, parts, seed)
+    small = _small_parts(parts, sq.on)
+    tones, opened, shut = _reduced(_small(lab), _small(_shut(lab, parts, eyes, seed)), small)
+    on = small > 0
+    used = sorted(set(opened[on]) | set(shut[on]), key=lambda i: (tones[i][0], i))
+    flesh = np.isin(small, (SKIN, NECK, EYE))
+    hexes = _hexes(tones, set(opened[flesh]) | set(shut[flesh]), set(opened[small == HAIR]))
+    digit = np.full(len(tones), EMPTY)
+    digit[used] = list(DIGITS[: len(used)])
+    return {
+        "palette": [hexes[i] for i in used],
+        "rows": _rows(np.where(on, digit[opened], EMPTY)),
+        "parts": _rows(np.array(list(LETTER))[small]),
+        "closed": _rows(np.where(on & (shut != opened), digit[shut], EMPTY)),
+        "points": {name: [round(float(v) / FINE, 1) for v in sq.at[name]] for name in FACE_POINTS},
+    }
+
+
+def preview(face: Mapping) -> Image.Image:
+    """The face enlarged, its parts in flat colours with the points marked, and the face with its eyes closed."""
+    shut = [
+        "".join(c if c != EMPTY else r for r, c in zip(row, closed, strict=True))
+        for row, closed in zip(face["rows"], face["closed"], strict=True)
+    ]
+    numbered = [row.translate(str.maketrans(LETTER[1:], DIGITS[: len(LETTER) - 1])) for row in face["parts"]]
+    flat = ["#{:02x}{:02x}{:02x}".format(*c) for c in PARTS_LOOK]
+    parts = PM.enlarged(numbered, flat)
+    pen = ImageDraw.Draw(parts)
+    for at in face["points"].values():
+        x, y = ((v + 1) * PM.SCALE for v in at)  # the preview's margin is a pixel
+        pen.line([(x - PM.SCALE, y), (x + PM.SCALE, y)], fill=POINT, width=3)
+        pen.line([(x, y - PM.SCALE), (x, y + PM.SCALE)], fill=POINT, width=3)
+    shown = [PM.enlarged(face["rows"], face["palette"]), parts, PM.enlarged(shut, face["palette"])]
+    return beside(shown)
+
+
+def beside(images: Sequence[Image.Image]) -> Image.Image:
+    """Pictures in a row, from the top."""
+    out = Image.new("RGB", (sum(i.width for i in images), max(i.height for i in images)), PM.FLOOR)
+    x = 0
+    for image in images:
+        out.paste(image, (x, 0))
+        x += image.width
+    return out

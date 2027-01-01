@@ -1,25 +1,28 @@
 """fights-portrait: a fighter's portrait made from a picture and named in their sheet (fighter-portraits).
 
     uv run fights-portrait "Hatsumi Masane" render.png [--t-pose tpose.png [--t-pose-back back.png]]
-        [--layer render2.png tpose2.png back2.png]... [--hints hints.json] [--preview look.png]
+        [--layer render2.png tpose2.png back2.png]... [--face tpose.png] [--hints hints.json] [--preview look.png]
+    uv run fights-portrait "Hatsumi Masane" --face tpose.png [--hints hints.json] [--preview look.png]
 
 The portrait goes to the `portraits/` folder of the setting whose sheet it is, under the name the sheet's `portrait`
 already has, else the fighter's. A second picture of them in a T-pose adds the body's parts, for the 3D view's falls
 (map-3d-ragdoll), and a third, the T-pose from behind, their back (map-3d-drag). The same three with one garment less,
-once for each further layer from the outside in, add what the clothes show where they are torn (torn-clothes). The
-picture work is `fights.portraitmaker`, `fights.portraitparts` and `fights.portraitlayers`, imported only here and only
-when it runs: their packages are the extra `portraits`, not the game's.
+once for each further layer from the outside in, add what the clothes show where they are torn (torn-clothes).
+`--face` adds a close-up of their face for the fighters' bar (fighter-faces), with the body's picture or alone. The
+picture work is `fights.portraitmaker`, `fights.portraitparts`, `fights.portraitlayers` and `fights.portraitface`,
+imported only here and only when it runs: their packages are the extra `portraits`, not the game's.
 """
 
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import re
 import sys
 from dataclasses import replace
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from fights.engine import filenames as FN
 from fights.engine import portraits as PT
@@ -28,6 +31,7 @@ from fights.engine import settings as SET
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+    from types import ModuleType
 
 EXTRA = "uv sync --extra portraits"
 
@@ -38,7 +42,13 @@ def parser() -> argparse.ArgumentParser:
         prog="fights-portrait", description="Make a fighter's portrait (their card in the 3D view) from a picture."
     )
     p.add_argument("name", metavar="NAME", help="the fighter: a display name or a sheet file")
-    p.add_argument("picture", metavar="PICTURE", help="a full-body picture on a plain backdrop, the taller the better")
+    p.add_argument(
+        "picture",
+        metavar="PICTURE",
+        nargs="?",
+        help="a full-body picture on a plain backdrop, the taller the better (with --face it may be left out: the rest "
+        "of the portrait stays as it is)",
+    )
     p.add_argument(
         "--t-pose",
         metavar="PICTURE",
@@ -60,11 +70,18 @@ def parser() -> argparse.ArgumentParser:
         "clothes are torn",
     )
     p.add_argument(
+        "--face",
+        metavar="PICTURE",
+        help="a picture of them facing the camera on a plain backdrop (the T-pose will do): adds the face shown on "
+        "their card of the fighters' bar, placed by the hints' `close_up` (without it: the face the portrait has)",
+    )
+    p.add_argument(
         "--hints",
         metavar="FILE",
         help="a JSON file with the face's box or outline and the outlines of the pale cloth, or of the skin, as "
         "fractions of the figure's box, and the T-pose's own, with its garments, under `t_pose`, and the `layers`, "
-        "`shoes` and `pose` that --layer needs (default: those the fighter's portrait was last made with)",
+        "`shoes` and `pose` that --layer needs, and the `close_up` that --face does (default: those the "
+        "fighter's portrait was last made with)",
     )
     p.add_argument("--preview", metavar="FILE", help="only write an enlarged PNG of the result; no portrait, no sheet")
     SET.add_argument(p)
@@ -89,9 +106,17 @@ def file_text(portrait: PT.Portrait) -> str:
         f'  "palette": {json.dumps(d["palette"])}',
         f'  "rows": [\n{rows}\n  ]',
         *([f'  "parts": {_parts_text(portrait.parts)}'] if portrait.parts else []),
+        *([f'  "face": {_face_text(portrait.face)}'] if portrait.face else []),
         f'  "source": {json.dumps(portrait.source)}',
     ]
     return "{\n" + ",\n".join(fields) + "\n}\n"
+
+
+def _face_text(face: dict) -> str:
+    """A portrait's face in its file: a line a row."""
+    grids = {k: ",\n".join(f"      {json.dumps(r)}" for r in face[k]) for k in ("rows", "parts", "closed")}
+    fields = [f'    "{k}": [\n{grids[k]}\n    ]' if k in grids else f'    "{k}": {json.dumps(face[k])}' for k in face]
+    return "{\n" + ",\n".join(fields) + "\n  }"
 
 
 def _parts_text(parts: dict) -> str:
@@ -166,6 +191,10 @@ def failed(why: str) -> int:
 
 def _missing(args: argparse.Namespace) -> str | None:
     """What the pictures given need that isn't given (None: nothing)."""
+    if not args.picture and not args.face:
+        return "give a PICTURE of their whole body, or --face PICTURE"
+    if not args.picture and (args.t_pose or args.t_pose_back or args.layer):
+        return "--t-pose, --t-pose-back and --layer need PICTURE, the portrait's own"
     if args.t_pose_back and not args.t_pose:
         return "--t-pose-back needs --t-pose, the same pose from the front"
     if args.layer and not args.t_pose_back:
@@ -184,6 +213,81 @@ def _gone(had: Mapping, now: Mapping | None) -> str | None:
     return None
 
 
+class Tools(NamedTuple):
+    """The picture work's modules, whose packages are optional."""
+
+    maker: ModuleType
+    parts: ModuleType
+    layers: ModuleType
+    face: ModuleType
+
+
+def _tools() -> Tools:
+    """The picture work's modules. ImportError: their packages aren't installed."""
+    names = ("portraitmaker", "portraitparts", "portraitlayers", "portraitface")
+    return Tools(*(importlib.import_module(f"fights.{name}") for name in names))
+
+
+def _body(args: argparse.Namespace, last: PT.Portrait | None, hints: dict, tools: Tools) -> PT.Portrait:
+    """The portrait made from the full-body pictures, with the parts and the face of the `last` where they still fit."""
+    maker, cutter, layers, _ = tools
+    shape = hints.get("t_pose", {})
+    pose = cutter.mosaic_of(maker.open_picture(args.t_pose), shape) if args.t_pose else None
+    behind = args.t_pose_back
+    back = cutter.behind(maker.open_picture(behind), shape.get("back", {}), pose) if behind else None
+    made = maker.make(maker.open_picture(args.picture), hints, [pose.mosaic, back] if back else [])
+    portrait = made.portrait
+    if pose:
+        portrait = replace(portrait, parts=cutter.cut(pose, shape, portrait.palette, made.face, back))
+        if args.layer:
+            own = (args.picture, args.t_pose, args.t_pose_back)
+            portrait = layers.of_files(own, args.layer, (made._replace(portrait=portrait), pose, back), hints)
+    elif (
+        last
+        and last.parts
+        and (last.palette, last.height - last.raised) == (portrait.palette, portrait.height - portrait.raised)
+    ):
+        portrait = replace(portrait, parts=last.parts)
+    if last and last.face:  # a face is its own picture's: the body's leaves it, and the hints it was made with
+        close_up = {k: v for k, v in last.source.items() if k == "close_up"}
+        portrait = replace(portrait, face=last.face, source=close_up | portrait.source)
+    return portrait
+
+
+def _faced(picture: str, portrait: PT.Portrait, tools: Tools) -> PT.Portrait:
+    """The portrait with the face of that picture, by the `close_up` in its `source`. PictureError: there is none."""
+    if "close_up" not in portrait.source:
+        msg = (
+            "--face needs the hints' `close_up`: where the eyes, the nose, the mouth and the chin are, and the outline"
+        )
+        raise tools.maker.PictureError(msg)
+    face = tools.face.make(tools.maker.open_picture(picture), portrait.source["close_up"])
+    return replace(portrait, face=face)
+
+
+def _made(args: argparse.Namespace, name: str, tools: Tools) -> tuple[PT.Portrait, PT.Portrait | None]:
+    """The portrait the pictures make, and the one `name` had (None: none, or a broken one made anew with hints)."""
+    last = PT.load(name) if PT.find(name) and not (args.picture and args.hints and PT.error(name)) else None
+    given = _json(args.hints) if args.hints else last.source if last else {}
+    hints = tools.maker.check_hints(given)
+    if args.picture:
+        portrait = _body(args, last, hints, tools)
+    elif last is None:
+        msg = f"--face alone adds to a portrait, and there is no {name!r}: give the PICTURE of their whole body too"
+        raise tools.maker.PictureError(msg)
+    else:
+        portrait = replace(last, source=last.source | {k: v for k, v in hints.items() if k == "close_up"})
+    return (_faced(args.face, portrait, tools) if args.face else portrait), last
+
+
+def _preview(args: argparse.Namespace, portrait: PT.Portrait, tools: Tools) -> None:
+    """Write the preview of what was made, enlarged, to args.preview."""
+    body = tools.layers if args.layer else tools.parts if args.t_pose else tools.maker
+    images = [body.preview(portrait)] if args.picture else []
+    images += [tools.face.preview(portrait.face)] if args.face else []
+    tools.face.beside(images).save(args.preview, "PNG")
+
+
 def main(argv: list[str] | None = None) -> int:
     """The command line: make the portrait, or its preview; the exit code."""
     p = parser()
@@ -192,9 +296,7 @@ def main(argv: list[str] | None = None) -> int:
         return failed(f"fights-portrait: {missing}")
     SET.activate_from(p, args)
     try:
-        from fights import portraitlayers as PL  # noqa: PLC0415  its packages are optional
-        from fights import portraitmaker as PM  # noqa: PLC0415  its packages are optional
-        from fights import portraitparts as PP  # noqa: PLC0415  the same
+        tools = _tools()
     except ImportError as e:
         return failed(f"fights-portrait needs its picture packages ({e.name} is missing): run `{EXTRA}`")
     sheet = Path(FN.lookup(args.name, R.FIGHTERS_PATH)).resolve()
@@ -203,30 +305,14 @@ def main(argv: list[str] | None = None) -> int:
         return failed(f"{sheet}: not a fighter's sheet")
     name = data.get("portrait") or R.file_slug(data["name"])
     try:
-        last = PT.load(name) if PT.find(name) and not (args.hints and PT.error(name)) else None
-        given = _json(args.hints) if args.hints else last.source if last else {}
-        hints = PM.check_hints(given)
-        shape = hints.get("t_pose", {})
-        pose = PP.mosaic_of(PM.open_picture(args.t_pose), shape) if args.t_pose else None
-        back = PP.behind(PM.open_picture(args.t_pose_back), shape.get("back", {}), pose) if args.t_pose_back else None
-        made = PM.make(PM.open_picture(args.picture), hints, [pose.mosaic, back] if back else [])
-        portrait = made.portrait
-        if pose:
-            portrait = replace(portrait, parts=PP.cut(pose, shape, portrait.palette, made.face, back))
-            if args.layer:
-                own = (args.picture, args.t_pose, args.t_pose_back)
-                portrait = PL.of_files(own, args.layer, (made._replace(portrait=portrait), pose, back), hints)
-        elif (
-            last
-            and last.parts
-            and (last.palette, last.height - last.raised) == (portrait.palette, portrait.height - portrait.raised)
-        ):
-            portrait = replace(portrait, parts=last.parts)
-    except (PM.PictureError, PT.PortraitError) as e:
+        portrait, last = _made(args, name, tools)
+    except (tools.maker.PictureError, PT.PortraitError) as e:
         return failed(f"fights-portrait: {e}")
+    size = f"{portrait.width} x {portrait.height}, {len(portrait.palette)} colours"
+    size += f"; the face {len(portrait.face['palette'])}" if args.face and portrait.face else ""
     if args.preview:
-        (PL if args.layer else PP if args.t_pose else PM).preview(portrait).save(args.preview, "PNG")
-        say(f"preview: {args.preview} ({portrait.width} x {portrait.height}, {len(portrait.palette)} colours)")
+        _preview(args, portrait, tools)
+        say(f"preview: {args.preview} ({size})")
         return 0
     path = home_of(sheet) / f"{name}{PT.SUFFIX}"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -234,7 +320,7 @@ def main(argv: list[str] | None = None) -> int:
     name_in(sheet, name)
     if last and last.parts and (gone := _gone(last.parts, portrait.parts)):
         say(gone)
-    say(f"{path} ({portrait.width} x {portrait.height}, {len(portrait.palette)} colours), named in {sheet.name}")
+    say(f"{path} ({size}), named in {sheet.name}")
     return 0
 
 

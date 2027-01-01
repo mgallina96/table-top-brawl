@@ -28,6 +28,7 @@ from scipy import ndimage as ndi
 from fights.engine.portraits import (
     DIGITS,
     EMPTY,
+    FACE_POINTS,
     FOLLOWS,
     GARMENT_FLAGS,
     JOINTS,
@@ -236,11 +237,12 @@ def check_hints(hints: object) -> dict:
     bright that its folds are lost, brought out; `plain_hair`: round dark hair that the scalp or the backdrop shows
     through in thin lines: they become hair; `grey`: round what has no colour of its own, which the lens tinted;
     `t_pose`: the second picture's, and under it the third's, `back` (portraitparts.py); `layers`, `shoes` and `pose`:
-    those of the sets of pictures with one garment less (portraitlayers.py). All places are fractions of the figure's
+    those of the sets of pictures with one garment less (portraitlayers.py); `close_up`: those of the face's own picture
+    (portraitface.py), which the others don't read. All places are fractions of the figure's
     box. PictureError: anything else.
     """
-    if not isinstance(hints, dict) or set(hints) - {*LOOK, "crown", "t_pose", *WORN}:
-        msg = f"hints: an object with {_listed(LOOK)}, `crown`, `t_pose`, {_listed(WORN)} only"
+    if not isinstance(hints, dict) or set(hints) - {*LOOK, "crown", "t_pose", "close_up", *WORN}:
+        msg = f"hints: an object with {_listed(LOOK)}, `crown`, `t_pose`, `close_up`, {_listed(WORN)} only"
         raise PictureError(msg)
     out = _look_hints(hints)
     if "crown" in hints:
@@ -263,6 +265,33 @@ def check_hints(hints: object) -> dict:
             msg = f"hints: pose is an object by joint: {', '.join(POSE_JOINTS)}"
             raise PictureError(msg)
         out["pose"] = {name: _fractions(v, 2, name) for name, v in pose.items()}
+    if "close_up" in hints:
+        out["close_up"] = _close_up_hint(hints["close_up"])
+    return out
+
+
+def _close_up_hint(hint: object) -> dict:
+    """The hints of the face's own picture: its `points`, its `outline`, and maybe `glasses` (true: dark frames)."""
+    if not isinstance(hint, dict) or set(hint) - {"glasses"} != {"points", "outline"}:
+        msg = "hints: close_up is an object with `points` and `outline`, and maybe `glasses`"
+        raise PictureError(msg)
+    points = hint["points"]
+    if not isinstance(points, dict) or set(points) != set(FACE_POINTS):
+        msg = f"hints: close_up: points is an object with {_listed(FACE_POINTS)}"
+        raise PictureError(msg)
+    out = {
+        "points": {name: _fractions(points[name], 2, f"close_up's {name}") for name in FACE_POINTS},
+        "outline": _outline(hint["outline"], "close_up's outline"),
+    }
+    at = out["points"]
+    if at["left_eye"][0] >= at["right_eye"][0] or at["chin"][1] <= max(at["left_eye"][1], at["right_eye"][1]):
+        msg = "hints: close_up: the chin is under the eyes, and the left eye (the picture's) left of the right one"
+        raise PictureError(msg)
+    if "glasses" in hint:
+        if not isinstance(hint["glasses"], bool):
+            msg = "hints: close_up: glasses is true or false"
+            raise PictureError(msg)
+        out["glasses"] = hint["glasses"]
     return out
 
 
