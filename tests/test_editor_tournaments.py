@@ -47,6 +47,10 @@ def test_the_tournaments_section(data):
         assert tree_label(app, "group:tournament") == "Tournaments" and tree_labels(app, "group:tournament") == [
             "Back Alley Cup",
             "Crew Cup",
+            "Street Sprint",
+            "Six at Once",
+            "Bit of Everything",
+            "Crews at Once",
             "Round Robin Cup",
         ]
         doc = await open_cup(app, pilot)
@@ -522,5 +526,164 @@ def test_a_fighter_already_in(data):
         assert str(aida.prompt) == "fighter: Aida Grassi  (in already)" and aida.disabled
         assert all(not o.disabled for o in opts if o.id.startswith("creature:"))
         await press(pilot, "escape")
+
+    drive(editor_app(data), test)
+
+
+# =========================================================================== the points formats (points-tournaments)
+
+
+def fields(app, start: str) -> list[str]:
+    """The ids of the form's components starting with `start`, in order."""
+    return [w.id for kind in ("Input", "Select") for w in app.main.query(f"#tn-rounds {kind}") if w.id.startswith(start)]
+
+
+async def make_mixed(app, pilot):
+    """A mixed tournament of six written in the form: a duel round and random teams of three."""
+    doc = await open_cup(app, pilot)
+    form = app.tournament_form
+    for creature in ("rat", "bear"):
+        form.got_participant(f"creature:{creature}")
+    form.set_format("mixed")
+    await settled(pilot)
+    form.set_type(1, "random_teams")
+    await settled(pilot)
+    return doc, form
+
+
+def test_a_mixed_tournament_written(data):
+    slots = [{"label": f"{s} {i}", "side": s, "at": [x, i + 1]} for s, x in (("red", 2), ("blue", 7)) for i in range(3)]
+    (data / "scenarios" / "threes.json").write_text(
+        json.dumps({"name": "Threes", "map": "arena.json", "slots": slots}), encoding="utf-8"
+    )
+
+    async def test(app, pilot):
+        doc, form = await make_mixed(app, pilot)
+        assert doc.data["rounds"][1] == {"scenario": "tournament_duel", "type": "random_teams", "team_size": 2}
+        app.main.query_one("#tn-size-round-1", Input).value = "3"
+        await settled(pilot)
+        assert need(app) == "6 participants: 2 rounds"
+        form.pick_round(1)
+        await until(pilot, lambda: isinstance(app.screen, PE_TNFORM.RoundPickPresenter))
+        await settled(pilot)
+        await press(pilot, "enter")  # the first: the eligible one, its type and team size kept
+        beasts = [{"creature": c} for c in ("rat", "bear", "wolf", "rat", "bear", "wolf")]  # sheets aren't in `data`
+        form.edit(lambda d: d.update(participants=beasts))
+        said = notes(app)
+        await press(pilot, "ctrl+s")
+        assert any(m.startswith("Saved") for m in said), said
+
+    drive(editor_app(data), test)
+    saved = json.loads((data / "tournaments" / "back_alley_cup.json").read_text(encoding="utf-8"))
+    assert saved["format"] == "mixed" and saved["rounds"] == [
+        {"scenario": "tournament_duel", "type": "duel"},
+        {"scenario": "threes", "type": "random_teams", "team_size": 3},
+    ]
+
+
+def test_picking_a_course(data):
+    async def test(app, pilot):
+        _, form = await make_mixed(app, pilot)
+        form.set_type(0, "agility")
+        await settled(pilot)
+        form.pick_round(0)
+        await until(pilot, lambda: isinstance(app.screen, PE_TNFORM.RoundPickPresenter))
+        await settled(pilot)
+        ol = app.screen.query_one("#picklist", OptionList)
+        options = [ol.get_option_at_index(i) for i in range(ol.option_count)]
+        prompts = [(str(o.prompt), o.disabled) for o in options]
+        assert prompts[0] == ("Tournament Course", False)
+        assert ("Tournament Duel  needs a finish objective", True) in prompts
+        await press(pilot, "escape")
+
+    drive(editor_app(data), test)
+
+
+def test_back_to_a_round_robin(data):
+    async def test(app, pilot):
+        doc, form = await make_mixed(app, pilot)
+        assert fields(app, "tn-type-") == ["tn-type-round-0", "tn-type-round-1"]
+        form.set_high_risk(0, "rounds", 2)
+        form.set_format("round_robin")
+        await settled(pilot)
+        assert doc.data["rounds"] == [{"scenario": "tournament_duel", "high_risk": 2}, "tournament_duel"]
+        assert need(app) == "6 participants: 5 matchdays (3 to fill)"
+        assert len(doc.data["participants"]) == 6 and fields(app, "tn-type-") == []
+
+    drive(editor_app(data), test)
+
+
+def test_rounds_added_and_removed(data):
+    async def test(app, pilot):
+        doc = await open_cup(app, pilot)
+        form = app.tournament_form
+        form.set_format("free_for_all")
+        await settled(pilot)
+        assert need(app) == "4 participants: 2 rounds" and len(rows(app)) == 2
+        form.add_round()
+        await until(pilot, lambda: isinstance(app.screen, PE_TNFORM.RoundPickPresenter))
+        await settled(pilot)
+        await press(pilot, "enter")  # the first: the eligible one
+        assert doc.data["rounds"][2] == "tournament_free_for_all" and len(rows(app)) == 3
+        app.main.query_one("#tn-drop-round-0").press()
+        await settled(pilot)
+        assert doc.data["rounds"] == ["tournament_duel", "tournament_free_for_all"]
+        form.edit(lambda d: d.update(rounds=["tournament_free_for_all"] * 20))
+        form.add_round()  # no more than twenty
+        await settled(pilot)
+        assert not isinstance(app.screen, PE_TNFORM.RoundPickPresenter) and len(doc.data["rounds"]) == 20
+
+    drive(editor_app(data), test)
+
+
+def test_a_mixed_tournaments_new_round(data):
+    async def test(app, pilot):
+        doc, form = await make_mixed(app, pilot)
+        form.add_round()
+        await settled(pilot)
+        assert doc.data["rounds"][2] == {"type": "duel"} and rows(app)[2] == "Round 3: (pick a scenario)"
+        form.set_type(2, "agility")
+        await settled(pilot)
+        form.pick_round(2)
+        await until(pilot, lambda: isinstance(app.screen, PE_TNFORM.RoundPickPresenter))
+        await settled(pilot)
+        await press(pilot, "enter")
+        assert doc.data["rounds"][2] == {"scenario": "tournament_course", "type": "agility"}
+        assert "tn-risk-round-2" not in fields(app, "tn-risk-")  # a course is never high risk
+        assert fields(app, "tn-size-") == ["tn-size-round-1"]
+
+    drive(editor_app(data), test)
+
+
+def test_teams_to_a_format_without_them(data):
+    async def test(app, pilot):
+        doc = await open_cup(app, pilot, "Crew Cup")
+        form = app.tournament_form
+        form.set_format("free_for_all")
+        await settled(pilot)
+        assert len(doc.data["teams"]) == 4  # a free for all takes teams
+        form.set_format("agility")
+        await settled(pilot)
+        assert doc.data["format"] == "free_for_all" and app.screen is not app.main  # asked first
+        await press(pilot, "escape")
+        assert doc.data["format"] == "free_for_all" and len(doc.data["teams"]) == 4
+        form.set_format("agility")
+        await settled(pilot)
+        await press(pilot, "enter")
+        assert doc.data["format"] == "agility" and "teams" not in doc.data and doc.data["participants"] == []
+        assert doc.data["rounds"] == ["tournament_teams", "tournament_teams"]
+
+    drive(editor_app(data), test)
+
+
+def test_the_playoff_hidden(data):
+    async def test(app, pilot):
+        doc = await open_cup(app, pilot, "Round Robin Cup")
+        form = app.tournament_form
+        form.edit(lambda d: d.update(playoff=2, playoff_rounds=["tournament_duel"]))
+        form.set_format("mixed")
+        await settled(pilot)
+        assert "playoff" not in doc.data and "playoff_rounds" not in doc.data
+        assert all(r["type"] == "duel" for r in doc.data["rounds"])
 
     drive(editor_app(data), test)
