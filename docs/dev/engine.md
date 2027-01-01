@@ -254,6 +254,9 @@ n times (resolve is pure). Object, tileset and map lints live beside it (`lint_o
   shoes: whether a hit knocks one off is the browser's to work out from the list. A rip's seed is made of the fighter's id, how many rips they have and the damage,
   never of the fight's dice. A tick (any cause but a hit) grows the last rip of its type, so a burn doesn't fill the list, and past `MOST` a hit does the same.
   `at` is a cell of this fight's map: whatever carries a status to another fight calls `rips.lift()`, or a shoe would lie on the wrong map.
+- **The wounds on a face are derived, not status** (`wounds.py`, fighter-faces): `wounds_of()` divides the soil's `blood` among the `rips`, the newest first, because
+  healing takes the oldest off. The two lists can disagree and both readings are wanted: blood no rip explains (a bleeding cut's, an old save's) is shared out or blunt, and rips with no soil (a tournament
+  between matches) show nothing. At the soil's cap the newest first rule would let one great blow hide every other, so there each hit keeps its own HP.
 - **The rules read a sheet's `attitude` in one place**, `freezes()` (a passive fighter cornered or pinned gives up
   when hit, no nerve die). The fight's attitude overrides are AI settings the rules never see.
 

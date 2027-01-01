@@ -65,3 +65,20 @@ expressions; faces on the map, in the editor or in the start menu.
 - [Dark skin hides blood] Kept as the render has it: the user saw it and likes it. The wounds' lightest ink is the brightest red.
 - [The parts are wrong on a new face] The preview shows them in flat colours beside the face; the outline is what to correct.
 - [`image_sets/` isn't in the repo] The faces are made once, on the machine that has it, and committed in the portraits.
+
+## What changed in practice
+
+- **No names in the importer.** What the prototype did for one fighter became a rule on the picture's own colours, or a hint:
+  - hair so like the skin that only the outline tells them apart (Aria): the outline is trusted when the face's own tones are near the hair's;
+  - a pale collar (Hatsumi), a red one (Julia): light and far less red than the skin, or redder than it, under the chin; a blue one too, from the drawn test picture, which none of the twelve has;
+  - glasses (Daisy, Julia): `close_up`'s hint `glasses`, then the dark pixels round the eyes;
+  - Marie-Claire's taller eyes: dropped, every eye is as tall for its width; hers come out a little smaller than in the mock;
+  - added: a tone outside the outline that is the skin's in shade isn't hair (Zoya's neck), and what is between the face and the neck is the neck.
+- **k-means keeps the best of 12 tries.** With one, the tones depended on the draw, and small changes before it moved them. Some tones differ a little from the mock's (Britney's and Aria's lips redder, Britney's
+  collar whiter).
+- **The channels are aligned on the edges' slopes, moved**, not on the picture moved and its edges found again: the same numbers, several times faster.
+- **Wounds at the soil's cap.** Every hit counts there, each look up to the max HP; blood that no hit explains is shared there too.
+- **Inks from the blood's own.** The mock had red only. Every blood ink is now worked out from the fighter's (`bloodOf()`), so blue blood has a blue rim to its cuts.
+- **The wounds' small irregularities and their side aren't the mock's**: they come from the client's generator and the fighter's id, so a fighter may be hit on the other cheek than in the pictures.
+- **Burnt hair leaves no tuft in the air**: what is no longer joined to the head goes too.
+- **A card is 60 pixels wider with a face** (56, and a gap of 4), and the dead's content is dimmed but not their face, which is drawn grey already. The down's is dimmed whole.

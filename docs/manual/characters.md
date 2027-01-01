@@ -109,7 +109,8 @@ action with the id of a common one replaces it for this character. [Actions](act
   ([The map](map.md#marks-on-the-ground)). Any size can have one. Only drawn.
 - `portrait`: the name of a portrait of the setting (`portraits/<name>.json`, [Settings](settings.md#portraits)): their
   card in the [3D view](map.md#the-3d-view-and-the-tactical-view) is that picture, in its own colours, rather than
-  their icon or the person's shape. The flat map doesn't show it. [`fights-portrait`](command-line.md#portraits-from-a-picture)
+  their icon or the person's shape. The flat map doesn't show it. If it has a face, that is on their card in the
+  [fighters' bar](fight-screen.md#the-fighters-bar). [`fights-portrait`](command-line.md#portraits-from-a-picture)
   makes one from a picture and fills the field in. Only drawn.
 - `traits`: reactions that fire by themselves when someone dies or goes down near them, giving them a condition
   (a bodyguard who loses heart when the boss is killed): [Creatures](creatures.md#traits) has the fields.
