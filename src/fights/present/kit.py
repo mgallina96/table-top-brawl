@@ -958,7 +958,9 @@ class FighterCard:
 
     `label` and `color`: their map label in their side's colour; `mark`: "actor", "target" or ""; `state`: "dead",
     "down" or ""; `icons`: (icon, count) per thing that affects them, a count over 1 written beside it; `details`:
-    (icon or "", words) per line of the tooltip; `background`: the card's colour ("": none).
+    (icon or "", words) per line of the tooltip; `background`: the card's colour ("": none). `face` (fighter-faces):
+    the name of their face in the bar's `faces` ("": none), `wounds` what it shows, {look: its share of the max HP}
+    (None: clean), `blood` their blood's material and colour when not plain (layers.stain_look()).
     """
 
     id: str
@@ -976,16 +978,21 @@ class FighterCard:
     icons: tuple[tuple[str, int], ...] = ()
     details: tuple[tuple[str, str], ...] = ()
     background: str = ""
+    face: str = ""
+    wounds: dict[str, float] | None = None
+    blood: str = ""
 
 
 @dataclass
 class FighterBar(Component):
     """The fighters side by side, a card each; a click on a card is a Selected with the fighter's id.
 
-    The host keeps the acting fighter's card in view and shows a card's details while the mouse is over it.
+    The host keeps the acting fighter's card in view and shows a card's details while the mouse is over it. `faces`:
+    the faces the cards name, once each (Portrait.face_wire()).
     """
 
     cards: tuple[FighterCard, ...] = ()
+    faces: dict[str, dict] | None = None
 
 
 @dataclass

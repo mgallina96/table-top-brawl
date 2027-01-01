@@ -614,7 +614,9 @@ class FightPresenter(FightLogic, Presenter):
         side = K.Pane(
             title=self.title_of(p["side"].border_title),
             keys=FK.panel_keys(FK.SIDE),
-            body=(K.FighterBar(cards=p["status"].cards, id="status", style={"height": "1fr"}),),
+            body=(
+                K.FighterBar(cards=p["status"].cards, faces=p["status"].faces, id="status", style={"height": "1fr"}),
+            ),
             id="side",
             scroll=True,
             style=pane_style("$secondary", "0"),

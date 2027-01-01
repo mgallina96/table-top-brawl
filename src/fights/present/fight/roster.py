@@ -14,12 +14,17 @@ from rich.color import Color
 from rich.text import Text
 
 from fights.engine import ai as AI
+from fights.engine import portraits as PT
 from fights.engine import resolve as R
+from fights.engine import settings as SET
+from fights.engine import soil as SOIL
 from fights.engine.steps import query as Q
 from fights.engine.vocab import RESIST_PREFIX
+from fights.engine.wounds import wounds_of
 from fights.present import kit as K
 from fights.present.fight.keys import SIDE
 from fights.present.map.draw import label_of, palette_of, side_color, standing
+from fights.present.map.layers import stain_look
 from fights.present.keys import title_with_key
 
 if TYPE_CHECKING:
@@ -148,6 +153,30 @@ def kind_items(c: dict, sides: dict | None, grid: dict) -> list[str]:
     return kind + side + level_item(c, grid) + (["fixed"] if R.fixed(c) else [])
 
 
+def face_of(name: str) -> dict | None:
+    """The face of portrait `name` (None: it has none, there is no such portrait, or its file is invalid)."""
+    try:
+        return PT.load(name).face_wire() if name else None
+    except PT.PortraitError:
+        return None
+
+
+def faces_of(cards: Sequence[K.FighterCard]) -> dict[str, dict]:
+    """The faces those cards name, once each: the bar's `faces`."""
+    found = {c.face: face_of(c.face) for c in cards if c.face}
+    return {name: face for name, face in found.items() if face}
+
+
+def face_fields(c: dict) -> dict:
+    """What `c`'s card says of their face (fighter-faces): `face`, and with the gore flag on `wounds` and `blood`."""
+    name = c.get("portrait") or ""
+    if not face_of(name):
+        return {}
+    s = R.st(c)
+    wounds = SOIL.shares(wounds_of(s), s.get("max_hp")) if SET.gore() else {}
+    return {"face": name} | ({"wounds": wounds, "blood": "".join(stain_look(c))} if wounds else {})
+
+
 def roster_cards(
     chars: Sequence[dict],
     order: Sequence[str],
@@ -207,6 +236,7 @@ def roster_cards(
                     *((icon, words) for icon, _, words in items),
                 ),
                 background=bg,
+                **face_fields(c),
             )
         )
     return tuple(out)
@@ -260,6 +290,7 @@ class RosterPanel:
         f.roster_flashed = bool(flash)
         if (status := f.part("status")) is not None:
             status.cards = f.roster_cards
+            status.faces = faces_of(f.roster_cards)
 
     def roster_click(self, fid: str) -> None:
         """A click on fighter `fid`'s card: an opponent becomes the target."""

@@ -53,7 +53,7 @@ from fights.present.map.state import TURN
 from fights.present.map.view import map_component
 from fights.present.presenter import Presenter, Program
 from fights.present.fight.keys import ACTIONS, DETAILS, LOG, MAP, SIDE
-from fights.present.fight.roster import roster_cards, side_words
+from fights.present.fight.roster import faces_of, roster_cards, side_words
 from fights.present.fight.text import SUMMARY_STYLE, TELL_STYLE
 from fights.present.keys import title_with_key
 
@@ -299,9 +299,10 @@ class Replay(Presenter):
         """The panes of the entry shown but the map (built for each view: its state moves)."""
         chars = self.state().scene()
         actor = self.actor(chars)
+        cards = self.cards(chars, actor)
         bar = K.Pane(
             title=title_with_key(SIDE),
-            body=(K.FighterBar(cards=self.cards(chars, actor), id="status", style={"height": "1fr"}),),
+            body=(K.FighterBar(cards=cards, faces=faces_of(cards), id="status", style={"height": "1fr"}),),
             id="side",
             scroll=True,
             style=_pane("$secondary", "0"),
