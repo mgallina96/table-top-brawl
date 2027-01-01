@@ -1,0 +1,174 @@
+"""Mock: one fighter's expressions as mosaic faces with one palette. Scratch only."""
+import json,sys
+import numpy as np
+from PIL import Image
+from scipy import ndimage as ndi
+from fights import portraitface as F, portraitmaker as PM
+from fights.engine.portraits import DIGITS, EMPTY, FACE_SIDE
+OUT,KEY=sys.argv[1:3]
+WHO={'irina_prikhodko':('IrinaPrikhodko',(1732,922),(2122,922),(1922,1139),(1922,1303),(1922,1475)),'julia_hartman':('JuliaHartman',(1732,898),(2113,898),(1922,1156),(1922,1278),(1922,1480)),'zoie_ross':('ZoieRoss',(1732,938),(2124,938),(1922,1203),(1922,1367),(1922,1555))}
+NAME,*PT=WHO[KEY]
+E="Neutral Limp Shock Wince Spent Scream Fierce".split()
+MOUTH=8
+SHUTM={'Neutral'}|({'Fierce'} if KEY=='zoie_ross' else set())
+P=dict(zip(('left_eye','right_eye','nose','mouth','chin'),PT))
+old=json.load(open('openspec/changes/archive/2027-01-01-fighter-faces/prototype/points.json'))[KEY]
+TOP,LEFT,RIGHT,BOT=0,820,3020,1700
+def load(e): return np.asarray(Image.open(f'image_sets/{NAME}_Face_{e}.png').convert('RGB').crop((LEFT,TOP,RIGHT,BOT)).resize(((RIGHT-LEFT)//2,(BOT-TOP)//2),Image.BOX))
+pics={e:load(e) for e in E}
+# the old outline, moved onto the new picture by the eyes and the chin
+o=np.asarray(Image.open('image_sets/'+old['picture']).convert('RGB')); b=PM.box_of(PM.cut_out(o)); osz=np.array([b.x1-b.x0,b.y1-b.y0],float)
+op={k:np.array(v)*osz for k,v in old['close_up']['points'].items()}
+n=pics['Neutral']; nb=PM.box_of(PM.cut_out(n)); nsz=np.array([nb.x1-nb.x0,nb.y1-nb.y0],float)
+new={k:(np.array(v,float)-(LEFT,TOP))/2-(nb.x0,nb.y0) for k,v in P.items()}
+k=np.array([(new['right_eye']-new['left_eye'])[0]/(op['right_eye']-op['left_eye'])[0],(new['chin']-new['left_eye'])[1]/(op['chin']-op['left_eye'])[1]])
+mid=lambda p:(p['left_eye']+p['right_eye'])/2
+outline=[((np.array(q)*osz-mid(op))*k+mid(new))/nsz for q in old['close_up']['outline']]
+cu={'points':{a:v/nsz for a,v in new.items()},'outline':outline}
+ship=json.load(open(f'data/settings/modern-city/portraits/{KEY}.json'))['face']
+GL=bool(old['close_up'].get('glasses'))
+def rgbL(c): return PM.to_lab(np.array(c,float).reshape(1,1,3))[0,0,0]
+hexc=[[int(h[j:j+2],16) for j in(1,3,5)] for h in ship['palette']]
+lab3=lambda c: PM.to_lab(np.array(c,float).reshape(1,1,3))[0,0]
+today3=lambda p:np.median([lab3(hexc[DIGITS.index(c)]) for row,pr in zip(ship['rows'],ship['parts']) for c,q in zip(row,pr) if q==p],0)
+today=lambda p:np.median([rgbL(hexc[DIGITS.index(c)]) for row,pr in zip(ship['rows'],ship['parts']) for c,q in zip(row,pr) if q==p])
+F.BRIGHT=.70
+sq={e:F._square(pics[e],cu) for e in E}
+N=sq['Neutral']; at=N.at; apart=at['right_eye'][0]-at['left_eye'][0]
+eyes=F.Eyes(at['left_eye'],at['right_eye'],.27*apart,.125*apart)
+base,seed=F._parts(N,eyes,glasses=GL); base[base==F.LIP]=F.SKIN
+skin=np.median(N.lab[seed],0); print('apart',apart/8,'skin',skin)
+mc=at['mouth']+(0,.06*apart); parts={}; labs={}; teethm={}; dark=skin[0]*.57
+nl=ndi.gaussian_filter(N.lab,(2,2,0))
+lipb=0
+for e in E:
+    b0=base.copy(); raw=ndi.gaussian_filter(sq[e].lab,(2,2,0))
+    if e!='Neutral':   # a dropped jaw: the chin over the neck or the collar
+        moved=(np.abs(raw-nl).max(2)>.035)&np.isin(base,(F.NECK,F.CLOTH,F.HAIR))&(F.Y>mc[1]+.1*apart)&(F.Y<at['chin'][1]+.3*apart)&(np.abs(F.X-mc[0])<.6*apart)
+        like=(np.abs(raw-skin)*(.6,1,1)).max(2)<.11
+        jaw=ndi.binary_opening(ndi.binary_closing(moved&like,iterations=4),iterations=3); b0[F._sizeable(jaw,200)]=F.SKIN
+        if jaw.any(): print(e,'jaw',int(jaw.sum()/64),'px')
+    lab=F._seams(sq[e].lab,b0,seed); L,a,bb=(ndi.gaussian_filter(lab[...,i],1.5) for i in range(3))
+    ry=.16 if e=='Neutral' else .26
+    zone=(F._ellipse(mc if e!='Neutral' else at['mouth'],.40*apart,ry*apart)<1)&(b0==F.SKIN)
+    close=zone&(np.abs(F.X-mc[0])<.36*apart)
+    if GL: L,a,bb=(ndi.gaussian_filter(lab[...,i],.8) for i in range(3))   # her teeth show in slits
+    tooth=close&(a<(.6 if not GL else .62)*skin[1])&(bb<skin[2]-(.018 if not GL else .014))&(L>dark)
+    tongue=close&(bb<min(lipb-.03,-.035))&(a<.075)
+    seeds=F._sizeable(ndi.binary_opening((close&(L<dark*(1 if not GL else 1.06)))|tooth|tongue,iterations=1 if GL else 2),60 if GL else 90) if e not in SHUTM else np.zeros_like(zone)
+    inside=np.zeros_like(zone)
+    if seeds.any():   # a mouth's opening has no dents: what its teeth, its dark and its tongue span
+        from scipy.spatial import ConvexHull
+        q=np.argwhere(seeds)[:,::-1]; h=q[ConvexHull(q).vertices]; inside=F._area(zone.shape,[tuple(v) for v in h])&zone
+    if e=='Neutral': lipb=float(np.median(bb[(F._ellipse(at['mouth'],.2*apart,.07*apart)<1)])); print('lip b',round(lipb,3))
+    lip=zone&((a>skin[1]+.02)|(bb<skin[2]-.03)|(L<skin[0]-.14)); lip=ndi.binary_opening(ndi.binary_closing(lip,iterations=4),iterations=4)
+    lb,m=ndi.label(lip|inside); big=np.bincount(lb.ravel()); big[0]=0; lip=ndi.binary_fill_holes(lb==big.argmax())
+    p=b0; lip|=ndi.binary_dilation(inside,iterations=6)&zone; p[lip]=F.LIP; p[inside]=MOUTH; parts[e]=p; labs[e]=lab; teethm[e]=tooth&inside
+own=np.median(N.lab[base==F.SKIN],0); tint=(today3('s')-own)[1:]*.8; DARK=own[0]<.55; tint=tint*(.9/.8 if DARK else 1); htint=(today3('h')-np.median(N.lab[base==F.HAIR],0))[1:]; htint=htint*(0 if DARK else 1); print('tint',tint.round(3))
+sk,hr=today('s')/own[0],max(today('h'),.27)
+hnow=np.median(.13+1.05*N.lab[base==F.HAIR][:,0]); print(KEY,'skin x',round(sk,2),'hair x',round(hr/hnow,2))
+lids=np.clip((1.5-np.minimum(*[((F.X-c[0])/(eyes.wide*1.5))**2+((F.Y-c[1]+.07*apart)/(eyes.high*2.1))**2 for c in (eyes.left,eyes.right)]))/.5,0,1)
+for e in E:
+    l=labs[e]; f=np.isin(parts[e],(F.SKIN,F.NECK,F.EYE,F.LIP,MOUTH)); l[f,0]*=sk; l[parts[e]==F.HAIR,1:]+=htint; l[np.isin(parts[e],(F.SKIN,F.NECK,F.LIP)),1:]+=tint
+    if DARK:
+        m0=skin[0]*sk; g=np.isin(parts[e],(F.SKIN,F.NECK)); big=ndi.gaussian_filter(l[...,0],5); l[g,0]+=(.75*(big-m0))[g].clip(-.10,.12)
+    if skin[0]*sk<.55:   # eye shadow on dark skin: the lid must still be a lid
+        m=lids*np.isin(parts[e],(F.SKIN,F.EYE)); low=m*np.clip((l[...,0]-.14)/.06,0,1)*(l[...,0]<skin[0]*sk)
+        l[...,0]+=low*.5*(skin[0]*sk-l[...,0]); l[...,1]-=low*.45*np.maximum(0,l[...,1]-skin[1]-tint[0]); l[...,2]-=low*.45*np.maximum(0,l[...,2]-skin[2]-tint[1])
+skin=skin*(sk,1,1)+(0,*tint)
+# a punched eye: Limp's lids over each expression's
+far=np.minimum(*[((F.X-c[0])/(eyes.wide*1.5))**2+((F.Y-c[1]-.02*apart)/(eyes.high*1.75))**2 for c in (eyes.left,eyes.right)])
+mix=np.clip((1.25-far)/.4,0,1)[...,None]
+shut={e:labs[e]*(1-mix)+labs['Limp']*mix for e in E}
+W=np.append(F.WEIGHT,1.9)
+def sparts(p):
+    bl=p.reshape(56,8,56,8).transpose(0,2,1,3).reshape(56,56,-1); o=np.stack([(bl==i).sum(2)*w for i,w in enumerate(W)],2).argmax(2)
+    th=N.on.reshape(56,8,56,8).mean((1,3))>.5; return np.where(th,np.where(o==0,F.HAIR,o),0)
+sp={e:sparts(parts[e]) for e in E}
+for e in E:   # a lower lip under every open mouth
+    c=(parts[e]==F.LIP).reshape(56,8,56,8).mean((1,3))
+    for y,x in np.argwhere(sp[e]==MOUTH):
+        if y<55 and sp[e][y+1,x]==F.SKIN and c[y+1,x]>.15: sp[e][y+1,x]=F.LIP
+
+def small(lab,p,closed,tm,sm):
+    lab=lab.copy(); h=p==F.HAIR; lab[h,0]=(.13+1.05*lab[h,0])*hr/hnow
+    out=F._small(lab); bl=lab.reshape(56,8,56,8,3).transpose(0,2,1,3,4).reshape(56,56,64,3)
+    cell=lambda m:m.reshape(56,8,56,8).transpose(0,2,1,3).reshape(56,56,64)
+    dy=F.Y-at['left_eye'][1]
+    brow=cell((dy<-.13*apart)&(dy>-.36*apart)&(p==F.SKIN)&(lab[...,0]<skin[0]-.2))
+    for y,x in np.argwhere(brow.mean(2)>.36): out[y,x]=np.median(bl[y,x][brow[y,x]],0)
+    if closed:
+        g=ndi.gaussian_filter(lab[...,0],1); lash=cell((g<ndi.gaussian_filter(lab[...,0],14)-(.022 if DARK else .05))&np.isin(p,(F.SKIN,F.EYE))&(np.minimum(*[((F.X-c[0])/(eyes.wide*1.25))**2+((F.Y-c[1]-.05*apart)/(eyes.high*1.1))**2 for c in (eyes.left,eyes.right)])<1))
+        for y,x in np.argwhere(lash.mean(2)>(.45 if GL else .22)):
+            v=np.median(bl[y,x][lash[y,x]],0); out[y,x]=(max(.17,v[0]-(.03 if GL else .14 if DARK else .10)),v[1],v[2])
+    if not closed:   # open eyes: the mean keeps the white and the iris; both pushed apart
+        # the white: light, and pinker than the skin; the iris and the lash line: dark. Each lifted or sunk, then averaged
+        f=lab.copy(); L=ndi.gaussian_filter(f[...,0],1); z=ndi.binary_dilation(p==F.EYE,iterations=3)
+        bb=ndi.gaussian_filter(f[...,2],2); aa=ndi.gaussian_filter(f[...,1],2)
+        core=np.minimum(*[((F.X-c[0])/(eyes.wide*.8))**2+((F.Y-c[1]-.02*apart)/(eyes.high*(.95 if not GL else .72)))**2 for c in (eyes.left,eyes.right)])<1
+        white=z&core&(L>min(.5,skin[0]*.8))&(bb<skin[2]-tint[1]-.008)
+        iris=z&core&~white&(L<.50)&(bb>.02)
+        f[white,0]=np.maximum(f[white,0],.60)*.55+.45; f[white,1:]*=.35
+        f[iris,0]=f[iris,0]*(.80 if skin[0]>.6 else 1.1); f[iris,1:]*=1.5
+        dark=z&core&~white&~iris&(L<.42); f[dark,0]*=.6
+        fb=f.reshape(56,8,56,8,3).transpose(0,2,1,3,4).reshape(56,56,64,3); ey=cell(p==F.EYE).mean(2)>.5; out[ey]=fb.mean(2)[ey]
+        wh=cell(white).mean(2)
+        for y,x in np.argwhere(ey&(wh>.42)): out[y,x]=fb[y,x][cell(white)[y,x]].mean(0)
+    lc,mcx,tc=cell(p==F.LIP),cell(p==MOUTH),cell(tm)
+    for y,x in np.argwhere(sm==F.LIP):
+        if lc[y,x].mean()>.1: out[y,x]=np.median(bl[y,x][lc[y,x]],0)
+    for y,x in np.argwhere(sm==MOUTH):
+        if tc[y,x].mean()>.28: v=np.median(bl[y,x][tc[y,x]],0); out[y,x]=(np.clip(v[0]+.18,.66,.88),v[1]*.3,v[2]*.3)
+        else:
+            m=mcx[y,x]&~tc[y,x]
+            if m.any(): out[y,x]=np.median(bl[y,x][m],0)*(.8,1,1)
+    out[...,0]=np.maximum(out[...,0],.17); return out
+CL={'Limp','Wince'}
+sl={e:small(labs[e],parts[e],e in CL,teethm[e],sp[e]) for e in E}; ss={e:small(shut[e],parts[e],True,teethm[e],sp[e]) for e in E}
+CLOSED={'Limp','Wince'}
+G=[((F.SKIN,F.NECK),9),((F.LIP,),4),((F.EYE,),6),((F.HAIR,F.GLASS),6),((F.CLOTH,),2),((MOUTH,),3)]
+tones=[]; idx={e:np.zeros((56,56),int) for e in E}; ish={e:np.zeros((56,56),int) for e in E}
+def grp(e,ps,closed):
+    m=np.isin(sp[e],ps)
+    if F.SKIN in ps and closed: m|=sp[e]==F.EYE
+    if ps==(F.EYE,) and closed: m&=False
+    return m
+for ps,share in G:
+    vals=[sl[e][grp(e,ps,e in CLOSED)] for e in E]
+    if F.SKIN in ps: vals+= [ss['Limp'][sp['Limp']==F.EYE]]*3
+    vals=np.vstack(vals)
+    if not len(vals): continue
+    c=F.kmeans((vals[::3] if len(vals)>4000 else vals)*F.TELL,share)
+    vote=.0003 if ps in((F.EYE,),(MOUTH,)) else .0016
+    for e in E:
+        for lab,to,w in((sl[e],idx[e],grp(e,ps,e in CLOSED)),(ss[e],ish[e],grp(e,ps,True))):
+            fr=((lab[:,:,None]*F.TELL-c)**2).sum(3); own=fr.argmin(2)
+            for _ in range(2): own=(fr-vote*np.dstack([ndi.uniform_filter(((own==j)&w).astype(float),3) for j in range(len(c))])).argmin(2)
+            to[w]=own[w]+len(tones)
+    tones.extend(c/F.TELL)
+for e in E[1:]:  # what didn't move is Neutral's, to the pixel
+    same=(np.abs(sl[e]-sl['Neutral']).max(2)<.012)&(sp[e]==sp['Neutral'])&(sp[e]!=F.EYE); idx[e][same]=idx['Neutral'][same]
+
+hx=F._hexes(np.array(tones),set(range(9)),set())
+D=np.array(list(DIGITS)); res={}
+for e in E:
+    on=sp[e]>0; ch=(np.abs(ss[e]-sl[e]).max(2)>.012)&np.isin(sp[e],(F.SKIN,F.EYE))
+    res[e]={'open':e not in CLOSED,'shock':e=='Shock','palette':hx,'rows':F._rows(np.where(on,D[idx[e]],'.')),'parts':F._rows(np.array(list('.snhelgcm'))[sp[e]]),
+      'closed':F._rows(np.where(on&ch,D[ish[e]],'.')),'points':{q:[round(float(v)/8,1) for v in at[q]] for q in F.FACE_POINTS}}
+print(len(hx),'tones',res['Neutral']['points'])
+json.dump(res,open(OUT+f'/{KEY}.json','w'))
+col=dict(zip('snhelgcm',[(232,180,150),(190,120,100),(70,60,90),(80,200,255),(220,40,60),(250,230,60),(90,150,90),(20,20,20)]))
+im=Image.new('RGB',(7*57,3*57),(24,26,30))
+for i,e in enumerate(E):
+    r=res[e]; pal=[tuple(int(c[j:j+2],16) for j in(1,3,5)) for c in hx]
+    for y in range(56):
+        for x in range(56):
+            if r['rows'][y][x]!='.':
+                im.putpixel((i*57+x,y),pal[DIGITS.index(r['rows'][y][x])]); q=r['closed'][y][x]; im.putpixel((i*57+x,57+y),pal[DIGITS.index(q if q!='.' else r['rows'][y][x])]); im.putpixel((i*57+x,114+y),col[r['parts'][y][x]])
+im.resize((im.width*5,im.height*5),0).save(OUT+f'/faces_{KEY}.png')
+
+fm=Image.new('RGB',(7*200,2*170))
+for i,e in enumerate(E):   # the mouths as found, for a look
+    x0,y0=int(mc[0]-100),int(mc[1]-85); pic=PM.to_rgb(sq[e].lab[y0:y0+170,x0:x0+200].reshape(-1,3)).reshape(-1,200,3).astype('uint8'); fm.paste(Image.fromarray(pic),(i*200,0))
+    pp=parts[e][y0:y0+170,x0:x0+200]; o=pic.copy(); o[pp==F.LIP]=(220,40,60); o[pp==MOUTH]=(20,20,20); t=teethm[e][y0:y0+170,x0:x0+200]; o[t]=(255,255,255); fm.paste(Image.fromarray(o),(i*200,170))
+fm.save(OUT+f'/mouth_{KEY}.png')
