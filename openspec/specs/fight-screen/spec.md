@@ -1561,7 +1561,8 @@ room, and with the fighters or the log hidden their rows SHALL go to the panes b
 
 ### Requirement: The fighters' bar
 
-The fighters' bar SHALL show a card per fighter, 10 columns wide: the map label in the side's colour, "AI" for an
+The fighters' bar SHALL show a card per fighter, 10 columns wide, and wider by their face for one who has it (fighter-faces), which
+is at the card's left: the map label in the side's colour, "AI" for an
 AI-played fighter, two thin bars (HP over stamina, the HP bar's colour by thirds) and a row of icons, one for each thing
 that affects them (each condition, wounds, a submission hold, a compulsion, what they hold). An icon whose thing counts
 more than one (the instances of bleeding, burning and poison, wounds) SHALL carry the count. At most three icons SHALL
@@ -1593,6 +1594,11 @@ SHALL make them the target. The replay viewer SHALL draw the same bar.
 
 - **WHEN** the user clicks B's card
 - **THEN** B is the target
+
+#### Scenario: A card with a face
+
+- **WHEN** Aida Grassi's portrait has a face and Zoie Ross has no portrait
+- **THEN** Aida's card has the face left of her label and bars, Zoie's is 10 columns wide as before, and the bar is 5 rows tall
 
 ### Requirement: One-line choices in the turn panel
 
@@ -2743,4 +2749,3 @@ next display frame, whatever the server is doing, the AI thinking included, and 
 
 - **WHEN** a turn's animation plays and the user presses `l` and `q`
 - **THEN** the map takes its rows and the animation goes on
-

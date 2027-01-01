@@ -9,8 +9,10 @@ A portrait SHALL be the file `portraits/<name>.json` of the first setting along 
 `portraits.load(name)`: `width` and `height` (1 to 128, the height more by `raised`), an optional `raised` (0 to 64: how many
 of the rows are above the head, an arm held up; 0 when missing), `palette` (1 to 62 `#rrggbb` colours), `rows` (`height`
 strings of `width` characters, each `.` for nothing or a digit naming a palette colour: `0` to `9`, then `a` to `z`, then `A` to `Z`; with at most 32 colours a capital
-is read as its small letter), an optional `parts` and an
-optional `source`, which the game ignores. `parts` SHALL hold `scale` (2: its pixels to one of the portrait's), `joints` (the ten points `neck`, `pelvis`,
+is read as its small letter), an optional `parts`, an optional `face` and an
+optional `source`, which the game ignores. `face` SHALL hold exactly `palette` (1 to 24 `#rrggbb` colours), `rows` (56 strings of 56 characters, digits of that palette or `.`),
+`parts` (as many, what each pixel is: `s` the face's skin, `n` the neck, `h` hair, `e` an eye, `l` a lip, `g` glasses, `c` cloth, and `.` exactly where `rows` has it), `closed` (as many, the pixels of the
+face with its eyes closed that differ from `rows`, `.` for the others) and `points`: `left_eye`, `right_eye`, `nose`, `mouth` and `chin`, each `[x, y]` in the face's pixels, left and right as in the picture. `parts` SHALL hold `scale` (2: its pixels to one of the portrait's), `joints` (the ten points `neck`, `pelvis`,
 and the left and right shoulder, elbow, hip and knee, in the parts' pixels), `stand` (each part's angle in the
 portrait's pose, in degrees; one missing is 0) and `pieces`: exactly the head, the torso, the upper and lower arms and
 the upper and lower legs, each its place (`x`, `y`) and its `rows` in the portrait's palette. `parts` MAY hold
@@ -81,6 +83,14 @@ portrait's joints with its wrists and ankles, in its own pixels. Anything else S
 - **WHEN** the second layer has no torso, or the first no `covers`
 - **THEN** loading it is an error naming the file, the layer, counted from 1, and what is missing
 
+#### Scenario: A face
+- **WHEN** a fixture portrait has a `face` of 56 rows with the five points
+- **THEN** `portraits.load()` returns it, and the same file without `face` loads with none
+
+#### Scenario: A bad face
+- **WHEN** a portrait's `face` has 55 rows, a digit outside its own palette, no `nose`, or a `parts` with a `.` inside the figure
+- **THEN** loading it is an error naming the file, `face` and what is wrong
+
 ### Requirement: Sheets can name a portrait
 A fighter's sheet MAY have `portrait`, the name of a portrait, and the lint SHALL report one the setting's chain has no
 valid file for, naming it. The editor SHALL offer the chain's portraits as the field's choices. The field SHALL change
@@ -100,7 +110,7 @@ nothing in the rules or on the flat map.
 
 ### Requirement: Portraits sent with the map
 The map node of a `layers` session SHALL carry `portraits`, each shown fighter's portrait by name (`width`, `height`,
-`palette`, `rows`, `raised` and `parts` when it has them, never `source`), once each, and `portrait_of`, the name by fighter id, for the living and the dead.
+`palette`, `rows`, `raised` and `parts` when it has them, never `source` or `face`), once each, and `portrait_of`, the name by fighter id, for the living and the dead.
 A portrait that can't be loaded SHALL be left out, the fighter drawn as without one.
 
 #### Scenario: Two fighters with one portrait
@@ -114,6 +124,10 @@ A portrait that can't be loaded SHALL be left out, the fighter drawn as without 
 #### Scenario: Parts on the wire
 - **WHEN** one fighter's portrait has parts and another's has none
 - **THEN** only the first's entry has `parts`
+
+#### Scenario: No face with the map
+- **WHEN** a shown fighter's portrait has a `face`
+- **THEN** the map node's entry for it has no `face`
 
 ### Requirement: The portrait importer
 `fights-portrait NAME PICTURE` SHALL make a portrait from a full-body picture on a plain backdrop and write it to the
@@ -419,4 +433,3 @@ nothing is written. With layers the preview SHALL show each of them, front and b
 
 - **WHEN** the importer runs with `--layer` and without `--t-pose-back`
 - **THEN** the command fails saying it needs it, and writes nothing
-
