@@ -396,6 +396,26 @@ def test_the_ai_runs_alone(tmp_path, monkeypatch):
     assert all(m["turns"] and m["turns"] <= T.RUN_LIMIT for m in state.stages[0]["matches"])
 
 
+@pytest.mark.parametrize("fmt", ["free_for_all", "mixed"])
+def test_the_ai_plays_the_extra_round_alone(tmp_path, monkeypatch, fmt):
+    """All on the AI, a high-risk match (a free for all, a duel) won by the last one standing: nothing pauses it."""
+    high = {"scenario": FFA, "high_risk": 1} if fmt == "free_for_all" else typed("duel", high_risk=1)
+    state = started(tmp_path, points(fmt, 2, [high]), auto=["aida_grassi", "aria_calder"])
+    seen = {}
+
+    async def auto(app, pilot):
+        if isinstance(app, PT.Bracket):
+            await press(pilot, "ctrl+q" if app.state.winner else "p")
+            return
+        down(app, app.match.names[1])
+        app.scenario_tick()
+        seen["extra"] = (list(app.sc.aftermath or ()) != [], app.autoplay.auto_stop_reason())
+
+    scripted(monkeypatch, [auto] * 4)
+    play(state, args_for(tmp_path))
+    assert seen["extra"] == (True, None) and state.winner
+
+
 # =========================================================================== the start menu
 
 

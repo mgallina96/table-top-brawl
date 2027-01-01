@@ -72,6 +72,8 @@ None: new values and new keys only. A state without `done`, `places` or `points`
 - **A lone runner on the AI** used to pause auto-play ("nobody left to fight"), and so would a run longer than the
   auto-play's cap of rounds. `lone_run` on the fight screen, copied by the AI turn stream, turns both stops off for a
   tournament's run, which its limit ends.
+- **An all-AI high-risk match won by the last one standing** paused in its extra round for the same reason (in the old
+  formats too): auto-play now has no stop while extra rounds are played.
 - **No walkovers in a points round**: it is drawn among those who can field anyone, and each plays one match of it at most.
 - **A run over its limit** is an outcome of its own type (`time`), lost by the runner's side.
 - **A skipped round** shows "-" in the table, for everyone; a round someone sat out (dead, or on a bye) shows 0.

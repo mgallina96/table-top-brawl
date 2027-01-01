@@ -250,7 +250,7 @@ class Ahead:
         """The turn is the AI's and auto-play would go on (AutoPlay.start_auto()'s checks)."""
         if R.fid(self.actor) not in self.auto:
             return False
-        if self.lone_run:
+        if self.lone_run or self.sc.aftermath is not None:
             return True
         return stop_reason(self.chars, self.auto, self.sides, self.auto_streak, len(self.order)) is None
 

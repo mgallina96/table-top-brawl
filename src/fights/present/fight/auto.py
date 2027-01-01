@@ -413,7 +413,7 @@ class AutoPlay:
     def auto_stop_reason(self) -> str | None:
         """Why auto-play should pause before this auto turn (None = go on)."""
         f = self.fight
-        if f.lone_run:
+        if f.lone_run or f.sc.aftermath is not None:  # nobody to fight, and it ends by itself all the same
             return None
         return stop_reason(f.chars, f.auto, f.sides, f.auto_streak, len(f.order))
 

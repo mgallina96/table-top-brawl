@@ -124,7 +124,8 @@ module docstrings say what each function does; this file keeps the reasons and t
 - **A points round is drawn among those who can field anyone**, so it has no walkover; a stage's own `teams` (random
   teams) come before the tournament's entrants in `members()`, and their names mean nothing outside that stage.
 - **A lone runner on the AI** has nobody to fight, which is when auto-play normally pauses: `lone_run` tells it, and the
-  stream, to go on. The run's limit (`RUN_LIMIT` without a `round_limit`) is what ends it.
+  stream, to go on. The run's limit (`RUN_LIMIT` without a `round_limit`) is what ends it. The extra rounds of a
+  high-risk match go on likewise, though its winner may be the only one able to act.
 - **Old states load.** `migrate_state()` (no `version`: fighters by name) rekeys status, control, killed and each
   match's fighters through the record's ids. `STATE_VERSION` moves only with a format change and a migration.
 - **Unattended AI tournaments** run the same loop with every entrant on auto; the pause switch is one flag carried
