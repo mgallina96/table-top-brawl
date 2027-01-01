@@ -94,6 +94,7 @@ class Undo:
         f.dest, f.away, f.away_mode, f.then, f.then_mode, f.aim = None, None, False, None, False, None
         f.shells, f.hit_ids, f.spot = [], {}, None
         f.summaries, f.summary_actor = [], None
+        f.flinches = {}
         f.ai_note = f.auto_best = f.varied = f.stall_before = None
         f.auto_streak = 0
         f.actions.set_acting(on=True)

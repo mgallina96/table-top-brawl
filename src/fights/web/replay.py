@@ -53,7 +53,7 @@ from fights.present.map.state import TURN
 from fights.present.map.view import map_component
 from fights.present.presenter import Presenter, Program
 from fights.present.fight.keys import ACTIONS, DETAILS, LOG, MAP, SIDE
-from fights.present.fight.roster import faces_of, roster_cards, side_words
+from fights.present.fight.roster import faces_of, flinches, held, looks, roster_cards, side_words
 from fights.present.fight.text import SUMMARY_STYLE, TELL_STYLE
 from fights.present.keys import title_with_key
 
@@ -155,6 +155,8 @@ class Replay(Presenter):
         self.calls: list = []  # the callouts of the turn being animated (held once its motion is done)
         self.frame_shade: set = set()  # the shading the client shows when a motion starts (its frames keep it)
         self.map_at: int | None = None  # the entry the map's state was set for
+        self.flinches: dict[str, str] = {}  # who the turn stepped onto hurt (roster.flinches()); none on a step back
+        self.held_looks: dict[str, str] = {}  # the faces' looks before the turn being animated (roster.held())
         self.sides: dict[str, int] = {}  # web-lying-labels: {fighter id: the side they fell to}, while they lie
         self.add_map(MAP_ID, MapState(MAP_ID)).map_id = str(data.folder)
         self.give_colours()
@@ -210,6 +212,8 @@ class Replay(Presenter):
             palette=palette_of(TILESET),
             grid=state.defs.grid,
             auto=self.data.auto,
+            peace=bool((state.scenario or {}).get("peace")),
+            flinch=self.flinches,
         )
 
     def traps(self) -> dict:
@@ -286,7 +290,7 @@ class Replay(Presenter):
         body = K.Panes(
             parts["bar"],
             *parts["work"],
-            self._map(parts["chars"], parts["actor"]),
+            self._map(parts["chars"], parts["actor"], parts["cards"]),
             parts["log"],
             id="body",
             roles=ROLES,
@@ -308,7 +312,7 @@ class Replay(Presenter):
             style=_pane("$secondary", "0"),
         )
         self.write_log()
-        return {"chars": chars, "actor": actor, "bar": bar, "work": self._work(), "log": self._log()}
+        return {"chars": chars, "actor": actor, "cards": cards, "bar": bar, "work": self._work(), "log": self._log()}
 
     def sync_map(self, chars: list, actor: dict | None) -> MapState:
         """The map's state for the entry shown: the free move, the fighters, the actor looked at.
@@ -330,8 +334,11 @@ class Replay(Presenter):
             m.focus()
         return m
 
-    def _map(self, chars: list, actor: dict | None) -> K.Pane:
-        """The map pane: its border, title and subtitle (the cursor's cell) and the map."""
+    def _map(self, chars: list, actor: dict | None, cards: tuple[K.FighterCard, ...]) -> K.Pane:
+        """The map pane: its border, title and subtitle (the cursor's cell) and the map.
+
+        While a turn plays its frames carry the bar's `cards`, each face as it was until the blow lands.
+        """
         m = self.sync_map(chars, actor)
         focused = self.focused == MAP_ID
 
@@ -370,6 +377,9 @@ class Replay(Presenter):
             elsewhere=lambda: elsewhere(m.shown, chars, state.sides, self.colors),
             name="" if actor is None else actor["name"],
         )
+        if m.playing and self.held_looks:
+            target = getattr(self.data.outcomes[self.entry], "target", None)
+            comp.beside = (("status", tuple(held(cards, self.held_looks, m.anim, f, target) for f in m.anim)),)
         return K.Pane(
             title=title_with_key(MAP, title=state.defs.grid["name"] + ("" if m.level is None else K.LEVEL_MARK)),
             body=(comp,),
@@ -429,6 +439,9 @@ class Replay(Presenter):
         there lies on the default side).
         """
         was, self.entry = self.entry, max(0, min(self.data.count, entry))
+        self.held_looks = {}
+        if self.entry not in {was, was + 1}:
+            self.flinches = {}
         if abs(self.entry - was) > 1:
             self.sides = {}
 
@@ -454,6 +467,8 @@ class Replay(Presenter):
         before = self.data.states[self.entry - 1].scene()
         chars = self.state().scene()
         grid = self.state().defs.grid
+        turns = self.state().turns
+        self.flinches = flinches(out, chars, turns.no if turns is not None else self.entry)
         m = self.sync_map(chars, self.actor(chars))
         entry = self.data.entries[self.entry - 1]
         fire = (
@@ -490,6 +505,7 @@ class Replay(Presenter):
         self.calls = self.turn_callouts(out, before, chars)
         self.entry -= 1  # the shading the entry before showed: the frames keep it, so each changes the movers only
         self.frame_shade = self.shade(before, self.actor(before))
+        self.held_looks = looks(self.cards(before, self.actor(before)))
         self.entry += 1
         self.calls = callout_frames(anim, self.calls, out.actor, out.target)  # a move after: shown before it
         m.play(anim)

@@ -960,7 +960,8 @@ class FighterCard:
     "down" or ""; `icons`: (icon, count) per thing that affects them, a count over 1 written beside it; `details`:
     (icon or "", words) per line of the tooltip; `background`: the card's colour ("": none). `face` (fighter-faces):
     the name of their face in the bar's `faces` ("": none), `wounds` what it shows, {look: its share of the max HP}
-    (None: clean), `blood` their blood's material and colour when not plain (layers.stain_look()).
+    (None: clean), `blood` their blood's material and colour when not plain (layers.stain_look()), `look` how it looks
+    (portraits.LOOKS, "": calm) and `flinch` the look it takes for a moment, with the turn that hurt them ("wince:12").
     """
 
     id: str
@@ -981,6 +982,8 @@ class FighterCard:
     face: str = ""
     wounds: dict[str, float] | None = None
     blood: str = ""
+    look: str = ""
+    flinch: str = ""
 
 
 @dataclass

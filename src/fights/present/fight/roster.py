@@ -3,17 +3,22 @@
 roster_cards() makes the fighters' bar as a pure function of the fight (the fight screen's and the replay viewer's): a
 card per fighter, with an icon for each thing that affects them and the words for the card's tooltip. RosterPanel is
 the bar's logic (`app.roster`): it makes the cards from what the fight holds and makes a clicked opponent the target.
+How a face looks (fighter-faces) is look_of(), from the state alone; what hurt it for a moment, flinches(), from the
+turn played; and while that turn is animated held() keeps the look it had until the blow lands.
 """
 
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 from typing import TYPE_CHECKING, NamedTuple
 
 from rich.color import Color
 from rich.text import Text
 
 from fights.engine import ai as AI
+from fights.engine import events as EV
+from fights.engine import falls as FL
 from fights.engine import portraits as PT
 from fights.engine import resolve as R
 from fights.engine import settings as SET
@@ -23,14 +28,15 @@ from fights.engine.vocab import RESIST_PREFIX
 from fights.engine.wounds import wounds_of
 from fights.present import kit as K
 from fights.present.fight.keys import SIDE
-from fights.present.map.draw import label_of, palette_of, side_color, standing
-from fights.present.map.layers import stain_look
+from fights.present.map.draw import fighter_flash, label_of, palette_of, side_color, standing
+from fights.present.map.layers import share_of, stain_look
 from fights.present.keys import title_with_key
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Sequence
+    from collections.abc import Collection, Iterable, Mapping, Sequence
 
     from fights.present.fight.owner import Fight
+    from fights.present.map.draw import Frame
 
 
 BIG_FIGHT = 12  # more fighters than this: the status table sorts (actor first, v picks the order)
@@ -42,6 +48,11 @@ HP_COLORS = ("#d05050", "#e0b040", "#5cbf5c")  # the HP bar's colour: low, middl
 ROSTER_BG = ("#1f3a5c", "#4a3a14")  # the cards' backgrounds: the actor's, the target's
 
 ROSTER_BASE = "#121212"  # what a fading flash blends over on a card with no background (the theme's background)
+
+SPENT_HP, SPENT_STAMINA = 1 / 5, 1 / 4  # a face looks spent at these shares of its fighter's HP and stamina, or under
+SCREAM_FROM = 1 / 4  # ... and screams when a turn took this share of the max HP; less is a wince
+SLOW_HARM = frozenset({"bleeding", "poisoned"})  # what hurts with no blow: nobody flinches every turn they bleed
+FIRE = "burning"
 
 
 def status_order(chars: list[dict], actor: dict | None, mode: str = "initiative", sides: dict | None = None) -> list:
@@ -167,14 +178,74 @@ def faces_of(cards: Sequence[K.FighterCard]) -> dict[str, dict]:
     return {name: face for name, face in found.items() if face}
 
 
-def face_fields(c: dict) -> dict:
-    """What `c`'s card says of their face (fighter-faces): `face`, and with the gore flag on `wounds` and `blood`."""
+def look_of(c: dict, *, acting: bool = False, peace: bool = False) -> str:
+    """How `c`'s face looks (portraits.LOOKS; "": calm), from their state; `acting`: it is their turn.
+
+    Down for good, it tells who was felled by a blow (`shock`) from who slipped away (`limp`).
+    """
+    s = R.st(c)
+    if R.dead(c) or FL.is_limp(s):
+        fell = s.get("fell") or {}
+        known = "share" in fell or "force" in fell
+        return "shock" if known and share_of(fell) >= FL.HEAVY_FROM else "limp"
+    if s.get("asleep"):
+        return "limp"
+    low = s["hp"] <= SPENT_HP * s["max_hp"] or s["stamina"] <= SPENT_STAMINA * s["max_stamina"]
+    if low or "dazed" in s["conditions"]:
+        return "spent"
+    return "fierce" if acting and not peace else ""
+
+
+def flinches(out: EV.Outcome, chars: Iterable[dict], turn: int) -> dict[str, str]:
+    """{id: look and turn} of who a played turn hurt and left up, `chars` as they are after it: "wince:12"."""
+    hurt: dict[str, list] = {}
+    for e in out.of(EV.Damaged):
+        if e.amount > 0 and e.cause not in SLOW_HARM:
+            hurt.setdefault(e.who, []).append(e)
+    found = {}
+    for c in chars:
+        harms = hurt.get(R.fid(c))
+        if harms and not R.dead(c) and not FL.is_limp(R.st(c)):
+            hard = sum(e.amount for e in harms) >= SCREAM_FROM * R.st(c)["max_hp"]
+            found[R.fid(c)] = f"{'scream' if hard or any(e.cause == FIRE for e in harms) else 'wince'}:{turn}"
+    return found
+
+
+def held(
+    cards: Sequence[K.FighterCard],
+    was: Mapping[str, str],
+    anim: Sequence[Frame],
+    frame: Frame | None,
+    target: str | None,
+) -> tuple[K.FighterCard, ...]:
+    """The cards at a `frame` of a turn's animation: no face shows a blow before it lands.
+
+    Each has the look it `was` and no flinch until a frame up to this one has flashed it (fighter_flash(): the
+    `target`'s alone does); the others until the animation is over.
+    """
+    upto = next((i for i, f in enumerate(anim) if f is frame), -1)
+    lit = {i for f in anim[: upto + 1] for i in fighter_flash(f, target)}
+    return tuple(c if c.id in lit or c.id not in was else replace(c, look=was[c.id], flinch="") for c in cards)
+
+
+def looks(cards: Iterable[K.FighterCard]) -> dict[str, str]:
+    """{id: look} of the cards with a face: what held() gives back."""
+    return {c.id: c.look for c in cards if c.face}
+
+
+def face_fields(c: dict, look: str = "", flinch: str = "") -> dict:
+    """What `c`'s card says of their face (fighter-faces): `face`, its `look` and its `flinch`.
+
+    With the gore flag on `wounds` and `blood` too.
+    """
     name = c.get("portrait") or ""
     if not face_of(name):
         return {}
     s = R.st(c)
     wounds = SOIL.shares(wounds_of(s), s.get("max_hp")) if SET.gore() else {}
-    return {"face": name} | ({"wounds": wounds, "blood": "".join(stain_look(c))} if wounds else {})
+    return {"face": name, "look": look, "flinch": flinch} | (
+        {"wounds": wounds, "blood": "".join(stain_look(c))} if wounds else {}
+    )
 
 
 def roster_cards(
@@ -190,12 +261,14 @@ def roster_cards(
     target: str | None = None,
     auto: Collection[str] = (),
     flash: dict | None = None,
+    peace: bool = False,
+    flinch: Mapping[str, str] | None = None,
 ) -> tuple[K.FighterCard, ...]:
     """The fighters' bar: a card per fighter of `order` (ids, the turn order), the dead last.
 
     A pure function of the fight (the replay viewer's too): the side colours are given out into `colors` from
     `palette`, `auto` are the AI-played, a big fight is in the order `mode` picks (status_order()), `flash` lights a
-    card as the map lights its fighter's cell.
+    card as the map lights its fighter's cell, `peace`: nobody fights here, `flinch`: the last turn's flinches().
     """
     by_id = {R.fid(c): c for c in chars}
     rows = [by_id[n] for n in order if n in by_id]
@@ -236,7 +309,7 @@ def roster_cards(
                     *((icon, words) for icon, _, words in items),
                 ),
                 background=bg,
-                **face_fields(c),
+                **face_fields(c, look_of(c, acting=c is actor, peace=peace), (flinch or {}).get(fid, "")),
             )
         )
     return tuple(out)
@@ -286,7 +359,12 @@ class RosterPanel:
             target=f.target_id,
             auto=f.auto,
             flash=flash,
+            peace=f.sc.peace,
+            flinch=f.flinches,
         )
+        view = f.board.map_view()
+        if f.held_looks and view is not None and view.playing:
+            f.roster_cards = held(f.roster_cards, f.held_looks, view.anim, view.frame_now, f.motion_target)
         f.roster_flashed = bool(flash)
         if (status := f.part("status")) is not None:
             status.cards = f.roster_cards
