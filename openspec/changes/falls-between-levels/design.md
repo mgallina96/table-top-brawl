@@ -40,3 +40,14 @@ The fall's solver (`ragdoll.ts`) works in the card's plane, and every old death 
 - [Landing beside a counter, the body crosses its corner] → accepted for the moment it lasts; at rest the `room` holds.
 - [The air changes an old pose] → with no drop no step and no chance is added; the drop's chances come from a generator of their own. The pinned poses in the tests check it.
 - [A tall drop outlasts the wait] → four levels are 0.8 s in the air and 2.2 s at most on the floor, under the 5 s the turn waits.
+
+## What changed in practice
+
+- **The air's numbers** are `AIR_S` and `DROP` at the top of `ragdoll.ts`. Tried on `prototype/` (`sh build.sh` makes `.scratch/drops/page.html`, with each number in a field): a lying body turned on
+  by half a circle after it landed, so the floor now stops most of its turning (`settle`); the parts a kill took off hung in the air at the landing, so their throw upward is dropped there.
+- **A face-down body starts in its own stance.** The turn over shows the body mirrored over its trunk's line from the first moment, which is a jump (up to a fifth of the figure's height on the
+  shipped portraits) for a stance that isn't straight. Falls with a drop start turned the other way, so there is none. Falls with no drop still have it: their poses were to stay.
+- **Kept off walls while it turns over.** Turned far in the air, a face-down body reached half a cell into a wall for a tenth of a second; `way()` now shifts one with a drop, only.
+- **A lying body falls flat.** Its card stays level on the way down, limbs bent in its plane: trailing upward isn't something the plane can show.
+- **Pushed over while lying limp,** a body starts its new fall from the card's straight lying pose, not from the one it lay in: the entry alone decides the pose, and it has no `after`.
+- **The landing cell's flash** comes with its frame, so it shows before the body lands; when that is the turn's last frame it stays until the body is at rest: the last frame is held through the wait.

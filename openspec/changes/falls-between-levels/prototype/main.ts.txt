@@ -1,0 +1,108 @@
+// The prototype of a fall between levels: the shipped solver and pictures (ragdoll.ts, bodies.ts, moves.ts), seen in section:
+// the levels are lines with the hole they fall through. Built by build.sh beside this file.
+import { Body, cutOf } from "../../../../web/client/src/map3d/bodies";
+import { PORTRAIT_PX, type Portrait } from "../../../../web/client/src/map3d/cards";
+import { droppedAt } from "../../../../web/client/src/map3d/moves";
+import { airOf, CELL, DROP, FLOOR, FOOT, type Drop, type FallEntry, type LostEntry } from "../../../../web/client/src/map3d/ragdoll";
+
+declare const PORTRAITS: Record<string, Portrait>;
+const STOREY = 1.6;
+const RAD = Math.PI / 180;
+const PITCH = 35; // the camera's, from the horizon
+const ROOM = [3, 3, 3, 3] as [number, number, number, number];
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const make = (w: number, h: number) => Object.assign(document.createElement("canvas"), { width: w, height: h });
+
+export interface One { levels: number; stood: boolean; side: number; seed: number; push: [number, number]; force: string; beside: number; lost: LostEntry | null; figure: string }
+
+/** `body` at `t` drawn with its foot at (x, y) of the page, `u` pixels to one of the fall's units; the levels round it. */
+function draw(g: CanvasRenderingContext2D, one: One, body: Body, t: number, x: number, y: number, u: number): void {
+  const drop: Drop = [one.beside, 0, one.levels];
+  const storey = STOREY * CELL * u * Math.cos(PITCH * RAD);
+  const cell = CELL * u;
+  const deep = cell * Math.sin(PITCH * RAD);
+  for (let l = 0; l <= one.levels; l++) {
+    const floor = y - l * storey;
+    g.fillStyle = "#3a3f45";
+    for (let c = -2; c <= 2; c++) if (l === 0 || c !== one.beside) g.fillRect(x + (c - 0.5) * cell + 1, floor - deep / 2, cell - 2, deep);
+  }
+  body.draw(t);
+  const at = body.landed ? { x: 0, level: 0 } : droppedAt(drop, [0, 0], 0, t);
+  const lean = (20 + 70 * body.tip) * RAD;
+  const south = body.lay === null ? FOOT + body.carry / body.unit : FLOOR / 2;
+  const squeeze = Math.cos(lean - PITCH * RAD);
+  const [px, py] = [x + at.x * cell, y - at.level * storey + south * u * Math.sin(PITCH * RAD)];
+  for (const p of [body, ...body.pieces]) {
+    const k = u / body.unit;
+    const [ox, oy] = [p.cut.ox * PORTRAIT_PX, p.cut.oy * PORTRAIT_PX];
+    g.imageSmoothingEnabled = true;
+    g.drawImage(p.canvas, px - ox * k, py - oy * k * squeeze - (p === body ? 0 : p.lift * k * Math.sin(lean)), p.canvas.width * k, p.canvas.height * k * squeeze);
+  }
+}
+
+const entryOf = (o: One): FallEntry => [o.side, o.force, o.seed, o.push, o.stood, ROOM, null, [o.beside, 0, o.levels]];
+const bodyOf = (o: One): Body => new Body(cutOf(PORTRAITS[o.figure])!, entryOf(o), "k", null, make, false, o.lost);
+
+/** So many pictures of one fall side by side, from the edge to its rest, as a canvas. */
+export function strip(one: One, times: number[], wide = 190, u = 1.0): HTMLCanvasElement {
+  const high = 60 + 110 + one.levels * 90 * u;
+  const c = make(wide * times.length, high);
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#14171a";
+  g.fillRect(0, 0, c.width, c.height);
+  const body = bodyOf(one);
+  times.forEach((t, i) => {
+    g.save();
+    g.beginPath();
+    g.rect(i * wide, 0, wide - 2, high);
+    g.clip();
+    draw(g, one, body, t, (i + 0.5) * wide, high - 50, u);
+    g.fillStyle = "#cdd3d9";
+    g.font = "12px sans-serif";
+    g.fillText(`${t.toFixed(2)} s`, i * wide + 6, 14);
+    g.restore();
+  });
+  return c;
+}
+Object.assign(window, { strip, airOf, DROP });
+
+const numbers = DROP as unknown as Record<string, number | [number, number]>;
+function page(): void {
+  for (const [name, value] of Object.entries(numbers)) {
+    const row = document.createElement("label");
+    row.append(name);
+    (Array.isArray(value) ? [0, 1] : [null]).forEach((i) => {
+      const input = Object.assign(document.createElement("input"), { type: "number", step: "any", value: String(i === null ? value : (value as number[])[i]) });
+      input.onchange = () => { if (i === null) numbers[name] = +input.value; else (numbers[name] as number[])[i] = +input.value; again(); };
+      row.append(input);
+    });
+    $("numbers").append(row);
+  }
+  const view = $<HTMLCanvasElement>("view");
+  const g = view.getContext("2d")!;
+  let seed = 1;
+  let falls: [One, Body][] = [];
+  let start = 0;
+  const val = (id: string) => $<HTMLSelectElement>(id).value;
+  function again(): void {
+    falls = [0, 1, 2, 3, 4, 5].map((i) => {
+      const side = i % 2 ? -1 : 1;
+      const one: One = { levels: +val("levels"), stood: val("from") === "standing", side, seed: seed * 10 + i, push: [side, 0], force: val("force"), beside: +val("beside"), lost: null, figure: val("figure") };
+      return [one, bodyOf(one)];
+    });
+    start = performance.now();
+  }
+  for (const id of ["levels", "from", "force", "beside", "figure"]) $(id).onchange = again;
+  $("again").onclick = again;
+  $("new").onclick = () => { seed++; again(); };
+  const frame = (now: number) => {
+    g.fillStyle = "#14171a";
+    g.fillRect(0, 0, view.width, view.height);
+    const t = ((now - start) / 1000) * +val("speed");
+    falls.forEach(([one, body], i) => draw(g, one, body, t, 130 + i * 240, view.height - 60, 1.2));
+    requestAnimationFrame(frame);
+  };
+  again();
+  requestAnimationFrame(frame);
+}
+page();
