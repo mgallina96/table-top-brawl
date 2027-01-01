@@ -15,7 +15,6 @@ from fight_harness import press, until
 from test_points_tournaments import CREWS, WIN, duels, place, points, run, started, typed
 from test_tournament_screens import args_for, columns, down, play, quit_bracket, scripted
 from test_tournament_screens import _no_countdown  # noqa: F401  (an autouse fixture)
-from widget_kinds import Tick  # noqa: F401  (the harness's widget kinds, registered)
 
 FFA, COURSE = "tournament_free_for_all", "tournament_course"
 
@@ -411,8 +410,8 @@ def test_in_the_start_menu(tmp_path):
     assert "teams free for all" in PS_RUNS.tournament_summary(crews).plain
 
 
-def test_run_helper_scores_a_round(tmp_path):
-    """The progress of a saved points tournament names its next match."""
+def test_the_next_rounds_sub_title(tmp_path):
+    """The sub-title names the next match and its round."""
     state = started(tmp_path, points("agility", 3, [COURSE] * 2))
     run(state, {e: 5 for e in state.entrant_names()})
     assert PT.Bracket(state).sub_title.endswith("(Round 2 of 2 · Agility)")
