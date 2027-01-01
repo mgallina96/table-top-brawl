@@ -1,7 +1,7 @@
 # The Brawl manual
 
 Brawl resolves fights for fiction with dice: one action at a time, on a grid map, between characters kept as JSON
-sheets. You can play a fight on the fight screen (`fight.py`), a knockout tournament of them or a campaign that takes
+sheets. You can play a fight on the fight screen (`fight.py`), a tournament of them or a campaign that takes
 one crew through a string of them, let the AI play some fighters or all of them, and turn each turn's narrator line into
 prose. You can also make your own characters, moves, creatures, maps, scenarios, tournaments and campaigns.
 
@@ -15,7 +15,7 @@ New here? Start with [Getting started](getting-started.md).
 3. [The fight screen](fight-screen.md): the fighters' bar, the turn panel, the details, the map pane, the log.
 4. [The map in play](map.md): moving, previews, overlays, the big map, motion.
 5. [The AI](ai.md): suggestions, fighters the AI plays, sides, lethality, speed, pausing.
-6. [Tournaments](tournaments.md): knockout tournaments, the bracket screen, matches, resuming.
+6. [Tournaments](tournaments.md): the formats, the bracket screen, matches, resuming.
 7. [Campaigns](campaigns.md): a party through a string of scenarios, what it carries from one to the next, resuming.
 8. [Worlds](worlds.md): a party walking a world's maps, the clock, places to fight in, the DM view, chronicles.
 9. [Running a world as its DM](dm.md): the DM menu, hidden notes, the danger overlay, editing during play, the DM's

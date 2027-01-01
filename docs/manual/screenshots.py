@@ -367,6 +367,17 @@ def bracket_round_robin(work: Path) -> Program:
     return One(PT.Bracket(state, countdown=3600), PT.TITLE, "Bracket")
 
 
+def bracket_points(work: Path) -> Program:
+    """The All-Rounder's bracket before its third round: the duels won by the first slots, the free for all as drawn."""
+    record = T.load_tournament(by_name("All-Rounder", R.TOURNAMENTS_PATH))
+    state = T.TournamentState.start(work / "tournament", record, seed=7)
+    outcome = {"type": "last_side", "text": "Red win: red walks out"}
+    for mi, m in enumerate(state.stages[0]["matches"]):
+        state.record_result(0, mi, m["slots"][0], outcome, {})
+    state.record_places(1, 0, state.match(1, 0)["slots"], outcome, {})
+    return One(PT.Bracket(state, countdown=3600), PT.TITLE, "Bracket")
+
+
 def campaign_screen(work: Path) -> Program:
     """Night Shift's campaign screen after its first step, won: Aida Grassi hurt, Zoie Ross joined."""
     record = C.load_campaign(by_name("Night Shift", R.CAMPAIGNS_PATH))
@@ -1094,6 +1105,17 @@ RECIPES = [
     Recipe("bracket", "the Back Alley Cup's bracket screen after its first match", bracket),
     Recipe(
         "bracket-round-robin", "the Roster Round Robin's table and matchday 2 after matchday 1", bracket_round_robin
+    ),
+    Recipe("bracket-points", "the All-Rounder's points table and its agility round after two rounds", bracket_points),
+    Recipe(
+        "editor-tournament-mixed",
+        "the editor's tournament form on the All-Rounder, a type and a team size in its rounds",
+        editor,
+        EDITOR_SIZE,
+        steps=[
+            Do(open_node(doc_node("tournament", "All-Rounder"))),
+            Wait(mode_is("tournament", "All-Rounder"), "the mixed tournament"),
+        ],
     ),
     Recipe(
         "editor-tournament",

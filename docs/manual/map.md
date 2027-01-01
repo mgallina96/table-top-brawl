@@ -317,7 +317,7 @@ It flies, bounces and lies by the cell where it happened. Those of the dead also
 [drag the body about](#dragging-the-fallen), sooner if you pull it by the shoe; load the page again and such a one is back on the foot. A foot without
 its shoe is hit like the rest of the body, and what is on it tears.
 
-Tears stay when a fighter is healed, go with them into the next fight of a campaign, a tournament or a world, and are gone after a night's
+Tears stay when a fighter is healed, go with them into the next fight of a campaign or a world and through a whole tournament, and are gone after a night's
 sleep. They are only for show: no roll and no rule looks at them, a shoe on the floor can't be picked up, and the tactical view shows none of it.
 [Two settings](settings.md#tearing-and-shoes_slip) say how much clothes tear and how easily shoes come off.
 
@@ -420,7 +420,7 @@ a mark on the floor.
   leaves livid purple blotches with sickly green veins. The blood is in the look of what they are made of: their own
   `blood` colour (dark red by default), ichor green with darker clots, a machine's oil dark and glossy, bones as pale
   chips, ash as grey smudges. Healing cleans some of it off at random, as much as the health it gives back; a night's
-  sleep leaves them clean, and the dirt goes with them into the next fight of a campaign, a tournament or a world as
+  sleep leaves them clean, and the dirt goes with them into the next fight of a campaign or a world (a tournament cleans everyone between rounds) as
   their health does. A fighter hurt by something with no kind (paying for a move with their own health, an object
   that hurts) gets no dirt from it, and the dead keep the dirt they died with. A fighter drawn as an icon is soiled
   the same way over the icon's shape. In the 3D view the stains are on the card's own mosaic: they soak into what is

@@ -207,7 +207,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--tournament",
         metavar="PATH|NAME",
-        help="play a knockout tournament: a file, or the file stem or name of one in --tournaments DIR. Its "
+        help="play a tournament: a file, or the file stem or name of one in --tournaments DIR. Its "
         "bracket screen comes first; --seed sets the draws, --auto NAME starts a participant on the AI",
     )
     p.add_argument(

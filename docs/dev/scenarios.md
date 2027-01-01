@@ -101,7 +101,8 @@ module docstrings say what each function does; this file keeps the reasons and t
   match's settings by `match_fight()`, never on a resume). A recorded match is not undoable past its start
   (`saved_match()` reads the tournament record).
 - **Recovery between rounds** (`recover()`): half max HP back, knockdowns heal one a round, the dead forfeit; with
-  `full_recovery` everyone starts fresh, except a death in a high-risk round, which sticks (`killed`).
+  `full_recovery` everyone starts fresh, except a death in a high-risk round, which sticks (`killed`). Soil goes, rips
+  stay in both (`carried()`); `campaign.carry()` uses `recover()` too but keeps the soil, cleaned by the HP given back.
 - **A match with no outcome** by `round_limit` is decided by the referee: the larger share of max HP (`side_share()`,
   a dead fighter is below anyone alive), then a coin (`tiebreak()` on the state's seeded generator). A side that can't
   field anyone loses by walkover.
@@ -109,6 +110,21 @@ module docstrings say what each function does; this file keeps the reasons and t
   least 2; each round's scenario needs slots for both sides at the team size; one scenario per round (log2 of the
   entrants, one per matchday, one per playoff round). The editor's help text is `FIELD_HELP`, which the manual's
   generated reference reads: a new field needs its entry, or `generate.py` refuses.
+- **The code asks a round's type, not the tournament's format.** In the points formats (`schema.POINTS_FORMATS`) the
+  draw, the lint, the match and the bracket all go by `round_type()` / `match_type()`; a free for all or an agility
+  tournament is just a mixed one whose rounds are all of one type. Only the files and the editor look at the format.
+- **`decided()`, never `winner`.** A lone run and a match of many entrants are over without a winner (`done`, with
+  `places` or `turns`), so whether a match is over is always `decided(match)`.
+- **The order of falling** is what `objectives.able()` sees after each turn (`ScenarioState.fallen`, kept only when a match
+  starts it as a list). It lives in the scenario state, not in the match, because that is what is saved and undone with
+  the turn; the HP share is noted at the fall, since bleeding or a high-risk beating would change it by the match's end.
+  The AI turn stream checks the same outcome ahead, so a new argument of `check_outcome()` must go to both callers.
+- **One pot formula** (`pot()`, `team_shares()`): what a duel or a random team pays is a share of what the ladder would
+  have paid the same fighters, so the types of a mixed tournament weigh alike whatever the number of fighters.
+- **A points round is drawn among those who can field anyone**, so it has no walkover; a stage's own `teams` (random
+  teams) come before the tournament's entrants in `members()`, and their names mean nothing outside that stage.
+- **A lone runner on the AI** has nobody to fight, which is when auto-play normally pauses: `lone_run` tells it, and the
+  stream, to go on. The run's limit (`RUN_LIMIT` without a `round_limit`) is what ends it.
 - **Old states load.** `migrate_state()` (no `version`: fighters by name) rekeys status, control, killed and each
   match's fighters through the record's ids. `STATE_VERSION` moves only with a format change and a migration.
 - **Unattended AI tournaments** run the same loop with every entrant on auto; the pause switch is one flag carried
@@ -476,4 +492,4 @@ is the other terminal: never a second app), `tests/test_editor_dm.py`;
 `tests/test_night.py` (no screen), `tests/test_night_screens.py`, `tests/test_editor_night.py`;
 `tests/test_saves.py` (no screen, test_rest's Ashford), `tests/test_saves_screens.py`;
 `tests/test_objectives.py`, `tests/test_scenarios.py` (the lint, and every shipped scenario legal), `tests/test_tournaments.py`
-(no screen), `tests/test_tournament_screens.py`, `tests/test_editor_tournaments.py`, `tests/test_moved_links.py`.
+(no screen), `tests/test_points_tournaments.py`, `tests/test_tournament_screens.py`, `tests/test_points_screens.py`, `tests/test_editor_tournaments.py`, `tests/test_moved_links.py`.

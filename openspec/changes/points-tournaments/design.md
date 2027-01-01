@@ -61,3 +61,19 @@ files and saves untouched.
 ## Migration Plan
 
 None: new values and new keys only. A state without `done`, `places` or `points` is a knockout's or round robin's.
+
+## What changed in practice
+
+- **Campaigns keep their soil.** `campaign.carry()` calls `recover()`, which now drops soil whole. Only a tournament's
+  rounds reset it, so `carry()` puts back the soil the HP given back didn't clean, as before. One old test of
+  `tests/test_soil.py` changed, not two.
+- **The HP share is noted at the fall**, in `fallen`, and not read at the end of the match: bleeding, or a beating after the
+  fall, would otherwise reorder two who fell in the same turn.
+- **A lone runner on the AI** used to pause auto-play ("nobody left to fight"), and so would a run longer than the
+  auto-play's cap of rounds. `lone_run` on the fight screen, copied by the AI turn stream, turns both stops off for a
+  tournament's run, which its limit ends.
+- **No walkovers in a points round**: it is drawn among those who can field anyone, and each plays one match of it at most.
+- **A run over its limit** is an outcome of its own type (`time`), lost by the runner's side.
+- **A skipped round** shows "-" in the table, for everyone; a round someone sat out (dead, or on a bye) shows 0.
+- **`ROUND_FIELDS`** has the two new keys, so the old test that lists them was updated, and so were the editor's two that
+  list the fixtures' scenarios and tournaments.

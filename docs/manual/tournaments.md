@@ -2,19 +2,30 @@
 
 A tournament puts a cast of fighters (or of crews) through a series of matches. Each round is played on a
 [scenario](scenarios.md) (its map, objects, traps, objectives and waves), the same one for every match of that round.
-There are two formats:
+There are five formats. Two are made of matches between two entrants:
 
 - a **knockout**: the entrants meet two at a time, the losers are out, the winners go on until one is left. Before
   each round the entrants still in are paired at random, and who takes which side of the scenario is random too;
 - a **round robin**: everyone meets everyone once, over **matchdays**. A win is a point and a **table** ranks the
   entrants; the top of the table wins, or the top 2, 4 or 8 go on to a knockout **playoff**.
 
+In the other three everyone stays in to the end, every round pays **points**, and the table decides
+(see [Points tournaments](#points-tournaments)):
+
+- a **free for all**: everyone in one fight each round, each on their own side (or team against team against team). The
+  later you fall, the more points you get;
+- an **agility** tournament: each runs a course alone, and the fewest turns get the most points;
+- a **mixed** tournament: every round has its own type: duels, a free for all, agility, or **random teams**, drawn for
+  that round alone.
+
 The entrants are single fighters (**participants**) or **teams** of fighters who fight together: a team match is one
 fight with both teams in the scenario.
 
-Tournaments are JSON files in `data/settings/modern-city/tournaments/`. Three ship: the Back Alley Cup (a knockout of sixteen, from the
-court to the death pit, whose final is a [high-risk round](#high-risk-rounds)), the Roster Round Robin (six of the roster over five matchdays, then a playoff of four) and the
-Crew Clash (four crews of two in a knockout).
+Tournaments are JSON files in `data/settings/modern-city/tournaments/`. Among those that ship: the Back Alley Cup (a knockout of sixteen, from the
+court to the death pit, whose final is a [high-risk round](#high-risk-rounds)), the Roster Round Robin (six of the roster over five matchdays, then a playoff of four), the
+Crew Clash (four crews of two in a knockout), and one or two of each points format: Last One Standing (six in a free for all on four maps),
+the Crew War (four crews of two all at once), the Rooftop Dash (six runners on two courses) and the All-Rounder (a
+mixed one with a round of each type).
 
 ## Playing one
 
@@ -55,6 +66,13 @@ out each matchday, each of them once). `←` and `→` step through the matchday
 the ones to come with their pairs and bye. With a playoff, a line under the table marks the last place that goes through;
 the playoff's rounds follow as knockout columns ("seeded by the table" until the matchdays are over).
 
+![The All-Rounder's table after its first two rounds, beside its third](images/bracket-points.png)
+
+For a points tournament, the bracket shows the **table** (rank, entrant, the points of each round, the total) beside
+one round, titled with its type ("Round 2 of 4 · Free for all"). `←` and `→` go to the other rounds: one played lists
+its entrants in order of place with their points (a run with its turns, or "didn't finish"), one to come only its
+scenario. Random teams are listed with their members once they are drawn.
+
 | Key | What it does |
 | --- | --- |
 | Enter | Play the next match |
@@ -62,7 +80,7 @@ the playoff's rounds follow as knockout columns ("seeded by the table" until the
 | `a` | Hand the picked fighter to the AI, or take them back |
 | `A` | Everyone to the AI (or, when they all are already, everyone back to you) |
 | `p` | Pause auto-play, or resume it |
-| `←` / `→` | A round robin's matchday before or after |
+| `←` / `→` | A round robin's matchday, a points tournament's round, before or after |
 | ctrl+q | Quit; the tournament is saved, `--resume` goes on with it |
 | `b`, `s` | Focus the bracket, the list of fighters still in (their titles show the key) |
 | `?` | The keys |
@@ -97,7 +115,55 @@ and the sides screen does it for anyone; on the bracket screen, `a` and `A` do i
 matches, and after a quit. A match where everyone is on the AI goes back to the bracket by itself after its outcome,
 unless you took one of them over during it or auto-play is paused: then it waits for Enter.
 
+### Points tournaments
+
+Every round is played by everyone who can still fight, and pays by place on a **ladder**: the last gets 0, and going up
+1, 2, 3, 5, 8, 13, 21 and so on, each the sum of the two before. The top of the table after the last round wins. Level
+on points, whoever placed first in more rounds is ahead, then a coin drawn once decides.
+
+**A free for all** is one match with everyone in it, each on a side of their own (drawn at random among the scenario's). The
+first one downed is last and gets 0; the last one standing wins the round. Who counts as downed is whoever can't act: knocked
+down, out cold, dead, or gone. Get back on your feet and you are in it again, and it is your last fall that counts. A
+**team** is out when its last member falls. Two who fall in the same turn, and those still standing at the round limit,
+are placed by the larger share of their HP left, then by a coin. In four alone, where Zoie falls first, then Pete, then
+Lola:
+
+| | Place | Points |
+| --- | --- | --- |
+| Aida | 1st | 3 |
+| Lola | 2nd | 2 |
+| Pete | 3rd | 1 |
+| Zoie | 4th | 0 |
+
+**An agility round** is one run each, alone on the course, in an order drawn at random. What counts is how many turns the
+runner takes to cross the finish line. Equal runs share the better place: with two on 6 turns, one on 8 and one on 9, the
+points are 3, 3, 1 and 0. Who goes down on the way, or is still out there at the round limit (40 rounds when the
+tournament has none), didn't finish and gets 0.
+
+**Duels** and **random teams** are the other two types of round of a mixed tournament. They only have winners and
+losers, so the winners share the round's **pot**: everything the ladder would have paid to as many fighters.
+
+| Fighters | The ladder | The pot | Each duel's winner | Two random teams: each winner | Teams of two: 1st, 2nd |
+| --- | --- | --- | --- | --- | --- |
+| 4 | 0, 1, 2, 3 | 6 | 3 | 3 | 3, 0 |
+| 6 | ... 5, 8 | 19 | 6 | 6 | 6, 3 |
+| 8 | ... 13, 21 | 53 | 13 | 13 | 13, 8 (3rd: 4) |
+
+- in a **duel** round everyone is paired at random; with an odd number one sits out with a **bye** and no points, not the same
+  one twice before everyone has had theirs. Each winner gets an equal part of the pot, each loser nothing;
+- in a **random teams** round the fighters are dealt into teams of the round's `team_size` (one short here and there when
+  someone is dead), which fight all at once as in a free for all. The teams split the pot by their places (the last
+  team gets nothing), and every member of a team gets the same, the fallen ones included. The teams are forgotten after
+  the round.
+
+Recovery, high-risk rounds, who plays whom and resuming are as in a round robin. Whoever can't fight any more isn't in
+the later rounds and gets no more points, but keeps those they have: a dead fighter can still win the tournament. A
+round with fewer than two who can fight is skipped.
+
 ### Between rounds: recovery
+
+Whatever the recovery, everyone goes into the next round **clean**: no blood, burns or bruises left on them. Their
+**clothes stay torn**, and the tears add up to the end of the tournament.
 
 With **`full_recovery`** on, every match starts everyone fresh: full HP and stamina, no condition, whatever happened
 before, a death included.
@@ -219,6 +285,32 @@ the shipped ones, which is what the editor writes) or by path. A round written a
 Bridge", "high_risk": 1}`, is a [high-risk round](#high-risk-rounds) with that many extra turns per fighter; a plain
 string is a normal one.
 
+A mixed tournament, whose every round has a `type`:
+
+```json
+{
+  "name": "Bit of Everything",
+  "format": "mixed",
+  "full_recovery": true,
+  "round_limit": 20,
+  "participants": [
+    {"sheet": "fighters/aida_grassi.json"},
+    {"sheet": "fighters/zoie_ross.json", "auto": true},
+    {"sheet": "fighters/pete_rammer.json", "auto": true},
+    {"sheet": "fighters/luz_avalos.json", "auto": true}
+  ],
+  "rounds": [
+    {"scenario": "Alley Court Duel", "type": "duel"},
+    {"scenario": "Iron Gym Free-for-All", "type": "free_for_all", "high_risk": 1},
+    {"scenario": "Rooftop Run", "type": "agility"},
+    {"scenario": "Park Square Crews", "type": "random_teams", "team_size": 2}
+  ]
+}
+```
+
+A free for all and an agility tournament list their rounds as a knockout does, with no `type`: `"rounds": ["Rooftop Run",
+"The Gauntlet"]`.
+
 Keys starting with `_` are notes. The fields:
 
 <!-- generated: tournament-fields -->
@@ -228,16 +320,16 @@ Keys starting with `_` are notes. The fields:
 | `name` | The tournament's name (the bracket screen's title; --tournament finds it by name too). |
 | `seed` | The draws' seed: the same seed and the same results give the same pairs and slots. Without one, a random seed is picked when the tournament starts and kept in its state. |
 | `round_limit` | Scenario rounds per match: a match with no outcome when the next round would begin is decided by the referee (the larger share of max HP left, then a coin). Without one, a match goes on until its outcome. |
-| `format` | `knockout` (the default: pairs drawn each round, the loser leaves) or `round_robin` (everyone meets everyone once over the matchdays; a win is a point; the table decides, or its top goes to a playoff). |
+| `format` | `knockout` (the default: pairs drawn each round, the loser leaves), `round_robin` (everyone meets everyone once over the matchdays; a win is a point; the table decides, or its top goes to a playoff), or one in which everyone stays in and a points table decides: `free_for_all` (everyone in one fight each round, the last to fall scoring most), `agility` (each alone on a course, the fewest turns scoring most) or `mixed` (each round its own `type`). |
 | `full_recovery` | true: every match starts everyone fresh, a death included (but one in a high-risk round). false (the default): half max HP back between rounds, knockdowns healing one a round, and the dead forfeit. |
-| `participants` | The fighters, one entrant each (or give `teams`): a knockout has 2, 4, 8, 16 or 32 entrants, a round robin 3 to 16. |
+| `participants` | The fighters, one entrant each (or give `teams`): a knockout has 2, 4, 8, 16 or 32 entrants, a round robin 3 to 16, a free for all or a mixed tournament 2 to 16, an agility one 2 to 32. |
 | `participants.sheet` | A fighter sheet, as a path under data/: `fighters/<file>.json` (like a scenario's presets). |
 | `participants.creature` | A common creature's id (`wolf`). Two with the same name are numbered: Wolf, Wolf 2. |
 | `participants.auto` | true: the AI plays them when the tournament starts (default false). Never locked: A, the sides screen and the bracket screen change it. |
-| `teams` | The crews, one entrant each (instead of `participants`): every team the same size, at least 2. A team match is one fight with both teams in the scenario's slots. |
+| `teams` | The crews, one entrant each (instead of `participants`): every team the same size, at least 2. A team match is one fight with both teams in the scenario's slots, a free for all one with every team. An agility or a mixed tournament takes participants only. |
 | `teams.name` | The team's name (the bracket and the logs): unique, and not a fighter's name. |
 | `teams.members` | The team's fighters, each like a participant (`sheet` or `creature`, and `auto`), in the order they take their side's slots. |
-| `rounds` | One scenario per round, the first round first, by file name, name or path: a knockout has log2 of its entrants (2: 1 round, 4: 2, 8: 3, ...), a round robin one per matchday (the entrants less one when even, as many as the entrants when odd). Each must have its slots on two sides, a team's size on each. An entry may be `{"scenario": ..., "high_risk": N}`: a high-risk round, where everyone fights to the death and each fighter has N more turns after the outcome (N from 1 to 10; `true` is 1, 0 a normal round); a death there sticks, full recovery or not. |
+| `rounds` | One scenario per round, the first round first, by file name, name or path: a knockout has log2 of its entrants (2: 1 round, 4: 2, 8: 3, ...), a round robin one per matchday (the entrants less one when even, as many as the entrants when odd), a points format from 1 to 20. Each must have its slots on two sides, a team's size on each (a free for all: on as many sides as entrants or more; a course: a `finish` objective). An entry may be `{"scenario": ..., "high_risk": N}`: a high-risk round, where everyone fights to the death and each fighter has N more turns after the outcome (N from 1 to 10; `true` is 1, 0 a normal round); a death there sticks, full recovery or not (never on a course). In a `mixed` tournament every entry is such an object with a `type`: `duel` (pairs drawn), `free_for_all`, `agility` or `random_teams` (teams drawn for that round alone, with `team_size` fighters each). |
 | `playoff` | A round robin only: 2, 4 or 8 of the table's top go into a knockout seeded by the table (1 v 4, 2 v 3), whose final's winner wins the tournament. Without one, the table's top wins. |
 | `playoff_rounds` | One scenario per playoff round (log2 of the playoff: 2: 1, 4: 2, 8: 3), each a string or `{"scenario": ..., "high_risk": N}` like a round. |
 
@@ -248,6 +340,9 @@ How many entrants and rounds:
 - a **knockout** has 2, 4, 8, 16 or 32 entrants and one round per knockout round (4 entrants: 2 rounds, 8: 3);
 - a **round robin** has 3 to 16 entrants and one round per matchday: one less than the entrants when they are even, as
   many as the entrants when odd (5 entrants: 5 matchdays, each with a bye);
+- a **free for all** has 2 to 16 participants or teams, an **agility** tournament 2 to 32 participants, a **mixed** one 2
+  to 16 participants, and each has from 1 to 20 rounds, as many as you like. A round of random teams needs a `team_size` that
+  splits all the participants into at least two teams;
 - a **playoff** is at most the number of entrants and has its own `playoff_rounds`: 2: one round, 4: two, 8: three.
 
 Teams all have the same number of members, at least 2; team names are unique and differ from every fighter's name.
@@ -255,7 +350,7 @@ Two fighters with the same name (two wolves, the same sheet twice, in one team o
 
 ### Which scenarios can be a round
 
-A match is one entrant against another, so a round's scenario must:
+In a knockout, a round robin and a mixed tournament's duels a match is one entrant against another, so a round's scenario must:
 
 - have its slots on **exactly two different sides**, with as many slots on each side as a team has members (one for
   participants). A scenario where the players fill slots on one side, like Dogs in the Alley, can't make a match; a
@@ -264,6 +359,16 @@ A match is one entrant against another, so a round's scenario must:
 - let **each side win**: an objective of its own, or a `protect` the other side can fail;
 - have every preset and wave fighter on one of the two sides, or fixed (a trap). A third side would stand in the way
   of "last side standing" for ever: Death Match's ghoul wave rules it out, its copy without waves is fine.
+
+For a **free for all** or **random teams**, the scenario needs at least as many slot sides as there are entrants (or
+teams), with at least a team's size of slots on each. It may have more: the sides in use are drawn at random and the
+others stay empty, so the four maps with twelve slots (Park Square, Iron Gym, Rec Court and Rooftop Free-for-All) take
+anyone from two to twelve. Its objectives are none, or "last side standing" for every side, and a preset or a wave can only
+bring in something fixed, such as a trap.
+
+For an **agility** round it needs a slot and a [`finish` objective](scenarios.md) for the side of its first slot (or for
+no side): Rooftop Run, Rooftop Chase and The Gauntlet. The runner takes the first slot and the others stay empty. Guards
+on another side are fine; someone who would be a runner too isn't. A course is never high risk.
 
 The checks say which rule a scenario breaks ("needs exactly two slots on two different sides", "needs 2 slots on each
 of two sides"); a tournament naming a scenario that breaks one doesn't load.
@@ -277,7 +382,9 @@ ctrl+n (New) for a new one, or open one to edit it. Copy and Delete work as for 
 
 The form edits the name, the seed and the round limit, then:
 
-- **format**: knockout or round robin; **full recovery**: ticked, every match starts everyone fresh;
+- **format**: knockout, round robin, free for all, agility or mixed. Changing it keeps the entrants and the rounds'
+  scenarios, and drops what the new format doesn't take (a playoff, the rounds' types; teams, after asking).
+  **Full recovery**: ticked, every match starts everyone fresh;
 - **entrants**: participants or teams. Switching with entrants in the list asks first, then drops them;
 - **Participants**: `+ participant` adds a fighter (from `data/settings/modern-city/fighters/`) or a creature (a fighter already in is
   dimmed: each enters once; a creature any number of times); `remove`, `↑` and `↓`
@@ -292,8 +399,13 @@ The form edits the name, the seed and the round limit, then:
   makes the round a [high-risk round](#high-risk-rounds) with that many extra turns per fighter (saved as
   `{"scenario": ..., "high_risk": N}`; 0, the plain scenario again; a round written `true` shows 1). A value that
   isn't a whole number from 0 to 10 is marked and not saved; picking another scenario keeps the number;
+- a points format takes any number of rounds: **+ round** adds one (up to 20), `x` removes one. In a mixed tournament each row also has the
+  round's **type**, and random teams their **team size**. The scenarios offered are those that fit the type; changing the type
+  keeps the scenario, and the checks say when it no longer fits;
 - **playoff** (a round robin's): none, 2, 4 or 8, then one row per playoff round, picked the same way, with the same
   field.
+
+![The editor's tournament form on the All-Rounder, a mixed tournament](images/editor-tournament-mixed.png)
 
 The checks run on ctrl+s, and an error (six participants in a knockout, a round missing, teams of different sizes, a
 scenario that can't be a round) blocks the save, as for the other records.
