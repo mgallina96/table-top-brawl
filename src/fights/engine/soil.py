@@ -17,12 +17,21 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
 SOIL = "soil"  # the status key
+STEP = 0.05  # the shares the browser gets are rounded to this, so a point of HP seldom repaints
 
 
 def soil_of(status: Mapping) -> dict[str, int]:
     """The looks of `status`'s soil above 0 (a copy; {} when clean)."""
     raw = status.get(SOIL) or {}
     return {k: v for k, v in raw.items() if isinstance(v, int) and v > 0}
+
+
+def shares(looks: Mapping[str, float], top: object) -> dict[str, float]:
+    """`looks` (HP by look) over the max HP `top`, rounded to STEP, those above 0 by name ({}: there is no max HP)."""
+    if not isinstance(top, int | float) or top <= 0:
+        return {}
+    out = {k: round(round(v / top / STEP) * STEP, 2) for k, v in sorted(looks.items())}
+    return {k: v for k, v in out.items() if v > 0}
 
 
 def soil(status: dict, parts: Iterable[tuple[str, int]]) -> None:

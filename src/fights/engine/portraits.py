@@ -7,8 +7,9 @@ by `fights.present.map.layers.ground_layers()`. The file is made by `fights-port
 `parts` (map-3d-ragdoll: the body in ten PIECES at SCALE times the detail, with the JOINTS between them, and maybe the
 `garments` over its legs, a skirt or a coat's panels, for the 3D view's falls, and its `back`, the same seen from
 behind, for the bodies dragged about: map-3d-drag, and its `layers`, the same pictures with one garment less each, for
-the clothes its rips tear, with the `shoes` and the `pose` they need: torn-clothes) and `source` (the hints it was made
-with, which only the importer reads).
+the clothes its rips tear, with the `shoes` and the `pose` they need: torn-clothes), `face` (fighter-faces: a close-up
+for the fighters' bar, never sent with the map) and `source` (the hints it was made with, which only the importer
+reads).
 
 Display only, and read with the standard library alone: the importer's packages never load in a game.
 """
@@ -34,7 +35,7 @@ MAX_COLOURS = len(DIGITS)  # one digit a pixel
 EMPTY = "."  # a pixel of nothing
 COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
 KEYS = ("width", "height", "palette", "rows")  # what a file must have; OPTIONAL may follow
-OPTIONAL = ("raised", "parts", "source")
+OPTIONAL = ("raised", "parts", "face", "source")
 SCALE = 2  # the parts' pixels to one of the portrait's
 MAX_PART = (
     384  # how far a piece or a joint can be from the corner, in the parts' pixels: a T-pose may be wider than tall
@@ -50,6 +51,11 @@ PICTURE = ("x", "y", "rows")  # a picture among the parts: its place and its row
 LAYERS = range(2, 7)  # how many layers a body may have, the outermost first
 COVERED = "1"  # a pixel its layer's garment covers, in `covers`
 POSE_JOINTS = (*JOINTS, *(f"{side}_{j}" for side in SIDES for j in ("wrist", "ankle")))  # the portrait's own
+FACE_SIDE = 56  # a face's width and height
+FACE_COLOURS = 24  # its palette's colours, at most
+FACE_PARTS = "snhelgc"  # what its pixels are: the face's skin, the neck, hair, an eye, a lip, glasses, cloth
+FACE_POINTS = ("left_eye", "right_eye", "nose", "mouth", "chin")  # where its wounds are placed by; the picture's sides
+FACE_KEYS = ("palette", "rows", "parts", "closed", "points")
 _CACHE: dict[tuple[str, int], Portrait] = {}  # (file, mtime) -> the portrait
 
 
@@ -62,7 +68,8 @@ class Portrait:
     """A portrait: its size in pixels, its colours, its rows from the top, its parts and the hints it was made with.
 
     `parts` as in the file (None: none): `scale`, `joints`, `stand`, `pieces`, `garments`, `back`, `layers`, `shoes` and
-    `pose`. `raised`: its rows above the head.
+    `pose`. `raised`: its rows above the head. `face` as in the file (None: none): `palette`, `rows`, `parts`, `closed`
+    and `points`.
     """
 
     width: int
@@ -72,11 +79,16 @@ class Portrait:
     parts: dict | None = None
     source: dict = field(default_factory=dict, compare=False)
     raised: int = 0
+    face: dict | None = None
 
     def wire(self) -> dict:
-        """What a client draws it from (the file without its `source`)."""
+        """What a client draws it from on the map (the file without its `source` and its `face`)."""
         out = {"width": self.width, "height": self.height, "palette": list(self.palette), "rows": list(self.rows)}
         return out | {k: v for k, v in (("raised", self.raised), ("parts", self.parts)) if v}
+
+    def face_wire(self) -> dict | None:
+        """What a client draws the face on the fighters' bar from (fighter-faces); None: it has none."""
+        return self.face
 
 
 def digits_of(colours: int) -> dict[str, int]:
@@ -136,7 +148,9 @@ def parse(data: object, where: str = "portrait") -> Portrait:
         raise PortraitError(msg)
     d: dict = data  # type: ignore[assignment]  checked above
     size, source = (d["width"], d["height"]), d.get("source", {})
-    return Portrait(*size, tuple(d["palette"]), tuple(d["rows"]), d.get("parts"), source, d.get("raised", 0))
+    return Portrait(
+        *size, tuple(d["palette"]), tuple(d["rows"]), d.get("parts"), source, d.get("raised", 0), d.get("face")
+    )
 
 
 def _problem(data: object) -> str | None:
@@ -155,6 +169,7 @@ def _problem(data: object) -> str | None:
         or _rows_problem(data["rows"], data["width"], data["height"], len(data["palette"]))
         or ("parts" in data and _parts_problem(data["parts"], len(data["palette"])))
         or ("layers" in data.get("parts", {}) and _layers_problem(data))
+        or ("face" in data and _face_problem(data["face"]))
         or None
     )
 
@@ -190,6 +205,39 @@ def _rows_problem(rows: object, width: int, height: int, colours: int) -> str | 
         if bad := sorted(set(row) - known):
             return f"row {n} holds {bad[0]!r}, which is neither {EMPTY!r} nor one of the palette's {colours} colours"
     return None
+
+
+def _face_problem(face: object) -> str | None:  # noqa: PLR0911  one return a problem
+    """What is wrong with a portrait's face (None: nothing)."""
+    if not isinstance(face, dict) or set(face) != set(FACE_KEYS):
+        return f"face must have {', '.join(FACE_KEYS)}, and nothing else"
+    palette, points = face["palette"], face["points"]
+    if problem := _palette_problem(palette):
+        return f"face: {problem}"
+    if len(palette) > FACE_COLOURS:
+        return f"face: palette must be a list of 1 to {FACE_COLOURS} colours"
+    for key in ("rows", "closed"):
+        if problem := _rows_problem(face[key], FACE_SIDE, FACE_SIDE, len(palette)):
+            return f"face: {key}: {problem}"
+    parts = face["parts"]
+    if not isinstance(parts, list) or [isinstance(r, str) and len(r) for r in parts] != [FACE_SIDE] * FACE_SIDE:
+        return f"face: parts must be {FACE_SIDE} strings of {FACE_SIDE} characters"
+    for n, (row, part, closed) in enumerate(zip(face["rows"], parts, face["closed"], strict=True), 1):
+        if bad := sorted(set(part) - {EMPTY, *FACE_PARTS}):
+            return f"face: parts: row {n} holds {bad[0]!r}, which is neither {EMPTY!r} nor one of {FACE_PARTS}"
+        if [c == EMPTY for c in part] != [c == EMPTY for c in row]:
+            return f"face: parts: row {n} must be {EMPTY!r} exactly where the face's is"
+        if any(c != EMPTY and r == EMPTY for c, r in zip(closed, row, strict=True)):
+            return f"face: closed: row {n} has a pixel off the face"
+    if problem := _names_problem("point", points, FACE_POINTS):
+        return problem.replace("parts:", "face:", 1)
+    off = [n for n, at in points.items() if not isinstance(at, list) or [_on_face(v) for v in at] != [True, True]]
+    return f"face: the point {off[0]} must be [x, y], from 0 to {FACE_SIDE}" if off else None
+
+
+def _on_face(v: object) -> bool:
+    """Whether `v` is a point's place across or down the face."""
+    return _number(v) and 0 <= v <= FACE_SIDE
 
 
 def _parts_problem(parts: object, colours: int) -> str | None:  # noqa: PLR0911  one return a problem

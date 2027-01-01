@@ -815,6 +815,30 @@ def portrait_parts() -> dict:
     ) | {"description": "The body in parts, for a death in the 3D view (fights-portrait --t-pose makes them)."}
 
 
+def portrait_face() -> dict:
+    """The schema of a portrait's `face` (fighter-faces)."""
+
+    def square(chars: str, says: str) -> dict:
+        size = {"minItems": PT.FACE_SIDE, "maxItems": PT.FACE_SIDE, "description": says}
+        return listing(pattern(f"[{chars}]{{{PT.FACE_SIDE}}}"), some=True) | size
+
+    point = {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}
+    return record(
+        list(PT.FACE_KEYS),
+        palette=listing(pattern(PT.COLOUR.pattern), some=True)
+        | {"maxItems": PT.FACE_COLOURS, "description": "Its colours, #rrggbb each, the darkest first."},
+        rows=square(".0-9a-z", "The face from the front, as the portrait's rows: 56 of 56."),
+        parts=square(
+            f".{PT.FACE_PARTS}",
+            "What each pixel is, for the wounds: s skin, n neck, h hair, e eye, l lips, g glasses, c cloth; "
+            ". where the rows have nothing.",
+        ),
+        closed=square(".0-9a-z", "What the closed eyes change, over the rows; . leaves the pixel as it is."),
+        points=record(list(PT.FACE_POINTS), **dict.fromkeys(PT.FACE_POINTS, point))
+        | {"description": "Where the features are, [x, y] in its pixels."},
+    ) | {"description": "The face on the fighters' bar, which shows their wounds (fights-portrait --face makes it)."}
+
+
 def portrait_file() -> dict:
     """The schema of a portrait (portraits.py checks it by hand: no model)."""
     side = whole(1, PT.MAX_SIDE)
@@ -832,6 +856,7 @@ def portrait_file() -> dict:
             "nothing (a palette of 32 colours or fewer: a capital reads as its small letter)."
         },
         parts=portrait_parts(),
+        face=portrait_face(),
         source={"type": "object", "description": "The hints fights-portrait made it with; the game ignores it."},
     )
     return document("Portrait", root, {})
