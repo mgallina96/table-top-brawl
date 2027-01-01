@@ -150,7 +150,7 @@ def tournament_run(folder: Path) -> dict:
         if state.winner:
             progress = f"won by {state.winner}"
         elif nxt is not None:
-            progress = f"next: {' vs '.join(state.match(*nxt)['slots'])} ({state.stage_label(nxt[0])})"
+            progress = f"next: {state.match_words(*nxt)} ({state.stage_label(nxt[0])})"
         else:
             progress = "not drawn yet"
         return _run(folder, TOURNAMENT, state.record["name"], progress=progress, fighters=state.entrant_names())
@@ -301,10 +301,16 @@ def _entrant_lines(rec: dict) -> Text:
     return out
 
 
+def format_words(rec: dict) -> str:
+    """A loaded tournament's format in words ("round robin", "mixed"; a free for all of teams: "teams free for all")."""
+    words = S.FORMAT_WORDS[rec["format"]]
+    return f"teams {words}" if rec["format"] == S.FREE_FOR_ALL and rec["team_size"] > 1 else words
+
+
 def tournament_summary(rec: dict) -> Text:
     """The summary of a loaded tournament: format, entrants, who the AI plays, rounds, recovery and playoff."""
     out = Text(rec["name"], style="bold")
-    fmt = "round robin" if rec["format"] == S.ROUND_ROBIN else "knockout"
+    fmt = format_words(rec)
     if rec["playoff"]:
         fmt += f", then a playoff of the top {rec['playoff']}"
     out.append("\n\nFormat: ", "bold")
@@ -321,7 +327,10 @@ def tournament_summary(rec: dict) -> Text:
         if rounds:
             out.append(f"\n{title}:", "bold")
             for i, (path, high) in enumerate(zip(rounds, risky, strict=True), 1):
-                out.append(f"\n  {i}. {_file_name(path)}" + S.high_risk_note(int(high)))
+                kind = ""
+                if rec["format"] == S.MIXED:
+                    kind = S.type_note(rec["round_types"][i - 1], rec["round_team_sizes"][i - 1]) + ": "
+                out.append(f"\n  {i}. {kind}{_file_name(path)}" + S.high_risk_note(int(high)))
     out.append("\nRecovery: ", "bold")
     out.append("full between rounds" if rec["full_recovery"] else "wounds carry over, one heals between rounds")
     return out
@@ -333,8 +342,9 @@ def tournament_label(entry: dict, folder: str | Path | None) -> Text:
     if rec is None:
         return Text(f"{F.map_file(entry['path'], folder)}\nunusable: {entry['error']}", style="dim")
     out = Text(rec["name"], style="bold")
-    fmt = "round robin" if rec["format"] == S.ROUND_ROBIN else "knockout"
-    out.append(f"\n{fmt} · {len(rec['entrants'])} entrants · {len(rec['rounds'])} rounds", style="dim")
+    n = len(rec["rounds"])
+    plural = "" if n == 1 and rec["format"] in S.POINTS_FORMATS else "s"
+    out.append(f"\n{format_words(rec)} · {len(rec['entrants'])} entrants · {n} round{plural}", style="dim")
     return out
 
 
