@@ -342,6 +342,8 @@ class Serializer:
                 out |= {"title": title, "sub": sub}
             case K.FighterBar():
                 out["cards"] = cards_json(c.cards)
+                if c.faces:  # fighter-faces: a patch has them only when one comes or goes
+                    out["faces"] = c.faces
             case K.Footer():
                 rows = footer_bindings(p, self.program.BINDINGS, self.view)
                 out["keys"] = [[KY.key_display(b), b.description, b.keys[0]] for b in rows]

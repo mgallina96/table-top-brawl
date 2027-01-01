@@ -125,6 +125,7 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("src/fights/__init__.py", NOTHING),
     ("src/fights/portraiter.py", NOTHING),  # fights-portrait and its picture work: tests/test_portraits.py, core
     ("src/fights/portraitmaker.py", NOTHING),
+    ("src/fights/portraitface.py", NOTHING),
     ("src/fights/portraitparts.py", NOTHING),
     ("src/fights/portraitlayers.py", NOTHING),
     ("src/fights/*cli.py", NOTHING),  # fights-resolve, fights-world, ...: the command lines without a screen

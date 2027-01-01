@@ -75,6 +75,7 @@ and the highlighted key is pressed for you. Esc closes it, and changes nothing. 
 
 One narrow card per fighter, in initiative order:
 
+- their face, when their [portrait](settings.md#portraits) has one (the other cards are narrower);
 - the map label (the first two letters of the name, `G1`, `G2` when names clash) in the side's colour, and `AI` when the
   AI plays them;
 - two bars: HP on top, turning from green to red as they get hurt, and stamina in blue under it;
@@ -83,6 +84,11 @@ One narrow card per fighter, in initiative order:
 
 The card of the fighter whose turn it is, and the current target's, each have their own background colour and a line on
 top. The down are dimmed, and the dead are struck through.
+
+A face shows what its fighter has been through: bruises, a black eye and a bloody nose from fists and clubs, cuts from blades,
+holes from bullets and points, burns that eat the hair, acid, the veins and the pallor of poison, in their own
+blood. The marks grow with the HP each kind of damage took, the oldest heal first, and no two fighters have them in quite the
+same places. The dead are grey, with their eyes closed. With [gore](settings.md#gore) off the faces stay clean.
 
 Hover a card for everything about that fighter: the full name, HP and stamina in numbers, the creature type (when not a
 person), the side, the level they stand on (on a map with [levels](maps.md#levels): "the mezzanine"), "fixed" for a

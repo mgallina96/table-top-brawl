@@ -51,12 +51,13 @@ class StaticPart(Part):
 
 
 class CardsPart(Part):
-    """The fighters' bar: its `cards`."""
+    """The fighters' bar: its `cards` and the `faces` they name."""
 
     def __init__(self, owner: Presenter, pid: str) -> None:
         """The bar `pid`, with nobody in it."""
         super().__init__(owner, pid)
         self.cards: tuple[K.FighterCard, ...] = ()
+        self.faces: dict[str, dict] = {}
 
 
 class ButtonPart(Part):

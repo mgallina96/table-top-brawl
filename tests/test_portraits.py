@@ -1,9 +1,10 @@
 """Fighters' portraits (fighter-portraits): the file, the sheet's field, the map node's, and the importer.
 
-The fixture data root has six, tests/fixtures/data/portraits/: `duo` (2 x 2, with a `source`), `halves` (32 x 96,
+The fixture data root has seven, tests/fixtures/data/portraits/: `duo` (2 x 2, with a `source`), `halves` (32 x 96,
 red and white), `jointed` (boxes for a head, a torso and limbs, with `parts`: map-3d-ragdoll) and `skirted` (the same
 in a blue skirt: fighter-garments) `backed` (skirted, with a back of other colours and hair over it: real-backs) and `layered` (a dress over
-tights over a swimsuit, in shoes: torn-clothes). The importer runs on figures drawn here (figure()): no render is in the repository. Its data root is a
+tights over a swimsuit, in shoes: torn-clothes) and `faced` (duo, with a drawn face:
+fighter-faces). The importer runs on figures drawn here (figure()): no render is in the repository. Its data root is a
 copy of the settings fixture (test_settings.py's tree: Zoya's sheet is base's, child extends base).
 """
 
@@ -67,7 +68,7 @@ def test_a_valid_portrait():
     p = PT.load("duo")
     assert (p.width, p.height, p.palette, p.rows) == (2, 2, ("#101010", "#e0b0a0"), (".0", "1."))
     assert p.source and p.wire() == DUO
-    assert PT.names() == ["backed", "duo", "halves", "jointed", "layered", "skirted"]
+    assert PT.names() == ["backed", "duo", "faced", "halves", "jointed", "layered", "skirted"]
 
 
 def test_a_colour_outside_the_palette(portraits_in):
@@ -1828,3 +1829,270 @@ def test_bad_hints_for_the_layers(layers_in, tree, change, named):
     change(hints)
     code, said = layers_in(hints=hints)
     assert code != 0 and named in said and not portrait_file(tree).exists()
+
+
+# =========================================================================== faces (fighter-faces)
+
+
+def squares(value: str) -> list[str]:
+    """A face's grid of one character."""
+    return [value * PT.FACE_SIDE] * PT.FACE_SIDE
+
+
+FLAT = {
+    "palette": ["#d8a88c"],
+    "rows": squares("0"),
+    "parts": squares("s"),
+    "closed": squares("."),
+    "points": {"left_eye": [20, 26.5], "right_eye": [36, 26.5], "nose": [28, 35], "mouth": [28, 42], "chin": [28, 50]},
+}
+
+
+def test_a_face(portraits_in):
+    """Scenario "A face": valid, written a row a line and read back, and not in what the map sends."""
+    portraits_in("good", face=FLAT)
+    p = PT.load("good")
+    assert p.face == FLAT and "face" not in p.wire() and p.face_wire() == FLAT
+    Path(portraits_in("again")).write_text(portraiter.file_text(p), encoding="utf-8")
+    assert PT.load("again").face == FLAT
+
+
+@pytest.mark.parametrize(
+    ("changes", "named"),
+    [
+        ({"rows": squares("0")[1:]}, "rows"),
+        ({"parts": squares("x")}, "x"),
+        ({"rows": squares("1")}, "1"),
+        ({"palette": ["#000000"] * 25}, "24"),
+        ({"points": {"nose": [1, 2]}}, "left_eye"),
+        ({"points": FLAT["points"] | {"chin": [28, 90]}}, "chin"),
+        ({"closed": None}, "closed"),
+        ({"smile": 1}, "nothing else"),
+    ],
+    ids=["rows", "a part", "a colour", "colours", "points missing", "a point outside", "no closed", "a key"],
+)
+def test_a_bad_face(portraits_in, changes, named):
+    """Scenario "A bad face": refused naming the face and what is wrong, and the fighter is drawn without a portrait."""
+    portraits_in("bad", face=FLAT | changes)
+    assert "face" in PT.error("bad") and named in PT.error("bad")
+    with pytest.raises(PT.PortraitError):
+        PT.load("bad")
+
+
+CLOSE = 900  # the drawn close-up's side; its eyes are 136 px apart, so a pixel of the face is about 8 of it
+HEAD_SKIN, NECK_SKIN, LIPS, HAIRS, COLLAR = (222, 172, 148), (176, 128, 108), (184, 44, 52), (34, 26, 24), (70, 90, 150)
+CLOSE_POINTS = {"left_eye": (382, 440), "right_eye": (518, 440), "nose": (450, 512), "mouth": (450, 570), "chin": (450, 640)}
+HEAD = (270, 225, 630, CLOSE)  # the figure's box, which the hints' fractions are of
+JAW, SHOULDERS = 640, 646
+CHEEK = (365, 405, 470, 550)  # of the gradient: x from and to, y from and to
+
+
+def close_up(path: Path, *, slant: float = 0, shade: int = 0, shift: int = 0) -> Path:
+    """A head facing the camera on a grey backdrop: dark hair with a fringe over the brow, dark open eyes (their outer
+    corners `slant` px higher), red lips, a darker neck and a blue collar; `shade` darkens the left cheek by a smooth
+    gradient, `shift` moves red one way and blue the other, as a lens does."""
+    im = Image.new("RGB", (CLOSE, CLOSE), GREY)
+    d = ImageDraw.Draw(im)
+    d.ellipse((HEAD[0], HEAD[1], HEAD[2], JAW), fill=HAIRS)
+    d.rectangle((390, 560, 510, CLOSE), fill=NECK_SKIN)
+    for x in (300, 510):
+        d.rectangle((x, SHOULDERS, x + 90, CLOSE), fill=COLLAR)
+    d.ellipse((325, 290, 575, JAW), fill=HEAD_SKIN)
+    d.pieslice((300, 250, 600, 500), 180, 360, fill=HAIRS)
+    if shade:
+        px = im.load()
+        for y in range(450, 620):
+            for x in range(325, 450):
+                if px[x, y] == HEAD_SKIN:
+                    px[x, y] = tuple(v - int(shade * (450 - x) / 125) for v in HEAD_SKIN)
+    for name, out in (("left_eye", -1), ("right_eye", 1)):
+        x, y = CLOSE_POINTS[name]
+        rise = [(x - out * 36, y + slant / 2), (x - out * 10, y - 15), (x + out * 12, y - 16), (x + out * 36, y - slant / 2), (x, y + 13)]
+        d.polygon(rise, fill=(30, 22, 24))
+        d.ellipse((x - 4, y - 7, x + 4, y + 1), fill=(240, 240, 240))
+    d.polygon([(438, 515), (462, 515), (450, 522)], fill=(150, 100, 84))
+    d.ellipse((410, 556, 490, 584), fill=LIPS)
+    if shift:
+        red, green, blue = (np.asarray(c) for c in im.split())
+        im = Image.fromarray(np.stack([np.roll(red, shift, 1), green, np.roll(blue, -shift, 1)], -1))
+    im.save(path)
+    return path
+
+
+def close_up_hints(path: Path) -> str:
+    """The drawn close-up's hints: its points, and the outline of its face along the fringe."""
+    outline = [(325, 440), (332, 378), (568, 378), (575, 440), (572, 500), (545, 580), (500, 628), (450, 642), (400, 628), (355, 580), (328, 500)]
+    left, top, right, bottom = HEAD
+
+    def part(at: tuple[int, int]) -> list[float]:
+        return [(at[0] - left) / (right - left), (at[1] - top) / (bottom - top)]
+
+    points = {k: part(at) for k, at in CLOSE_POINTS.items()}
+    return str(write(path, {"close_up": {"points": points, "outline": [part(at) for at in outline]}}))
+
+
+@pytest.fixture
+def faced(tree, tmp_path, capsys):
+    """Give Zoya, who has a portrait, the face of a drawn close-up: (exit code, what it said)."""
+    write(portrait_file(tree), DUO | {"source": HINTS})
+
+    def run(*args: str, hints: bool = True, **drawn: float) -> tuple[int, str]:
+        picture = close_up(tmp_path / "face.png", **drawn)
+        given = ["--hints", close_up_hints(tmp_path / "close_up.json")] if hints else []
+        code = portraiter.main(["Zoya Mitchell", "--face", str(picture), *given, "--setting", "child", *args])
+        said = capsys.readouterr()
+        return code, said.out + said.err
+
+    return run
+
+
+class Face:
+    """A face made from the drawn close-up, read by the drawing's own pixels."""
+
+    def __init__(self, tree: Path) -> None:
+        self.face = PT.read(portrait_file(tree)).face
+        (ax, ay), (bx, _) = self.face["points"]["left_eye"], self.face["points"]["right_eye"]
+        self.k = (bx - ax) / (CLOSE_POINTS["right_eye"][0] - CLOSE_POINTS["left_eye"][0])
+        self.origin = ax - CLOSE_POINTS["left_eye"][0] * self.k, ay - CLOSE_POINTS["left_eye"][1] * self.k
+
+    def at(self, x: float, y: float) -> tuple[int, int]:
+        """The face's pixel (column, row) at a place of the drawing."""
+        return int(self.origin[0] + x * self.k), int(self.origin[1] + y * self.k)
+
+    def part(self, x: float, y: float) -> str:
+        """What the face says is there."""
+        col, row = self.at(x, y)
+        return self.face["parts"][row][col]
+
+    def colours(self, key: str = "rows") -> np.ndarray:
+        """Each pixel's colour (a pixel with none: -1)."""
+        rgb = [[int(c[i : i + 2], 16) for i in (1, 3, 5)] for c in self.face["palette"]] + [[-1] * 3]
+        return np.array([[rgb[int(c, 36)] if c != PT.EMPTY else rgb[-1] for c in row] for row in self.face[key]])
+
+    def lash(self, name: str) -> list[int]:
+        """The row of the lash's line in each column over that eye, from its left to its right: the darkest of `closed`,
+        where there is one far darker than skin."""
+        light = self.colours("closed").sum(-1)
+        light[(light < 0) | (light > sum(HEAD_SKIN) / 1.7)] = sum(HEAD_SKIN)
+        col = self.at(*CLOSE_POINTS[name])[0]
+        return [int(light[:, x].argmin()) for x in range(col - 7, col + 8) if light[:, x].min() < sum(HEAD_SKIN)]
+
+
+def test_a_face_added(faced, tree):
+    """Scenario "A face added"."""
+    before = PT.read(portrait_file(tree))
+    assert faced()[0] == 0
+    p = PT.read(portrait_file(tree))
+    assert [len(r) for r in p.face["rows"]] == [PT.FACE_SIDE] * PT.FACE_SIDE
+    assert len(p.face["palette"]) <= PT.FACE_COLOURS and set(p.face["points"]) == set(PT.FACE_POINTS)
+    assert (p.rows, p.palette, p.parts) == (before.rows, before.palette, before.parts)
+    assert p.source == HINTS | {"close_up": p.source["close_up"]}
+
+
+def test_the_parts_of_a_face(faced, tree):
+    """Scenario "The parts"."""
+    faced()
+    f = Face(tree)
+    drawn = {"s": [(450, 480), (360, 530), (540, 530)], "h": [(450, 300), (450, 355), (285, 430)], "l": [(450, 570), (425, 570)]}
+    drawn |= {"n": [(405, 654), (495, 654)], "c": [(330, 656), (570, 656)], "e": [CLOSE_POINTS["left_eye"], CLOSE_POINTS["right_eye"]]}
+    drawn |= {PT.EMPTY: [(250, 300), (640, 600)]}
+    for part, places in drawn.items():
+        assert [f.part(*at) for at in places] == [part] * len(places), part
+
+
+def test_closed_eyes(faced, tree):
+    """Scenario "Closed eyes": only round the eyes, never on hair; at least three tones over each, and the lash's line
+    lower in the middle than at its ends."""
+    faced()
+    f = Face(tree)
+    shut = np.array([list(r) for r in f.face["closed"]]) != PT.EMPTY
+    rows, cols = np.nonzero(shut)
+    assert not (np.array([list(r) for r in f.face["parts"]])[shut] == "h").any()
+    for name in ("left_eye", "right_eye"):
+        x, y = f.at(*CLOSE_POINTS[name])
+        near = (np.abs(cols - x) <= 8) & (np.abs(rows - y) <= 7)  # noqa: PLR2004  an eye's socket
+        assert len({f.face["closed"][r][c] for r, c in zip(rows[near], cols[near], strict=True)}) >= 3  # noqa: PLR2004
+        line = f.lash(name)
+        assert line[len(line) // 2] > max(line[0], line[-1])
+        cols, rows = cols[~near], rows[~near]
+    assert not len(rows)  # nothing away from both eyes
+
+
+def test_a_slanted_eye(faced, tree):
+    """Scenario "A slanted eye": the outer corners higher, in the lash lines too."""
+    faced(slant=22)
+    f = Face(tree)
+    left, right = f.lash("left_eye"), f.lash("right_eye")
+    assert left[0] < left[-1] and right[-1] < right[0]
+
+
+def test_flat_tones(faced, tree):
+    """Scenario "Flat tones": a smooth gradient over the cheek is a few areas, and no pixel in it is alone."""
+    faced(shade=70)
+    f = Face(tree)
+    (x0, y0), (x1, y1) = f.at(CHEEK[0], CHEEK[2]), f.at(CHEEK[1], CHEEK[3])
+    grid = [row[x0 - 1 : x1 + 2] for row in f.face["rows"][y0 - 1 : y1 + 2]]
+    assert 2 <= len({c for row in grid for c in row}) <= 8  # noqa: PLR2004  a few
+    for y in range(1, len(grid) - 1):
+        for x in range(1, len(grid[0]) - 1):
+            around = [grid[b][a] for b in (y - 1, y, y + 1) for a in (x - 1, x, x + 1) if (a, b) != (x, y)]
+            assert grid[y][x] in around
+
+
+def test_the_fringe_of_a_face_undone(faced, tree):
+    """Scenario "The fringe undone": with red and blue shifted, no blue and no orange where the hair meets the rest."""
+    faced(shift=2)
+    f = Face(tree)
+    rgb, parts = f.colours(), np.array([list(r) for r in f.face["parts"]])
+    red, _, blue = np.moveaxis(rgb[np.isin(parts, ("h", "s", "n"))], -1, 0)
+    assert (blue <= red + 8).all()  # noqa: PLR2004  none bluer than it is red
+    hair = rgb[parts == "h"]
+    assert (hair.max(-1) - hair.min(-1)).max() < 60  # noqa: PLR2004  no saturated orange
+
+
+def test_the_body_imported_again(faced, importer, tree, tmp_path):
+    """Scenario "The body imported again": the body is the new picture's, the face is left as it was."""
+    faced()
+    before = PT.read(portrait_file(tree))
+    assert importer(figure(tmp_path / "zoya.png"))[0] == 0
+    after = PT.read(portrait_file(tree))
+    assert after.rows != before.rows and after.face == before.face
+    assert after.source["close_up"] == before.source["close_up"]
+
+
+def test_no_close_up(faced, tree):
+    """Scenario "No points"."""
+    before = portrait_file(tree).read_bytes()
+    code, said = faced(hints=False)
+    assert code and "close_up" in said
+    assert portrait_file(tree).read_bytes() == before
+
+
+def test_no_portrait_for_the_face(faced, tree):
+    """A fighter with no portrait can't be given a face alone."""
+    portrait_file(tree).unlink()
+    code, said = faced()
+    assert code and "PICTURE" in said and not portrait_file(tree).exists()
+
+
+def test_only_a_preview_of_the_face(faced, tree, tmp_path):
+    """Scenario "Only a preview of the face"."""
+    before = portrait_file(tree).read_bytes(), sheet_file(tree).read_bytes()
+    assert faced("--preview", str(tmp_path / "out.png"))[0] == 0
+    with Image.open(tmp_path / "out.png") as im:
+        assert im.format == "PNG"
+    assert (portrait_file(tree).read_bytes(), sheet_file(tree).read_bytes()) == before
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [{"points": None}, {"glasses": "yes"}, {"extra": 1}, {"outline": [[0.1, 0.1]]}],
+    ids=["no points", "glasses", "a key", "an outline of one point"],
+)
+def test_bad_close_up_hints(faced, tree, tmp_path, changes):
+    """A `close_up` out of shape is refused, naming it."""
+    hints = read(Path(close_up_hints(tmp_path / "h.json")))
+    hints["close_up"] |= changes
+    path = write(tmp_path / "bad.json", hints)
+    code, said = faced("--hints", str(path), hints=False)
+    assert code and "close_up" in said

@@ -1495,6 +1495,114 @@
       "additionalProperties": false,
       "description": "The body in parts, for a death in the 3D view (fights-portrait --t-pose makes them)."
     },
+    "face": {
+      "type": "object",
+      "properties": {
+        "palette": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(?:#[0-9a-fA-F]{6})$"
+          },
+          "minItems": 1,
+          "maxItems": 24,
+          "description": "Its colours, #rrggbb each, the darkest first."
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(?:[.0-9a-z]{56})$"
+          },
+          "minItems": 56,
+          "maxItems": 56,
+          "description": "The face from the front, as the portrait's rows: 56 of 56."
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(?:[.snhelgc]{56})$"
+          },
+          "minItems": 56,
+          "maxItems": 56,
+          "description": "What each pixel is, for the wounds: s skin, n neck, h hair, e eye, l lips, g glasses, c cloth; . where the rows have nothing."
+        },
+        "closed": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(?:[.0-9a-z]{56})$"
+          },
+          "minItems": 56,
+          "maxItems": 56,
+          "description": "What the closed eyes change, over the rows; . leaves the pixel as it is."
+        },
+        "points": {
+          "type": "object",
+          "properties": {
+            "left_eye": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "right_eye": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "nose": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "mouth": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "chin": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          },
+          "required": [
+            "left_eye",
+            "right_eye",
+            "nose",
+            "mouth",
+            "chin"
+          ],
+          "additionalProperties": false,
+          "description": "Where the features are, [x, y] in its pixels."
+        }
+      },
+      "required": [
+        "palette",
+        "rows",
+        "parts",
+        "closed",
+        "points"
+      ],
+      "additionalProperties": false,
+      "description": "The face on the fighters' bar, which shows their wounds (fights-portrait --face makes it)."
+    },
     "source": {
       "type": "object",
       "description": "The hints fights-portrait made it with; the game ignores it."

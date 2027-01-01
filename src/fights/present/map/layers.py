@@ -59,7 +59,6 @@ FIRE = "fire"  # a fiery area's effect kind (web-fire-areas)
 SHOT = "shot"  # a flight's effect kind (web-shot-lines)
 PUFF = "_puff"  # a spill's burn's effect kind: the spill's kind and this (spills: "acid_puff")
 GORE_FIELDS = ("cut", "over", "share", "gore", "left", "tone")  # a mark's gore fields, its ground entry's 11th element
-SOIL_STEP = 0.05  # a look's share of a fighter's soil is rounded to this (fighter-soil: the stained labels)
 OLD_SHARES = {FL.LIGHT: 0.1, FL.NORMAL: 0.3, FL.HEAVY: 0.6}  # a fall's `share` by its force, in a save without it
 RIGHT = FL.RIGHT  # the side a lying fighter's label falls to with nothing known (web-lying-labels): clockwise
 FIRE_TILES = frozenset({"fire", "fireplace", "brazier"})  # tiles whose light flickers like a fire's
@@ -896,18 +895,14 @@ def stain_look(c: Mapping) -> tuple[str, ...]:
 
 
 def soil_shares(c: dict | None) -> dict[str, float]:
-    """`c`'s soil on the wire (fighter-soil): {look: its amount over max HP, rounded to SOIL_STEP}, looks above 0.
+    """`c`'s soil on the wire (fighter-soil): {look: its amount over max HP, rounded (soil.shares())}, looks above 0.
 
     {} when clean, without a max HP, or for no fighter.
     """
     if c is None:
         return {}
     s = R.st(c)
-    top = s.get("max_hp")
-    if not isinstance(top, (int, float)) or top <= 0:
-        return {}
-    shares = {k: round(round(v / top / SOIL_STEP) * SOIL_STEP, 2) for k, v in sorted(SOIL.soil_of(s).items())}
-    return {k: v for k, v in shares.items() if v > 0}
+    return SOIL.shares(SOIL.soil_of(s), s.get("max_hp"))
 
 
 def cold_cells(

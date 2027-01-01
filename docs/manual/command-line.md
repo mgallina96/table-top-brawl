@@ -855,7 +855,7 @@ uv run fights-web --icons --map Arena --fighter "Aida Grassi" --icon ~/icons/aid
 
 ## Portraits from a picture
 
-`uv run fights-portrait NAME PICTURE` makes a fighter's portrait, the picture on their card in the
+`uv run fights-portrait NAME [PICTURE]` makes a fighter's portrait, the picture on their card in the
 [3D view](map.md#the-3d-view-and-the-tactical-view), from a picture of them. It writes `portraits/<name>.json` in the
 setting the fighter's sheet belongs to and names it in the sheet's `portrait`; run again, it replaces it.
 
@@ -892,6 +892,10 @@ and shade: no eyes or mouth are drawn.
   garment less. It adds what shows where the clothes are [torn](map.md#torn-clothes). It needs `--t-pose`, `--t-pose-back` and the hints
   [below](#layers-of-clothes). With `--preview` the image shows each layer, front and back. Import again without it and the portrait has no layers
   any more, and the command says so.
+- `--face PICTURE` a close-up, or any sharp picture of the fighter facing the camera on a plain backdrop, from which their face for the
+  [fighters' bar](fight-screen.md#the-fighters-bar) is made. It needs the hint `close_up` ([below](#the-face-on-the-fighters-bar)). It can be given
+  without `PICTURE` to a fighter who has a portrait, and then changes nothing else. Importing the body again keeps the face. With
+  `--preview` the image shows the face, its parts and the face with its eyes closed.
 - `--setting` as everywhere.
 
 A good T-pose shows the fighter from the front, whole, both arms held out level, the legs a little apart, in the same clothes,
@@ -968,11 +972,29 @@ The hints then need `layers`, one for each set and in their order, and `pose`:
  "pose": {"neck": [0.5, 0.15], "pelvis": [0.5, 0.45], "left_knee": [0.4, 0.7], "right_knee": [0.6, 0.7]}}
 ```
 
+### The face on the fighters' bar
+
+`--face` makes a face of 56 by 56 pixels and at most 24 colours, with its features, and works out what each pixel is (skin, neck,
+hair, an eye, lips, glasses, cloth), since wounds keep to the part they are on, and how it looks with the eyes closed. Best is a picture in which the
+head alone is some four hundred pixels tall or more, straight on, in even light. The hint `close_up` says where to look, in fractions of the figure's box as the others:
+
+- `points`: `left_eye`, `right_eye`, `nose` (its tip), `mouth` and `chin`, each `[x, y]`; left and right are the picture's;
+- `outline`: an outline round the face's skin, along the hair, the fringe and the jaw, neck left out;
+- `glasses`, `true`, if they wear dark frames.
+
+```json
+{"close_up": {"points": {"left_eye": [0.479, 0.075], "right_eye": [0.523, 0.075], "nose": [0.5, 0.095], "mouth": [0.5, 0.111], "chin": [0.5, 0.129]},
+              "outline": [[0.479, 0.037], [0.451, 0.066], [0.46, 0.101], [0.5, 0.131], [0.54, 0.099], [0.547, 0.068], [0.52, 0.054]]}}
+```
+
+Look at the parts in the preview first: where hair is taken for skin, or skin for hair, the outline is what to correct.
+
 It needs Pillow, NumPy and SciPy, which the game doesn't: without them it says to run `uv sync --extra portraits`.
 
 ```bash
 uv run fights-portrait "Hatsumi Masane" ~/renders/hatsumi.png --hints hatsumi.json --preview look.png
 uv run fights-portrait "Hatsumi Masane" ~/renders/hatsumi.png --hints hatsumi.json
+uv run fights-portrait "Hatsumi Masane" --face ~/renders/hatsumi.png --hints hatsumi_face.json --preview face.png
 uv run fights-portrait "Hatsumi Masane" ~/renders/hatsumi.png --t-pose ~/renders/hatsumi_t.png --hints hatsumi.json
 uv run fights-portrait "Hatsumi Masane" ~/renders/hatsumi.png --t-pose ~/renders/hatsumi_t.png \
     --t-pose-back ~/renders/hatsumi_back.png --hints hatsumi.json

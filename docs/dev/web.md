@@ -851,6 +851,19 @@ remembered in the data root's `settings.json`). Its shape, and why:
   are tints evened among like colours (by lightness alone a red jumper goes as brown as the coat). Without it the
   importer works as it did, or approved portraits would move. 128 rows is the most that stays a mosaic: 192 starts to
   show eyes and a mouth. Look at `--preview` after touching any number: no test can say it looks right.
+- **A face has features, where a portrait has none (fighter-faces).** At 56 pixels a side the eyes and the mouth are the render's
+  own, not painted ones, and the bar shows it pixel for pixel. What was rejected on the way, so don't go back to it: a plain reduction (averages read as a low-resolution photo:
+  hence few flat tones per kind of part, and the median tone of each 8 x 8 block); wounds laid over the whole figure alike (they ignored
+  the hair and the neck: hence `parts`, worked out once by the importer, since the client couldn't from 24 colours); one flat tone for a
+  closed lid (hence `closed`, modelled with a crease, a lit ball and a curved lash line); runs of blood that moved as damage grew. The renders' lens leaves blue and orange along the hair, so red and blue are moved
+  onto green before anything else: reduced, that fringe is a whole line of coloured pixels.
+  `portraitface.py`'s numbers were tuned on the twelve renders; `SEED`s are fixed and k-means keeps the best of several tries, because with one the tones
+  depended on the draw. After touching a number make the twelve again and look at their parts.
+  `faces.ts` draws each wound, and each run of it, from a generator of its own, seeded by the fighter, the look and the wound's name: one shared generator would
+  move every later wound when one grows. The invariant the tests hold at each step of 0.05: a pixel changed by a share is changed by every larger one. A new wound therefore grows from a
+  fixed centre and adds, and nothing in it may be drawn at a place that depends on the share. A card's wounds are worked out from the status
+  ([engine.md](engine.md)) and never saved; the picture is painted when faceKey() changes (the canvas's `data-face`, for tests). The
+  cheek that acid is on is the barer one, by the parts and not by the seed.
 - **A death goes limp in the client (map-3d-ragdoll).** The wire says how each body fell (`falls`: side, force, seed,
   push, `stood`, room), never a pose: `ragdoll.ts` works it out, with no clock and no `Math.random`, counting fixed steps, so a slow page, a
   reload and another tab end in the same pose. The solver's numbers were approved by eye against
