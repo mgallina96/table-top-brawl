@@ -180,6 +180,7 @@ class MatchFight(FightPresenter):
         super().__init__(setup, size)
         if match.placed and self.sc.fallen is None:
             self.sc.fallen = []  # the order of falling is kept from here on (objectives.py)
+        self.lone_run = match.kind == S.AGILITY  # nobody to fight, and its limit ends it: the AI plays it through
         self.auto_paused = paused
         if paused and self.auto:
             self.pending_log.append(PAUSED_NOTE)

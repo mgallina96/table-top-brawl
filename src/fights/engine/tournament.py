@@ -859,8 +859,8 @@ class TournamentState(RunState):
         """Every undecided match of stage `si` (but the one being played) where a side can field no one: a walkover.
 
         Won by the other entrant; when neither can field anyone, a coin picks the winner. With full recovery only an
-        entrant whose fighters were all killed in high-risk matches can't field anyone. Never in a points format's round:
-        it is drawn among those who can be fielded, each in one match of it.
+        entrant whose fighters were all killed in high-risk matches can't field anyone. Never in a points format's
+        round: it is drawn among those who can be fielded, each in one match of it.
         """
         if self.stages[si]["kind"] == ROUND:
             return

@@ -191,6 +191,7 @@ class FightLogic:
         self.auto_streak = (
             0  # auto turns played in a row with no user turn in between (pauses after AUTO_ROUNDS rounds)
         )
+        self.lone_run = False  # one runner alone against the clock (a tournament's run): auto-play has no stop
         self.thinking = False  # a worker thread is computing the AI's pick (the sheets must stay as they are)
         self.think_again = False  # a pick was asked for meanwhile: start it when the thread is done
         self.think_then = "schedule"  # what to do when the pick lands: "schedule" (play after the delay) or "play"

@@ -113,7 +113,7 @@ class Ahead:
         a.sc = copy.deepcopy(f.sc)
         a.objectives = copy.deepcopy(f.objectives)
         a.waves = copy.deepcopy(f.waves)
-        a.auto, a.auto_streak = set(f.auto), f.auto_streak
+        a.auto, a.auto_streak, a.lone_run = set(f.auto), f.auto_streak, f.lone_run
         a.env, a.lethal, a.attitudes = set(f.env), dict(f.lethal), dict(f.attitudes)
         a.goals = {i: list(z) for i, z in f.goals.items()}
         a.variety, a.grid = f.variety, f.grid
@@ -250,6 +250,8 @@ class Ahead:
         """The turn is the AI's and auto-play would go on (AutoPlay.start_auto()'s checks)."""
         if R.fid(self.actor) not in self.auto:
             return False
+        if self.lone_run:
+            return True
         return stop_reason(self.chars, self.auto, self.sides, self.auto_streak, len(self.order)) is None
 
     def play(self, ranked: list[dict]) -> bool:
