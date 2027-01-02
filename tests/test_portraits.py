@@ -2025,8 +2025,10 @@ TEETH, GORGE = (236, 232, 226), (44, 12, 16)
 DROP = 18  # how far the jaw comes down: two pixels of the face
 
 
-def expression(path: Path, *, shut: bool = False, gape: bool = False, drop: int = 0, collar: bool = False, light: int = 0) -> Path:
-    """close_up() with its eyes `shut` (a dark lash line on a lid in shade), or its mouth open (`gape`: teeth over the dark, between
+def expression(
+    path: Path, *, shut: bool = False, half: bool = False, gape: bool = False, drop: int = 0, collar: bool = False, light: int = 0
+) -> Path:
+    """close_up() with its eyes `shut` (a dark lash line on a lid in shade) or `half` so (a pale lid over them), or its mouth open (`gape`: teeth over the dark, between
     red lips), or its chin `drop` px lower; a red `collar` right under the chin; its right side `light` levels lighter."""
     with Image.open(close_up(path)) as im:
         im = im.copy()
@@ -2042,6 +2044,13 @@ def expression(path: Path, *, shut: bool = False, gape: bool = False, drop: int 
             x, y = CLOSE_POINTS[name]
             d.ellipse((x - 38, y - 18, x + 38, y + 15), fill=(186, 136, 114))
             d.line([(x - 36, y + 2), (x - 14, y + 9), (x + 14, y + 9), (x + 36, y + 2)], fill=(40, 24, 22), width=7)
+    if half:
+        for name in ("left_eye", "right_eye"):
+            x, y = CLOSE_POINTS[name]
+            d.ellipse((x - 38, y - 18, x + 38, y + 15), fill=(226, 190, 178))
+            d.chord((x - 30, y - 13, x + 30, y + 13), 0, 180, fill=(236, 234, 236))
+            d.chord((x - 13, y - 11, x + 13, y + 11), 0, 180, fill=(112, 70, 24))
+            d.line([(x - 32, y - 1), (x + 32, y - 1)], fill=(40, 24, 22), width=3)
     if gape:
         d.ellipse((408, 540, 492, 606), fill=LIPS)
         d.ellipse((418, 550, 482, 594), fill=GORGE)
@@ -2126,6 +2135,18 @@ def test_real_lids(looked, tree):
         x, y = f.at(*CLOSE_POINTS[name])
         lid = [tones[int(c, 36)] for c in scream["closed"][y - 3 : y + 4, x] if c != PT.EMPTY]
         assert min(lid) < max(lid) - 0.15  # noqa: PLR2004  a line, not a flat patch
+
+
+def test_half_shut_eyes(looked, tree):
+    """The iris shows between the lids, and a lid paler than the skin isn't the white of the eye."""
+    looked(limp={"shut": True}, spent={"half": True})
+    f = Face(tree)
+    look, tones = in_look(f, "spent"), [[int(c[i : i + 2], 16) for i in (1, 3, 5)] for c in f.face["palette"]]
+    for name in ("left_eye", "right_eye"):
+        x, y = CLOSE_POINTS[name]
+        iris, lid = (tones[int(look["rows"][f.at(x, v)[::-1]], 36)] for v in (y + 4, y - 8))
+        assert iris[0] > iris[2] + 40 and sum(iris) < 360, (name, iris)  # noqa: PLR2004  brown, not white
+        assert lid[0] > lid[2] + 12, (name, lid)  # noqa: PLR2004  skin: the white is grey
 
 
 def test_a_tone_to_match(looked, tree):

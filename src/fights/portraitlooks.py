@@ -6,8 +6,9 @@ the face moves, cut as it is. Each look becomes a patch on the neutral face, in 
 1. the jaw that drops over the neck or the collar is skin (_dropped());
 2. the mouth (_mouth()): its opening is what its teeth, its dark and its tongue span, for thresholds on the skin's tones
    alone take the lower lip with it; then the lips round it;
-3. the eyes (_eyes()): open, the white and the iris pushed apart, or at this size they are one grey; shut, the picture's
-   own lash line kept (_lashes()), or a lid is a flat patch;
+3. the eyes: the opening is what the white and the iris span (_openings()), and all round it is skin, or pale lids pass
+   for the white; open (_eyes()), the two are pushed apart, or at this size they are one grey; shut, the picture's own
+   lash line is kept (_lashes()), or a lid is a flat patch;
 4. the lids of `limp` over each look's eyes, for a black eye that swells shut;
 5. the tones (_tones()): one palette for them all, a share to each group of parts; what didn't move is the neutral's.
 
@@ -45,6 +46,7 @@ VOTE, VOTE_FINE = 0.0016, 0.0003  # how much a pixel's neighbours pull its tone 
 WEIGHT = np.append(PF.WEIGHT, 1.9)  # a part's weight when a pixel holds several: an open mouth may be a row tall
 MOVED = 0.012  # a colour this far from another is seen
 CRUMB = 4  # fewer changed pixels than this, by themselves, are the tones' doing, not the face's
+GAZE = 0.33  # the share of a pixel that the white and the iris take to show in it
 LOW = 0.17  # no tone is darker
 DARK_SKIN = (0.52, 0.59)  # the lightness of a dark skin, and of one that isn't: between them, in part
 
@@ -68,6 +70,8 @@ class Drawn(NamedTuple):
     lab: np.ndarray
     parts: np.ndarray
     teeth: np.ndarray
+    white: np.ndarray  # of the open eyes
+    iris: np.ndarray
 
 
 class Small(NamedTuple):
@@ -76,6 +80,7 @@ class Small(NamedTuple):
     lab: np.ndarray
     shut: np.ndarray
     parts: np.ndarray
+    gaze: np.ndarray  # where the white or the iris shows: the rest of an eye is skin
 
 
 def make(rgb: np.ndarray, pictures: Mapping[str, np.ndarray], close_up: Mapping) -> dict:
@@ -121,7 +126,9 @@ def _drawn(face: Face, lab: np.ndarray, name: str) -> Drawn:
     lips, inside, teeth = _mouth(face, lab, parts == SKIN, still=name == NEUTRAL)
     parts[lips] = LIP
     parts[inside] = MOUTH
-    return Drawn(lab, parts, teeth & inside)
+    nothing = np.zeros_like(inside)
+    white, iris = (nothing, nothing) if name in SHUT else _openings(face, lab, parts)
+    return Drawn(lab, parts, teeth & inside, white, iris)
 
 
 def _dropped(face: Face, lab: np.ndarray) -> np.ndarray:
@@ -175,12 +182,48 @@ def _opening(face: Face, lab: tuple[np.ndarray, ...], near: np.ndarray) -> tuple
     nothing = np.zeros_like(near)
     if (teeth & sure).sum() < FINE**2 and sure.sum(0).max() < 0.045 * apart:
         return nothing, nothing
-    points = np.argwhere(sure)[:, ::-1]
+    return _spanned(sure) & near, teeth
+
+
+def _openings(face: Face, lab: np.ndarray, parts: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The white and the iris of the eyes, before the `tones`: the white is bluer than the skin under that eye.
+
+    Pale skin that is like it goes on out of the eye, and the white doesn't: the lash line closes it in.
+    """
+    light, red, yellow = (ndi.gaussian_filter(lab[..., i], 0.7) for i in range(3))
+    white, iris = np.zeros(light.shape, bool), np.zeros(light.shape, bool)
+    apart, tone = face.apart, face.skin
+    for eye in face.eyes[:2]:
+        middle = eye + np.array([0, 0.02 * apart])
+        oval = PF.ellipse(middle, 0.25 * apart, 0.14 * apart) < 1
+        near = oval & np.isin(parts, (EYE, SKIN))
+        under = (PF.ellipse(middle, 0.3 * apart, 0.2 * apart) < 1) & ~oval & (parts == SKIN)
+        skin = np.median(lab[under], 0) if under.sum() > 3 * FINE**2 else tone
+        pale = near & (light > skin[0] - (0.08 if face.glasses else 0.05))
+        pale &= (yellow < skin[2] - 0.012) & (red < skin[1] + 0.02)
+        labels, _ = ndi.label(pale)
+        sizes = np.bincount(labels.ravel())
+        out = np.bincount(labels[near & ~ndi.binary_erosion(oval, iterations=3)], minlength=len(sizes))
+        here = PF.sizeable(pale & (out < 0.12 * sizes)[labels], 12)
+        if not here.any():
+            continue
+        rows = np.nonzero(here.any(1))[0]
+        dark = near & (light < 0.72 * max(skin[0], tone[0])) & ((yellow > tone[2] + 0.012) | (light < 0.45 * tone[0]))
+        dark &= (rows[0] - 0.07 * apart < Y) & (rows[-1] + 0.02 * apart > Y) & (np.abs(X - eye[0]) < 0.13 * apart)
+        pupil = _spanned(PF.sizeable(ndi.binary_opening(dark), 25)) & near & ~here
+        here |= _spanned(here | pupil) & near & ~pupil & (light > 0.72 * skin[0])  # its pink, where it meets a lid
+        iris |= pupil
+        white |= here
+    return white, iris
+
+
+def _spanned(mask: np.ndarray) -> np.ndarray:
+    """All that lies between the pixels of `mask`; nothing when they are on one line."""
+    points = np.argwhere(mask)[:, ::-1]
     try:
-        hull = points[ConvexHull(points).vertices]
-    except QhullError:  # all on one line
-        return nothing, nothing
-    return PF.area(near.shape, [(float(x), float(y)) for x, y in hull]) & near, teeth
+        return PF.area(mask.shape, [(float(x), float(y)) for x, y in points[ConvexHull(points).vertices]])
+    except QhullError, ValueError:  # all on one line, or none
+        return np.zeros_like(mask)
 
 
 # ------------------------------------------------------------------------------------------ its colours
@@ -191,26 +234,35 @@ def _toned(drawn: dict[str, Drawn], face: Face, tones: Mapping[str, str]) -> dic
     skin, hair = PF.middles(drawn[NEUTRAL].lab, drawn[NEUTRAL].parts)
     out = {}
     for name, look in drawn.items():
-        lab = PF.toned(look.lab, look.parts, tones, skin, hair)
-        out[name] = look._replace(lab=_modelled(face, lab, look.parts) if face.dark else lab)
+        parts = np.where((look.parts == EYE) & ~_gaze(look), SKIN, look.parts)  # the lids are skin, not eye
+        lab = PF.toned(look.lab, parts, tones, skin, hair)
+        out[name] = look._replace(lab=_modelled(face, lab, look) if face.dark else lab)
     return out
 
 
-def _modelled(face: Face, lab: np.ndarray, parts: np.ndarray) -> np.ndarray:
+def _gaze(look: Drawn) -> np.ndarray:
+    """What shows of the eyes, and the thin line round it."""
+    return ndi.binary_dilation(look.white | look.iris, iterations=1)
+
+
+def _modelled(face: Face, lab: np.ndarray, look: Drawn) -> np.ndarray:
     """A dark skin with its light and its shade further apart, and the shadow on its lids lifted.
 
     On a dark skin all of it lies close together, and a closed lid under eye shadow would be a hole.
     """
     tone = np.median(lab[face.seed], 0)
     lab = lab.copy()
-    flesh = np.isin(parts, (SKIN, NECK))
-    lab[flesh, 0] += (face.dark * 0.75 * (ndi.gaussian_filter(lab[..., 0], 5) - tone[0])).clip(-0.10, 0.12)[flesh]
+    gaze, parts = _gaze(look), look.parts
+    flesh = np.isin(parts, (SKIN, NECK, EYE)) & ~gaze
     up = 0.07 * face.apart
-    lids = np.clip((1.5 - _from_eyes(face, 1.5, 2.1, -up)) / 0.5, 0, 1) * np.isin(parts, (SKIN, EYE))
+    off = np.clip((_from_eyes(face, 1, 1) - 0.8) / 0.6, 0, 1)  # the lids have their own, under here
+    apart = (0.75 * (ndi.gaussian_filter(lab[..., 0], 5) - tone[0])).clip(-0.10, 0.12)
+    lab[flesh, 0] += (face.dark * off * apart)[flesh]
+    lids = np.clip((1.5 - _from_eyes(face, 1.5, 2.1, -up)) / 0.5, 0, 1) * (np.isin(parts, (SKIN, EYE)) & ~gaze)
     lids *= face.dark * np.clip((lab[..., 0] - 0.14) / 0.06, 0, 1) * (lab[..., 0] < tone[0])  # not the lashes
-    lab[..., 0] += 0.5 * lids * (tone[0] - lab[..., 0])
+    lab[..., 0] += 0.6 * lids * (tone[0] - lab[..., 0])
     for i in (1, 2):
-        lab[..., i] -= 0.45 * lids * np.maximum(0, lab[..., i] - tone[i])
+        lab[..., i] -= 0.8 * lids * np.maximum(0, lab[..., i] - tone[i])
     return lab
 
 
@@ -253,7 +305,10 @@ def _small(face: Face, look: Drawn, lids: np.ndarray, *, shut: bool) -> Small:
             parts[y + 1, x] = LIP
     if (parts == MOUTH).sum() < 3:  # noqa: PLR2004  a crumb of one is no opening
         parts[parts == MOUTH] = LIP
-    return Small(_shown(face, look, look.lab, parts, shut=shut), _shown(face, look, lids, parts, shut=True), parts)
+    gaze = (_cells(look.white | look.iris).mean(2) > GAZE) & np.isin(parts, (SKIN, EYE))
+    return Small(
+        _shown(face, look, look.lab, parts, shut=shut), _shown(face, look, lids, parts, shut=True), parts, gaze
+    )
 
 
 def _shown(face: Face, look: Drawn, lab: np.ndarray, parts: np.ndarray, *, shut: bool) -> np.ndarray:
@@ -295,38 +350,36 @@ def _lashes(face: Face, look: Drawn, lab: np.ndarray, out: np.ndarray) -> None:
 
 
 def _eyes(face: Face, look: Drawn, lab: np.ndarray, out: np.ndarray) -> None:
-    """Open eyes: the white lifted, the iris and the lash line sunk, then each pixel the mean of its area.
+    """Open eyes: a pixel that the white or the iris takes is that alone, the white lifted, the iris its own colour.
 
-    The white is light and pinker than the skin; the mean keeps what is narrower than a pixel. Mostly white is white.
+    The mean of both, or of either and the lids, would be one grey. Where neither shows, the lash line over them.
     """
-    lab, tone = lab.copy(), face.skin
-    light, yellow = ndi.gaussian_filter(lab[..., 0], 1), ndi.gaussian_filter(lab[..., 2], 2)
-    eye = look.parts == EYE
-    core = ndi.binary_dilation(eye, iterations=3)
-    core &= _from_eyes(face, 0.8, 0.72 if face.glasses else 0.95, 0.02 * face.apart) < 1
-    white = core & (light > min(0.5, 0.8 * tone[0])) & (yellow < tone[2] - 0.008)
-    iris = core & ~white & (light < 0.5) & (yellow > 0.02)  # noqa: PLR2004  tuned
-    dark = core & ~white & ~iris & (light < 0.42)  # noqa: PLR2004  tuned
-    lab[white, 0] = np.maximum(lab[white, 0], 0.6) * 0.55 + 0.45
-    lab[white, 1:] *= 0.35
-    lab[iris, 0] *= 1.1 - 0.3 * np.clip((tone[0] - 0.55) / 0.05, 0, 1)  # a dark skin's iris would be a hole
-    lab[iris, 1:] *= 1.5
-    lab[dark, 0] *= 0.6
-    blocks, there = _cells(lab), _cells(eye).mean(2) > 0.5  # noqa: PLR2004  a half
-    out[there] = blocks.mean(2)[there]
-    whites = _cells(white)
-    for y, x in np.argwhere(there & (whites.mean(2) > 0.42)):  # noqa: PLR2004  tuned
-        out[y, x] = blocks[y, x][whites[y, x]].mean(0)
+    blocks, white, iris = _cells(lab), _cells(look.white), _cells(look.iris)
+    lash = lab[..., 0] < 0.55 * face.skin[0]
+    lash &= ndi.binary_dilation(look.white | look.iris, iterations=FINE) & np.isin(look.parts, (SKIN, EYE))
+    _medians(out, blocks, _cells(lash & ~look.white & ~look.iris), 0.4)
+    for y, x in np.argwhere((white | iris).mean(2) > GAZE):
+        if white[y, x].mean() < 0.3 and iris[y, x].any():  # noqa: PLR2004  tuned
+            own = blocks[y, x][iris[y, x]]
+            light, red, yellow = own[own[:, 0] >= np.median(own[:, 0])].mean(0)  # its colour, not the pupil's black
+            out[y, x] = (
+                light * (0.85 + 0.35 * face.dark),
+                *(1.5 * np.maximum((red, yellow), 0)),
+            )  # a blue glint isn't its colour
+        else:
+            light, red, yellow = blocks[y, x][white[y, x]].mean(0)
+            out[y, x] = min(0.7 * light + 0.28 + 0.12 * face.dark, 0.9), 0.35 * red, 0.35 * yellow
 
 
 # ------------------------------------------------------------------------------------------ one palette
 
 
 def _here(look: Small, parts: tuple[int, ...], *, shut: bool) -> np.ndarray:
-    """Where a look has those parts; `shut` eyes are skin."""
-    if parts == (EYE,) and shut:
-        return np.zeros(look.parts.shape, bool)
-    return np.isin(look.parts, (*parts, EYE) if SKIN in parts and shut else parts)
+    """Where a look has those parts; of an eye, only what shows when it isn't `shut`, the rest being skin."""
+    gaze = np.zeros_like(look.gaze) if shut else look.gaze
+    if parts == (EYE,):
+        return gaze
+    return np.isin(look.parts, (*parts, EYE) if SKIN in parts else parts) & ~gaze
 
 
 def _tones(small: dict[str, Small]) -> tuple[np.ndarray, dict[str, np.ndarray], dict[str, np.ndarray]]:
@@ -362,8 +415,13 @@ def _file(small: dict[str, Small], face: Face) -> dict:
             same = (np.abs(look.lab - first.lab).max(2) < MOVED) & (look.parts == first.parts)
             same &= (look.parts != EYE) | (name not in SHUT)
             moved = ~same & ((own[name] != own[NEUTRAL]) | (look.parts != first.parts))
-            same |= moved & ~PF.sizeable(moved, CRUMB) & (look.parts == first.parts)
+            same |= moved & ~PF.sizeable(~same, CRUMB) & (look.parts == first.parts)
             own[name][same] = own[NEUTRAL][same]
+    if "limp" in small:  # the lids over the other looks are limp's, to the pixel
+        for name, look in small.items():
+            its = np.abs(look.shut - small["limp"].lab).max(2) < MOVED
+            its &= np.isin(look.parts, (SKIN, EYE)) & (small["limp"].parts == look.parts)
+            lids[name][its] = own["limp"][its]
     closed = {
         name: np.isin(look.parts, (SKIN, EYE))
         & (np.abs(look.shut - look.lab).max(2) > MOVED)

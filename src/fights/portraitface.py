@@ -51,6 +51,7 @@ ROUNDS = 25  # ... each so many steps
 
 TINTED = 0.9  # how much of the way to the `tones` the skin's hue goes: the picture's own light stays
 LOCKS = 0.8  # how much of the hair's light and shade stays when it is brought to its tone
+STRANDS = 0.105  # ... but its lighter strands are at least this much lighter: on black hair they would be lost
 
 SKIN, NECK, HAIR, EYE, LIP, GLASS, CLOTH, MOUTH = range(1, 9)
 LETTER = EMPTY + FACE_PARTS  # the file's, by part
@@ -404,7 +405,9 @@ def toned(
     here = parts == HAIR
     if "hair" in tones and here.any():
         to = lab_of(tones["hair"])
-        lab[here, 0] = np.maximum(to[0] + LOCKS * (lab[here, 0] - hair[0]), 0)
+        off = lab[here, 0] - hair[0]
+        by = np.clip(STRANDS / max(float(np.percentile(off, 85)), 1e-3), LOCKS, 1.5 * LOCKS)
+        lab[here, 0] = np.maximum(to[0] + np.where(off > 0, by, LOCKS) * off, 0)
         by, left = (to - hair)[1:], to[1:] - lab[here, 1:]
         lab[here, 1:] += np.where(by * left > 0, np.sign(by) * np.minimum(np.abs(by), np.abs(left)), 0)  # never past it
     return lab

@@ -875,6 +875,8 @@ remembered in the data root's `settings.json`). Its shape, and why:
   in the client, where an undo would wince. Its value carries the turn, so the same card painted again is no news. 900 ms is the client's own clock: a hit's flash is too short to read a face.
   Nothing shows before the flash: when a motion starts the cards are already the turn's end, so `roster.held()` gives the faces back their old look until the frame that lights them.
   One who is dead on the card but has neither `limp` nor `shock` is such a face, and isn't painted grey yet.
+- **An open eye is found the same way (fighter-faces).** Pale lids are as light as the white of the eye, and taken for it they hid the iris of half-shut eyes. The white is bluer than the
+  skin under that eye and ends at the lash line; pale skin goes on out of the eye. All round the opening is skin, tinted and toned as skin. It is looked for before the `tones`, which bring the skin's hue close to the white's.
 - **An open mouth is found by what is in it (fighter-faces).** Teeth (greyer than skin), the dark and the tongue; the opening is what those span, as a
   mouth has no dents. Thresholds on the skin's tones alone took the lower lip with it. A thin dark line with no teeth is a mouth that is shut, and must give no `m`:
   the client bloodies whatever is `m`. Nothing in the importer may go by who it is; a dark skin's wider light and shade comes in by degrees with its
