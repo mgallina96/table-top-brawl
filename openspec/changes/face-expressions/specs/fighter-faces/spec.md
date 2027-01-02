@@ -233,3 +233,73 @@ With the gore flag off (settings) cards SHALL carry no `wounds` and faces SHALL 
 
 - **WHEN** `settings.gore()` is false and a fighter with a face has lost half their HP
 - **THEN** their card names the face and has no `wounds`
+
+### Requirement: A face from a picture
+
+`fights-portrait NAME --face PICTURE` SHALL add a `face` to the fighter's portrait, from a picture of them facing the camera on a plain backdrop, with or
+without the full-body `PICTURE`; without it every other part of the portrait SHALL stay as it is, and a fighter with no portrait SHALL be an error. The hints' `close_up` SHALL
+give `points` (`left_eye`, `right_eye`, `nose`, `mouth` and `chin`), the face's `outline`, both as fractions of the figure's box in that picture, and maybe `glasses` (true: dark frames; `"thin"`: frames thinner than a pixel of the face, which SHALL be drawn a pixel wide and dark, in every look); they are kept in `source` and used
+again when no `--hints` are given. Hints given without the full-body picture SHALL change only `close_up`. The face SHALL have at most 24 colours, all the picture's own, the backdrop as `.`, and no fringe of the lens; the same picture
+and points SHALL give the same face. The importer SHALL work out `parts` from the outline and the picture's colours, and `closed` by
+shaping each lid: rounded by light and shade, in the skin's own tones, a crease over it and a lash line that hangs in the middle, with the slant and the width of that eye when open. No tone of the skin SHALL be one of the hair's or of the lips'. The lens's fringe SHALL be undone by what the eyes, the nose and the mouth show. An import of the body without `--face` SHALL keep the face the portrait has. `--preview FILE` SHALL write the face enlarged, its parts in flat colours with the points marked, and its eyes closed, and
+change no file. Missing or misplaced points (outside the figure's box, or the chin not under the eyes), or a picture with no figure, SHALL end with a message saying so and write nothing.
+
+#### Scenario: A face added
+
+- **WHEN** a fixture fighter with a portrait is given `--face` with a drawn face and its `close_up`
+- **THEN** the file has a `face` of 56 x 56 with at most 24 colours and the five points, and its rows, palette and parts are unchanged
+
+#### Scenario: The parts
+
+- **WHEN** the drawn face has a fringe over the brow, red lips, a neck and a collar
+- **THEN** `parts` has each where it was drawn, and the fringe is `h` inside the outline
+
+#### Scenario: The fringe at the eyes
+
+- **WHEN** red and blue are off green by more at the eyes than at the head's edge
+- **THEN** they are put back by what they are off at the eyes
+
+#### Scenario: The lips' red
+
+- **WHEN** a face with red lips is drawn
+- **THEN** no pixel of its skin has a tone of the lips
+
+#### Scenario: Closed eyes
+
+- **WHEN** the drawn face has dark open eyes
+- **THEN** `closed` changes only pixels round the eyes, over each has at least three skin tones and one dark line lower in the middle than at its ends, and no hair pixel
+
+#### Scenario: A slanted eye
+
+- **WHEN** the drawn face's eyes have their outer corners higher than the inner
+- **THEN** so have the lash lines of `closed`
+
+#### Scenario: Flat tones
+
+- **WHEN** the drawn face has a smooth gradient over the cheek
+- **THEN** the cheek is a few areas of one colour each, and no pixel inside differs from all its neighbours
+
+#### Scenario: The fringe undone
+
+- **WHEN** the picture's red and blue channels are shifted by two pixels against the green
+- **THEN** the face has no blue or saturated orange along the hair
+
+#### Scenario: The body imported again
+
+- **WHEN** the body's picture is imported again without `--face`
+- **THEN** the face is unchanged
+
+#### Scenario: No points
+
+- **WHEN** `--face` is given and neither the hints nor the portrait's `source` have `close_up`
+- **THEN** the command fails naming `close_up`, and writes nothing
+
+#### Scenario: Only a preview of the face
+
+- **WHEN** the command runs with `--face` and `--preview out.png`
+- **THEN** the PNG is written and neither the portrait nor the sheet changes
+
+#### Scenario: Thin frames
+
+- **WHEN** a face with grey rings, thinner than a pixel, drawn round its eyes is imported with `glasses` `"thin"`, and then without
+- **THEN** the first has dark `g` pixels where the rings are, in each of its looks, and the second has no `g`

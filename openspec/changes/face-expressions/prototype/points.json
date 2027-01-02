@@ -294,5 +294,204 @@
     "hair": "#171616"
    }
   }
+ },
+ "aria_calder": {
+  "picture": "AriaCalder_Face_Neutral.png",
+  "looks": {
+   "limp": "AriaCalder_Face_Limp.png",
+   "shock": "AriaCalder_Face_Shock.png",
+   "wince": "AriaCalder_Face_Wince.png",
+   "spent": "AriaCalder_Face_Spent.png",
+   "scream": "AriaCalder_Face_Scream.png",
+   "fierce": "AriaCalder_Face_Fierce.png"
+  },
+  "close_up": {
+   "points": {
+    "left_eye": [
+     0.451,
+     0.3951
+    ],
+    "right_eye": [
+     0.549,
+     0.3951
+    ],
+    "nose": [
+     0.5,
+     0.5055
+    ],
+    "mouth": [
+     0.5,
+     0.5799
+    ],
+    "chin": [
+     0.5,
+     0.6711
+    ]
+   },
+   "outline": [
+    [
+     0.4306,
+     0.3289
+    ],
+    [
+     0.4945,
+     0.3187
+    ],
+    [
+     0.5635,
+     0.3289
+    ],
+    [
+     0.5789,
+     0.4213
+    ],
+    [
+     0.5917,
+     0.5239
+    ],
+    [
+     0.5763,
+     0.5855
+    ],
+    [
+     0.5456,
+     0.6368
+    ],
+    [
+     0.5073,
+     0.6727
+    ],
+    [
+     0.4689,
+     0.6624
+    ],
+    [
+     0.4306,
+     0.6009
+    ],
+    [
+     0.405,
+     0.5342
+    ],
+    [
+     0.4101,
+     0.4726
+    ],
+    [
+     0.428,
+     0.4213
+    ]
+   ],
+   "tones": {
+    "skin": "#c8b0aa",
+    "hair": "#b0a9a3"
+   }
+  }
+ },
+ "aida_grassi": {
+  "picture": "AidaGrassi_Face_Neutral.png",
+  "looks": {
+   "limp": "AidaGrassi_Face_Limp.png",
+   "shock": "AidaGrassi_Face_Shock.png",
+   "wince": "AidaGrassi_Face_Wince.png",
+   "spent": "AidaGrassi_Face_Spent.png",
+   "scream": "AidaGrassi_Face_Scream.png",
+   "fierce": "AidaGrassi_Face_Fierce.png"
+  },
+  "close_up": {
+   "points": {
+    "left_eye": [
+     0.451,
+     0.4193
+    ],
+    "right_eye": [
+     0.5484,
+     0.4193
+    ],
+    "nose": [
+     0.5,
+     0.5286
+    ],
+    "mouth": [
+     0.5,
+     0.6098
+    ],
+    "chin": [
+     0.5,
+     0.6941
+    ]
+   },
+   "outline": [
+    [
+     0.5073,
+     0.2294
+    ],
+    [
+     0.451,
+     0.2716
+    ],
+    [
+     0.4217,
+     0.3296
+    ],
+    [
+     0.4094,
+     0.4087
+    ],
+    [
+     0.407,
+     0.4878
+    ],
+    [
+     0.4143,
+     0.567
+    ],
+    [
+     0.4413,
+     0.6355
+    ],
+    [
+     0.4755,
+     0.6883
+    ],
+    [
+     0.5,
+     0.6988
+    ],
+    [
+     0.5293,
+     0.6883
+    ],
+    [
+     0.5636,
+     0.6197
+    ],
+    [
+     0.5881,
+     0.5406
+    ],
+    [
+     0.593,
+     0.472
+    ],
+    [
+     0.5685,
+     0.4087
+    ],
+    [
+     0.5465,
+     0.319
+    ],
+    [
+     0.5293,
+     0.2557
+    ]
+   ],
+   "tones": {
+    "skin": "#bc7c64",
+    "hair": "#1a1416"
+   },
+   "glasses": "thin"
+  }
  }
 }

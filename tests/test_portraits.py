@@ -2026,9 +2026,10 @@ DROP = 18  # how far the jaw comes down: two pixels of the face
 
 
 def expression(
-    path: Path, *, shut: bool = False, half: bool = False, gape: bool = False, drop: int = 0, collar: bool = False, light: int = 0
+    path: Path, *, shut: bool = False, half: bool = False, pale: bool = False, rings: bool = False, gape: bool = False, drop: int = 0, collar: bool = False, light: int = 0
 ) -> Path:
-    """close_up() with its eyes `shut` (a dark lash line on a lid in shade) or `half` so (a pale lid over them), or its mouth open (`gape`: teeth over the dark, between
+    """close_up() with its eyes `shut` (a dark lash line on a lid in shade) or `half` so (a pale lid over them), or green on a
+    `pale` skin lighter than their white, or in wire `rings`, or its mouth open (`gape`: teeth over the dark, between
     red lips), or its chin `drop` px lower; a red `collar` right under the chin; its right side `light` levels lighter."""
     with Image.open(close_up(path)) as im:
         im = im.copy()
@@ -2051,6 +2052,19 @@ def expression(
             d.chord((x - 30, y - 13, x + 30, y + 13), 0, 180, fill=(236, 234, 236))
             d.chord((x - 13, y - 11, x + 13, y + 11), 0, 180, fill=(112, 70, 24))
             d.line([(x - 32, y - 1), (x + 32, y - 1)], fill=(40, 24, 22), width=3)
+    if pale:
+        for name in ("left_eye", "right_eye"):
+            x, y = CLOSE_POINTS[name]
+            d.ellipse((x - 38, y - 18, x + 38, y + 18), fill=(40, 30, 30))
+            d.ellipse((x - 34, y - 14, x + 34, y + 14), fill=(138, 138, 158))
+            d.ellipse((x - 15, y - 14, x + 15, y + 14), fill=(104, 116, 66))
+        a = np.asarray(im)
+        im = Image.fromarray(np.where((a == np.array(HEAD_SKIN)).all(-1)[..., None], np.array([222, 204, 200]), a).astype(np.uint8))
+        d = ImageDraw.Draw(im)
+    if rings:
+        for name in ("left_eye", "right_eye"):
+            x, y = CLOSE_POINTS[name]
+            d.ellipse((x - 52, y - 40, x + 52, y + 64), outline=(120, 124, 140), width=3)
     if gape:
         d.ellipse((408, 540, 492, 606), fill=LIPS)
         d.ellipse((418, 550, 482, 594), fill=GORGE)
@@ -2067,8 +2081,10 @@ def expression(
 def looked(faced, tree, tmp_path):
     """Give Zoya a face and looks: each a dict of expression()'s arguments, `neutral` the face's own; hints with `tones`."""
 
-    def run(neutral: dict | None = None, tones: dict | None = None, **looks: dict) -> tuple[int, str]:
+    def run(neutral: dict | None = None, tones: dict | None = None, glasses: object = None, **looks: dict) -> tuple[int, str]:
         hints = read(Path(close_up_hints(tmp_path / "h.json")))
+        if glasses:
+            hints["close_up"]["glasses"] = glasses
         if tones:
             hints["close_up"]["tones"] = tones
         args = ["--hints", str(write(tmp_path / "h.json", hints))]
@@ -2147,6 +2163,30 @@ def test_half_shut_eyes(looked, tree):
         iris, lid = (tones[int(look["rows"][f.at(x, v)[::-1]], 36)] for v in (y + 4, y - 8))
         assert iris[0] > iris[2] + 40 and sum(iris) < 360, (name, iris)  # noqa: PLR2004  brown, not white
         assert lid[0] > lid[2] + 12, (name, lid)  # noqa: PLR2004  skin: the white is grey
+
+
+def test_green_eyes_on_pale_skin(looked, tree):
+    """A skin lighter than the white of the eye: the green iris is found by its colour, and the white beside it."""
+    looked({"pale": True}, scream={"pale": True, "gape": True})
+    f = Face(tree)
+    for name in ("left_eye", "right_eye"):
+        x, y = CLOSE_POINTS[name]
+        iris, white = (f.colours()[v][u].astype(int) for u, v in (f.at(x, y + 3), f.at(x + 25, y + 2)))
+        assert iris[1] >= iris[0] and iris[1] > iris[2] + 20, (name, iris)  # noqa: PLR2004  green
+        assert white[2] >= white[0] - 6 and white.sum() > iris.sum() + 90, (name, white)  # noqa: PLR2004  not skin
+
+
+def test_thin_frames(looked, tree):
+    """Scenario "Thin frames": wires narrower than a pixel are drawn dark, in every look; unasked, there are none."""
+    x, y = CLOSE_POINTS["left_eye"]
+    looked({"rings": True}, glasses="thin", scream={"rings": True, "gape": True})
+    f = Face(tree)
+    u, v = f.at(x, y + 62)
+    for parts in (np.array([list(r) for r in f.face["parts"]]), in_look(f, "scream")["parts"]):
+        assert "g" in parts[v - 1 : v + 2, u]
+    assert all(c.sum() < 300 for c in f.colours()[np.array([list(r) for r in f.face["parts"]]) == "g"])  # noqa: PLR2004  dark
+    looked({"rings": True}, scream={"rings": True, "gape": True})
+    assert "g" not in "".join(Face(tree).face["parts"])
 
 
 def test_a_tone_to_match(looked, tree):

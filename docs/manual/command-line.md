@@ -982,7 +982,7 @@ head alone is some four hundred pixels tall or more, straight on, in even light.
 
 - `points`: `left_eye`, `right_eye`, `nose` (its tip), `mouth` and `chin`, each `[x, y]`; left and right are the picture's;
 - `outline`: an outline round the face's skin, along the hair, the fringe and the jaw, neck left out;
-- `glasses`, `true`, if they wear dark frames;
+- `glasses`: `true` if they wear dark frames, `"thin"` if theirs are wires too thin to show (they are drawn dark, a pixel wide);
 - `tones`, `{"skin": "#d8a88c", "hair": "#2a211c"}` or one of the two: the colours to bring the face's skin and hair to, when the
   picture is lit differently from the others; each keeps its light and shade.
 

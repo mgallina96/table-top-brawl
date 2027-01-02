@@ -274,7 +274,8 @@ def check_hints(hints: object) -> dict:
 def _close_up_hint(hint: object) -> dict:
     """The hints of the face's own picture: its `points`, its `outline`, and maybe `glasses` and `tones`.
 
-    `glasses`: true, dark frames; `tones`: the `skin` and the `hair` to bring the picture's to.
+    `glasses`: true, dark frames, or "thin", ones thinner than a pixel of the face.
+    `tones`: the `skin` and the `hair` to bring the picture's to.
     """
     if not isinstance(hint, dict) or set(hint) - {"glasses", "tones"} != {"points", "outline"}:
         msg = "hints: close_up is an object with `points` and `outline`, and maybe `glasses` and `tones`"
@@ -292,8 +293,8 @@ def _close_up_hint(hint: object) -> dict:
         msg = "hints: close_up: the chin is under the eyes, and the left eye (the picture's) left of the right one"
         raise PictureError(msg)
     if "glasses" in hint:
-        if not isinstance(hint["glasses"], bool):
-            msg = "hints: close_up: glasses is true or false"
+        if not isinstance(hint["glasses"], bool) and hint["glasses"] != "thin":
+            msg = 'hints: close_up: glasses is true, false or "thin"'
             raise PictureError(msg)
         out["glasses"] = hint["glasses"]
     if "tones" in hint:

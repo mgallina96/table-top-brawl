@@ -47,6 +47,7 @@ WEIGHT = np.append(PF.WEIGHT, 1.9)  # a part's weight when a pixel holds several
 MOVED = 0.012  # a colour this far from another is seen
 CRUMB = 4  # fewer changed pixels than this, by themselves, are the tones' doing, not the face's
 GAZE = 0.33  # the share of a pixel that the white and the iris take to show in it
+PALE = 0.77  # a skin lighter than this is lighter than the white of its eyes
 LOW = 0.17  # no tone is darker
 DARK_SKIN = (0.52, 0.59)  # the lightness of a dark skin, and of one that isn't: between them, in part
 
@@ -60,7 +61,8 @@ class Face(NamedTuple):
     seed: np.ndarray  # a sure piece of its skin
     skin: np.ndarray  # the skin's middle colour
     apart: float  # the eyes' distance
-    glasses: bool
+    glasses: bool  # dark frames
+    rims: np.ndarray | None  # where thin ones are
     dark: float  # how dark the skin is, 0 to 1
 
 
@@ -103,7 +105,7 @@ def make(rgb: np.ndarray, pictures: Mapping[str, np.ndarray], close_up: Mapping)
 
 def _face_of(rgb: np.ndarray, close_up: Mapping) -> Face:
     """The neutral face: its square, where its eyes are, its parts."""
-    sq, glasses = PF.square_of(rgb, close_up), bool(close_up.get("glasses"))
+    sq, glasses = PF.square_of(rgb, close_up), close_up.get("glasses") is True
     left, right = sq.at["left_eye"], sq.at["right_eye"]
     apart = float(right[0] - left[0])
     eyes = PF.Eyes(left, right, 0.27 * apart, 0.125 * apart)
@@ -111,7 +113,8 @@ def _face_of(rgb: np.ndarray, close_up: Mapping) -> Face:
     parts[parts == LIP] = SKIN  # _mouth() finds them, in each look
     skin = np.median(sq.lab[seed], 0)
     light, deep = DARK_SKIN[1], DARK_SKIN[1] - DARK_SKIN[0]
-    return Face(sq, eyes, parts, seed, skin, apart, glasses, float(np.clip((light - skin[0]) / deep, 0, 1)))
+    rims = PF.thin_frames(sq, eyes) if close_up.get("glasses") == PF.THIN else None
+    return Face(sq, eyes, parts, seed, skin, apart, glasses, rims, float(np.clip((light - skin[0]) / deep, 0, 1)))
 
 
 # ------------------------------------------------------------------------------------------ what is where in a look
@@ -127,7 +130,7 @@ def _drawn(face: Face, lab: np.ndarray, name: str) -> Drawn:
     parts[lips] = LIP
     parts[inside] = MOUTH
     nothing = np.zeros_like(inside)
-    white, iris = (nothing, nothing) if name in SHUT else _openings(face, lab, parts)
+    white, iris = (nothing, nothing) if name in SHUT else _openings(face, lab, parts, rolled=name == "shock")
     return Drawn(lab, parts, teeth & inside, white, iris)
 
 
@@ -185,10 +188,11 @@ def _opening(face: Face, lab: tuple[np.ndarray, ...], near: np.ndarray) -> tuple
     return _spanned(sure) & near, teeth
 
 
-def _openings(face: Face, lab: np.ndarray, parts: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def _openings(face: Face, lab: np.ndarray, parts: np.ndarray, *, rolled: bool) -> tuple[np.ndarray, np.ndarray]:
     """The white and the iris of the eyes, before the `tones`: the white is bluer than the skin under that eye.
 
     Pale skin that is like it goes on out of the eye, and the white doesn't: the lash line closes it in.
+    `rolled`: the iris is up under the lid, and the white goes on below it.
     """
     light, red, yellow = (ndi.gaussian_filter(lab[..., i], 0.7) for i in range(3))
     white, iris = np.zeros(light.shape, bool), np.zeros(light.shape, bool)
@@ -199,12 +203,28 @@ def _openings(face: Face, lab: np.ndarray, parts: np.ndarray) -> tuple[np.ndarra
         near = oval & np.isin(parts, (EYE, SKIN))
         under = (PF.ellipse(middle, 0.3 * apart, 0.2 * apart) < 1) & ~oval & (parts == SKIN)
         skin = np.median(lab[under], 0) if under.sum() > 3 * FINE**2 else tone
-        pale = near & (light > skin[0] - (0.08 if face.glasses else 0.05))
-        pale &= (yellow < skin[2] - 0.012) & (red < skin[1] + 0.02)
+        pale, seen = near & (yellow < skin[2] - 0.012) & (red < skin[1] + 0.02), None
+        if tone[0] > PALE:
+            seen = _coloured(face, (light, red, yellow), near, eye)
+        if seen is None:
+            pale &= light > skin[0] - (0.08 if face.glasses else 0.05)
+        else:  # a white that is darker than such a skin: what is pale beside the iris
+            rows = np.nonzero(seen.any(1))[0]
+            pale = near & ~seen & (np.abs(light / tone[0] - 0.74) < 0.17) & (yellow < tone[2] - 0.003)  # noqa: PLR2004  tuned
+            pale &= (
+                (red < tone[1] + 0.005)
+                & (rows[0] - 1 < Y)
+                & (rows[-1] + (0.1 if rolled else 0.02) * apart > Y)
+                & (np.abs(X - eye[0]) < 0.21 * apart)
+            )
         labels, _ = ndi.label(pale)
         sizes = np.bincount(labels.ravel())
         out = np.bincount(labels[near & ~ndi.binary_erosion(oval, iterations=3)], minlength=len(sizes))
         here = PF.sizeable(pale & (out < 0.12 * sizes)[labels], 12)
+        if seen is not None:
+            iris |= seen
+            white |= here | (_spanned(here | seen) & near & ~seen & (light > 0.57 * tone[0]))  # its pink with it
+            continue
         if not here.any():
             continue
         rows = np.nonzero(here.any(1))[0]
@@ -215,6 +235,15 @@ def _openings(face: Face, lab: np.ndarray, parts: np.ndarray) -> tuple[np.ndarra
         iris |= pupil
         white |= here
     return white, iris
+
+
+def _coloured(face: Face, lab: tuple[np.ndarray, ...], near: np.ndarray, eye: np.ndarray) -> np.ndarray | None:
+    """An iris told by its colour alone, off the skin's to the green or the blue. None: no such iris there."""
+    (light, red, yellow), tone = lab, face.skin
+    hue = near & (red < tone[1] - 0.025) & (np.abs(yellow - tone[2]) > 0.014) & (light < 0.9 * tone[0])  # noqa: PLR2004  tuned
+    hue &= np.abs(X - eye[0]) < 0.15 * face.apart
+    hue = PF.sizeable(ndi.binary_opening(hue), 30)
+    return _spanned(hue) & near if hue.any() else None
 
 
 def _spanned(mask: np.ndarray) -> np.ndarray:
@@ -232,12 +261,48 @@ def _spanned(mask: np.ndarray) -> np.ndarray:
 def _toned(drawn: dict[str, Drawn], face: Face, tones: Mapping[str, str]) -> dict[str, Drawn]:
     """The looks with their skin and hair brought to the `tones`, and a dark skin given light and shade to show."""
     skin, hair = PF.middles(drawn[NEUTRAL].lab, drawn[NEUTRAL].parts)
+    deep = _shadow(face, drawn)
+    first = drawn[NEUTRAL]
+    red = float(np.median(first.lab[first.parts == LIP, 1])) - skin[1] if (first.parts == LIP).any() else 0.0
     out = {}
     for name, look in drawn.items():
         parts = np.where((look.parts == EYE) & ~_gaze(look), SKIN, look.parts)  # the lids are skin, not eye
         lab = PF.toned(look.lab, parts, tones, skin, hair)
-        out[name] = look._replace(lab=_modelled(face, lab, look) if face.dark else lab)
+        lab = _painted(lab, look.parts == LIP, red)
+        lab = _modelled(face, lab, look) if face.dark else _unshadowed(face, lab, look, deep)
+        out[name] = look._replace(lab=lab)
     return out
+
+
+def _painted(lab: np.ndarray, lips: np.ndarray, red: float) -> np.ndarray:
+    """Lipstick, lips so much redder than the skin: as deep as it was before the picture's shadows were opened."""
+    much = float(np.clip((red - 0.07) / 0.04, 0, 1))
+    if not much:
+        return lab
+    lab = lab.copy()
+    lab[lips] *= (1 - 0.14 * much, 1 + 0.25 * much, 1 + 0.25 * much)
+    return lab
+
+
+def _shadow(face: Face, drawn: dict[str, Drawn]) -> float:
+    """How deep the shadow on the closed lids is, 0 to 1: none that shows on most, or behind dark frames."""
+    if face.glasses or "limp" not in drawn:
+        return 0
+    lids = (_from_eyes(face, 1, 1) < 1) & np.isin(drawn["limp"].parts, (SKIN, EYE))
+    share = float(np.median(drawn["limp"].lab[lids, 0])) / face.skin[0] if lids.any() else 1
+    return float(np.clip((0.62 - share) / 0.08, 0, 1))
+
+
+def _unshadowed(face: Face, lab: np.ndarray, look: Drawn, deep: float) -> np.ndarray:
+    """A lid under a deep shadow, lifted: at this size it and its lashes would be one dark patch."""
+    if not deep:
+        return lab
+    tone = np.median(lab[face.seed], 0)
+    lids = np.clip((1.5 - _from_eyes(face, 1.5, 2.1, -0.07 * face.apart)) / 0.5, 0, 1)
+    lids *= (np.isin(look.parts, (SKIN, EYE)) & ~_gaze(look)) * np.clip((lab[..., 0] / tone[0] - 0.3) / 0.12, 0, 1)
+    lab = lab.copy()
+    lab[..., 0] += 0.45 * deep * lids * np.maximum(0, tone[0] - lab[..., 0])
+    return lab
 
 
 def _gaze(look: Drawn) -> np.ndarray:
@@ -306,9 +371,12 @@ def _small(face: Face, look: Drawn, lids: np.ndarray, *, shut: bool) -> Small:
     if (parts == MOUTH).sum() < 3:  # noqa: PLR2004  a crumb of one is no opening
         parts[parts == MOUTH] = LIP
     gaze = (_cells(look.white | look.iris).mean(2) > GAZE) & np.isin(parts, (SKIN, EYE))
-    return Small(
-        _shown(face, look, look.lab, parts, shut=shut), _shown(face, look, lids, parts, shut=True), parts, gaze
-    )
+    own, closed = _shown(face, look, look.lab, parts, shut=shut), _shown(face, look, lids, parts, shut=True)
+    if face.rims is not None:
+        PF.framed(own, parts, face.rims)
+        PF.framed(closed, parts, face.rims)
+        gaze &= parts != GLASS
+    return Small(own, closed, parts, gaze)
 
 
 def _shown(face: Face, look: Drawn, lab: np.ndarray, parts: np.ndarray, *, shut: bool) -> np.ndarray:
@@ -358,13 +426,14 @@ def _eyes(face: Face, look: Drawn, lab: np.ndarray, out: np.ndarray) -> None:
     lash = lab[..., 0] < 0.55 * face.skin[0]
     lash &= ndi.binary_dilation(look.white | look.iris, iterations=FINE) & np.isin(look.parts, (SKIN, EYE))
     _medians(out, blocks, _cells(lash & ~look.white & ~look.iris), 0.4)
+    least = np.minimum(lab[look.iris, 1:].mean(0), 0) if look.iris.any() else 0  # green or blue only if all of it is
     for y, x in np.argwhere((white | iris).mean(2) > GAZE):
         if white[y, x].mean() < 0.3 and iris[y, x].any():  # noqa: PLR2004  tuned
             own = blocks[y, x][iris[y, x]]
             light, red, yellow = own[own[:, 0] >= np.median(own[:, 0])].mean(0)  # its colour, not the pupil's black
             out[y, x] = (
                 light * (0.85 + 0.35 * face.dark),
-                *(1.5 * np.maximum((red, yellow), 0)),
+                *(1.5 * np.maximum((red, yellow), least)),
             )  # a blue glint isn't its colour
         else:
             light, red, yellow = blocks[y, x][white[y, x]].mean(0)

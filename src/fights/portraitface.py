@@ -53,6 +53,10 @@ TINTED = 0.9  # how much of the way to the `tones` the skin's hue goes: the pict
 LOCKS = 0.8  # how much of the hair's light and shade stays when it is brought to its tone
 STRANDS = 0.105  # ... but its lighter strands are at least this much lighter: on black hair they would be lost
 
+THIN = "thin"  # the hints' `glasses`, when their frames are thinner than a pixel
+RIM_SHARE = 0.3  # how much of a pixel they take to be drawn there
+RIM_TONE = (0.33, 0.0, -0.012)  # ... and their colour, OKLab: dark metal, for a lighter one fades into the skin
+
 SKIN, NECK, HAIR, EYE, LIP, GLASS, CLOTH, MOUTH = range(1, 9)
 LETTER = EMPTY + FACE_PARTS  # the file's, by part
 Y, X = np.mgrid[0:WORK, 0:WORK] + 0.5  # every pixel's middle
@@ -371,6 +375,30 @@ def _frames(sq: Square, parts: np.ndarray, eyes: Eyes, tone: float) -> np.ndarra
     return dark & at & sq.on & ((parts == SKIN) | sq.line)
 
 
+def thin_frames(sq: Square, eyes: Eyes) -> np.ndarray:
+    """Frames thinner than a pixel of the face: lines greyer and bluer than the skin on both sides of them.
+
+    Told by their hue: the metal shines, so they are as often lighter than the skin as darker.
+    """
+    off = [ndi.median_filter(sq.lab[..., i], FINE * 3 // 2) - sq.lab[..., i] for i in (1, 2)]
+    apart = eyes.right[0] - eyes.left[0]
+    at = (np.abs(Y - eyes.left[1]) < 0.55 * apart) & (np.abs(X - (eyes.left[0] + eyes.right[0]) / 2) < 1.02 * apart)
+    line = (off[0] + off[1] > 0.03) & at & sq.line & ~_round(eyes, 1, 1)  # noqa: PLR2004  tuned
+    return sizeable(ndi.binary_dilation(line), FINE**2 * 2)
+
+
+def framed(lab: np.ndarray, parts: np.ndarray, rims: np.ndarray) -> None:
+    """Draw those thin frames on the small face, in place: a pixel wide and dark, or none of them would show."""
+    share = rims.reshape(FACE_SIDE, FINE, FACE_SIDE, FINE).mean((1, 3))
+    up, down = np.roll(share, 1, 0), np.roll(share, -1, 0)
+    level = np.minimum(np.roll(share, 1, 1), np.roll(share, -1, 1)) > RIM_SHARE / 3
+    between = (share > RIM_SHARE / 2) & (share >= up) & (share > down) & level  # the bridge, half in each of two rows
+    between &= np.maximum(up, down) < RIM_SHARE
+    here = ((share > RIM_SHARE) | between) & np.isin(parts, (SKIN, EYE, GLASS))
+    parts[here] = GLASS
+    lab[here] = RIM_TONE
+
+
 def seamless(lab: np.ndarray, parts: np.ndarray, seed: np.ndarray) -> np.ndarray:
     """The colours with the blue that the lens left where hair meets skin in the part's own: the darker, the less."""
     band = WORK * 4 // FACE_SIDE
@@ -574,12 +602,16 @@ def make(rgb: np.ndarray, close_up: Mapping) -> dict:
     left, right = sq.at["left_eye"], sq.at["right_eye"]
     apart = right[0] - left[0]
     eyes = Eyes(left, right, 0.27 * apart, 0.125 * apart)
-    parts, seed = parts_of(sq, eyes, glasses=bool(close_up.get("glasses")))
+    parts, seed = parts_of(sq, eyes, glasses=close_up.get("glasses") is True)
     lab = seamless(sq.lab, parts, seed)
     if "tones" in close_up:
         lab = toned(lab, parts, close_up["tones"], *middles(lab, parts))
     small = small_parts(parts, sq.on)
-    tones, opened, shut = _reduced(small_of(lab), small_of(shut_by_hand(lab, parts, eyes, seed)), small)
+    looks = small_of(lab), small_of(shut_by_hand(lab, parts, eyes, seed))
+    if close_up.get("glasses") == THIN:
+        for look in looks:
+            framed(look, small, thin_frames(sq, eyes))
+    tones, opened, shut = _reduced(*looks, small)
     on = small > 0
     used = sorted(set(opened[on]) | set(shut[on]), key=lambda i: (tones[i][0], i))
     flesh = np.isin(small, (SKIN, NECK, EYE))
